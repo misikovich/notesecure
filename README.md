@@ -78,3 +78,4 @@ installs from your browser if Android asks.
 - [What changed in 2.0](CHANGELOG.md)
 - [How your data is protected](SECURITY.md)
 - [Building from source](AGENTS.md)
+- [Contributing](CONTRIBUTING.md)
