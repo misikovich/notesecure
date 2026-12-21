@@ -1,0 +1,767 @@
+/* NoteClean UI — стиль Microsoft Office (тёмная тема, левое меню как в Outlook).
+ * Принципы Fluent/Office: холст #1F1F1F, панели #2B2B2B, скругления 4px,
+ * тонкие границы #3B3B3B и мягкие тени, обычный регистр текста (без uppercase),
+ * синий акцент Office #0F6CBD (светлый на тёмном — #60CDFF), Segoe UI. */
+:root {
+  color-scheme: dark;
+  --bg: #1F1F1F;       /* холст приложения */
+  --bg2: #252525;      /* левое меню, вторичные полосы */
+  --panel: #2B2B2B;    /* панели */
+  --panel2: #333333;   /* карточки, поля ввода, модалки */
+  --panel3: #3B3B3B;   /* hover-заливка нейтральных кнопок */
+  --line: #3B3B3B;     /* границы панелей */
+  --line2: #454545;    /* границы полей */
+  --fg: #FFFFFF;
+  --fg2: #D6D6D6;
+  --muted: #9A9A9A;
+  --accent: #0F6CBD;        /* синий Office: заливки, активные полосы */
+  --accent-hover: #115EA3;
+  --accent-text: #60CDFF;   /* читаемый синий текст/обводки на тёмном */
+  --accent-soft: rgba(15, 108, 189, .32);  /* выделение активных пунктов */
+  --ok: #92C353;
+  --err: #FF99A1;
+  --err-fill: #C42B1C;
+  --warn: #F8D22A;
+  --radius: 4px;
+  --shadow: 0 2px 6px rgba(0, 0, 0, .35);
+  --shadow-lg: 0 16px 48px rgba(0, 0, 0, .5);
+  --mono: Consolas, "Cascadia Mono", monospace;
+  /* Отступы системных полос (edge-to-edge на Android).
+   * Значения подставляет MainActivity.injectSafeArea(); на десктопе — 0. */
+  --safe-top: 0px;
+  --safe-right: 0px;
+  --safe-bottom: 0px;
+  --safe-left: 0px;
+  --graph-bg: #171717;   /* фон канваса паутины (его же читает graph.js) */
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  background: var(--bg); color: var(--fg);
+  font: 14px/1.45 "Segoe UI", Roboto, system-ui, sans-serif;
+  overflow: hidden; -webkit-font-smoothing: antialiased;
+}
+::selection { background: var(--accent); color: #fff; }
+.hidden { display: none !important; }
+/* file input для вставки фото (запрос №8): не display:none, чтобы
+ * программный click() из тулбара гарантированно открывал выбор файла
+ * и в Electron, и в Android WebView; визуально скрыт. */
+.file-hidden {
+  position: absolute; width: 1px; height: 1px; margin: 0; padding: 0;
+  opacity: 0; overflow: hidden; pointer-events: none;
+}
+.muted { color: var(--muted); }
+.small { font-size: 12.5px; }
+.mono { font-family: var(--mono); }
+a { color: var(--accent-text); text-decoration: none; }
+a:hover { text-decoration: underline; }
+.err {
+  color: var(--err); background: rgba(255, 153, 161, .1);
+  border: 1px solid rgba(255, 153, 161, .45); border-radius: var(--radius);
+  padding: 8px 10px; margin: 8px 0;
+}
+.spacer { flex: 1; }
+
+/* ---------- скроллбары ---------- */
+* { scrollbar-width: thin; scrollbar-color: #6A6A6A transparent; }
+::-webkit-scrollbar { width: 12px; height: 12px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb {
+  background: #6A6A6A; border: 3px solid transparent;
+  background-clip: content-box; border-radius: 8px;
+}
+::-webkit-scrollbar-thumb:hover { background-color: #8A8A8A; }
+
+/* ---------- поля ввода ---------- */
+input, textarea, select {
+  width: 100%; background: var(--panel2); color: var(--fg);
+  border: 1px solid var(--line2); border-radius: var(--radius);
+  padding: 7px 10px; font: inherit; font-size: 13.5px; outline: none;
+  transition: border-color .12s ease;
+}
+input:hover, textarea:hover, select:hover { border-color: #5A5A5A; }
+input:focus, textarea:focus, select:focus { border-color: var(--accent-text); }
+textarea { resize: vertical; min-height: 60px; }
+label { display: block; margin: 10px 0; font-size: 13px; color: var(--fg2); }
+label.check { display: flex; align-items: center; gap: 8px; }
+label.check input { width: auto; }
+input[type="file"] { padding: 6px; }
+input[type="checkbox"], input[type="radio"] { width: auto; accent-color: var(--accent); }
+
+/* ---------- поля пароля: только точки, без «глаза» ----------
+ * Запрос: при вводе и подтверждении пароля символы не показываются —
+ * исключительно точки, помечающие ввод. Прячем встроенную кнопку показа
+ * пароля Edge/WebView2 (::-ms-reveal) и очистки (::-ms-clear), а также
+ * принудительно включаем маскировку дисками в Chromium/WebKit. */
+input[type="password"] {
+  -webkit-text-security: disc !important;
+  text-security: disc !important;
+  letter-spacing: .06em;
+}
+input[type="password"]::-ms-reveal,
+input[type="password"]::-ms-clear,
+input::-ms-reveal,
+input::-ms-clear {
+  display: none !important;
+  width: 0 !important;
+  height: 0 !important;
+}
+
+/* ---------- кнопки (Office: нейтральные плоские, синий primary) ---------- */
+button {
+  background: var(--panel3); color: var(--fg);
+  border: 1px solid transparent; border-radius: var(--radius);
+  padding: 7px 14px; font: inherit; font-weight: 600; font-size: 13px;
+  cursor: pointer; transition: background-color .1s ease, border-color .1s ease;
+}
+button:hover { background: #454545; }
+button:active { background: #4A4A4A; }
+button:focus-visible { outline: 2px solid var(--fg); outline-offset: 1px; }
+button:disabled { opacity: .4; cursor: default; }
+button:disabled:hover { background: var(--panel3); }
+button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+button.primary:hover { background: var(--accent-hover); border-color: var(--accent-hover); }
+button.ghost { background: transparent; border-color: #6A6A6A; color: var(--fg); }
+button.ghost:hover { background: rgba(255, 255, 255, .08); border-color: #8A8A8A; }
+button.big { width: 100%; padding: 10px; font-size: 14px; }
+button.icon-btn { padding: 5px 9px; font-size: 12.5px; }
+button.icon-btn.danger:hover { border-color: var(--err); color: var(--err); background: transparent; }
+button.danger { background: transparent; border-color: var(--err-fill); color: var(--err); }
+button.danger:hover { background: var(--err-fill); color: #fff; border-color: var(--err-fill); }
+
+/* ---------- линейные иконки (вместо эмодзи) ---------- */
+svg.ico, svg.btn-ico {
+  fill: none; stroke: currentColor; stroke-width: 1.8;
+  stroke-linecap: round; stroke-linejoin: round;
+  display: inline-block; flex: none;
+}
+svg.ico { width: 20px; height: 20px; }
+svg.btn-ico { width: 15px; height: 15px; margin-right: 6px; vertical-align: -2px; }
+button.icon-btn svg.btn-ico { margin-right: 0; }
+
+/* ---------- мелочи ---------- */
+.credit { opacity: .55; font-size: 11.5px; }
+.pill {
+  display: inline-block; padding: 2px 9px; border-radius: 999px;
+  font-size: 11.5px; font-weight: 600; background: var(--accent-soft);
+  color: var(--accent-text); border: 1px solid rgba(96, 205, 255, .35);
+}
+
+/* ---------- выбор профиля (экраны входа) ---------- */
+.prof-row { display: flex; gap: 8px; align-items: center; margin-bottom: 4px; }
+.prof-row select { flex: 1 1 auto; min-width: 0; }
+.prof-row button { flex: 0 0 auto; white-space: nowrap; padding: 7px 12px; }
+
+/* ---------- экраны входа/блокировки ---------- */
+.screen {
+  position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
+  background: var(--bg);
+  z-index: 40; overflow: auto;
+  padding: calc(20px + var(--safe-top)) calc(20px + var(--safe-right))
+           calc(20px + var(--safe-bottom)) calc(20px + var(--safe-left));
+}
+.card {
+  width: 100%; max-width: 400px; background: var(--panel2);
+  border: 1px solid var(--line2); border-radius: var(--radius);
+  box-shadow: var(--shadow-lg); padding: 28px;
+}
+.logo-row { display: flex; align-items: center; gap: 12px; margin-bottom: 8px; }
+.logo { width: 44px; height: 44px; }
+h1 { font-size: 21px; margin: 0; font-weight: 600; letter-spacing: 0; }
+.card p { margin: 6px 0 14px; color: var(--fg2); }
+
+/* ---------- каркас приложения ---------- */
+#app { display: flex; height: 100vh; }
+#sidebar {
+  width: 220px; flex: none; background: var(--bg2);
+  border-right: 1px solid var(--line);
+  display: flex; flex-direction: column; gap: 2px;
+  /* фон меню уходит под системные полосы — цвет не «выбивается»;
+   * низ приподнят (запрос №2): «Заблокировать» не лежит у самой кромки */
+  padding: calc(10px + var(--safe-top)) calc(8px + var(--safe-right))
+           calc(18px + var(--safe-bottom)) calc(8px + var(--safe-left));
+}
+#sidebar .logo-row { margin: 4px 8px 14px; }
+#sidebar .logo { width: 32px; height: 32px; }
+.brand { font-weight: 600; font-size: 15px; letter-spacing: 0; }
+#sidebar nav { display: flex; flex-direction: column; gap: 2px; }
+#sidebar nav button, #btn-lock {
+  display: flex; align-items: center; gap: 10px; width: 100%;
+  background: transparent; border: none; text-align: left;
+  padding: 9px 12px; border-radius: var(--radius); color: var(--fg2);
+  font-size: 13px; font-weight: 400;
+}
+#sidebar nav button:hover, #btn-lock:hover { background: rgba(255, 255, 255, .06); color: var(--fg); }
+#sidebar nav button.active {
+  background: var(--accent-soft); color: var(--fg); font-weight: 600;
+  box-shadow: inset 3px 0 0 var(--accent-text);
+}
+#sidebar .ico { width: 20px; text-align: center; }
+#sb-status {
+  padding: 10px 12px; margin-top: auto; font-size: 11.5px; color: var(--muted);
+  border-top: 1px solid var(--line); font-family: var(--mono);
+  overflow: hidden; text-overflow: ellipsis;
+}
+
+#main {
+  flex: 1; min-width: 0; height: 100vh; overflow: hidden;
+  /* контент не залезает под статус-бар и навигацию */
+  padding: var(--safe-top) var(--safe-right) var(--safe-bottom) var(--safe-left);
+}
+.view { display: flex; height: 100%; gap: 10px; padding: 10px; overflow: hidden; }
+.panel {
+  background: var(--panel); border: 1px solid var(--line);
+  border-radius: var(--radius); padding: 16px; overflow-y: auto;
+}
+.panel-title {
+  font-weight: 600; font-size: 13.5px; text-transform: none; letter-spacing: 0;
+  color: var(--fg); margin: 4px 0 10px; padding-bottom: 8px;
+  border-bottom: 1px solid var(--line);
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+}
+.list-head { display: flex; gap: 8px; margin-bottom: 10px; align-items: center; }
+.list-head input { flex: 1; }
+.empty { color: var(--muted); text-align: center; padding: 40px 16px; }
+.meta { margin-top: 8px; word-break: break-all; font-family: var(--mono); font-size: 12px; color: var(--muted); }
+
+/* ---------- заметки ---------- */
+.notes-folders { width: 190px; flex: none; }
+.notes-list { width: 300px; flex: none; display: flex; flex-direction: column; }
+.notes-editor { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+/* Редактор заполняет панель: текст растягивается до низа (запрос №32) */
+#editor { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.folder-item, .tag-item {
+  display: flex; justify-content: space-between; align-items: center;
+  padding: 7px 10px; border-radius: var(--radius); cursor: pointer; color: var(--fg2);
+  border: 1px solid transparent; font-size: 13px;
+  transition: background-color .12s ease, color .12s ease;
+}
+.folder-item:hover, .tag-item:hover { background: rgba(255, 255, 255, .06); color: var(--fg); }
+.folder-item.active { background: var(--accent-soft); color: var(--fg); font-weight: 600; }
+.cards { display: flex; flex-direction: column; gap: 8px; }
+.note-card {
+  background: var(--panel2); border: 1px solid transparent; border-radius: calc(var(--radius) + 3px);
+  padding: 14px 14px; cursor: pointer;
+  transition: background-color .12s ease, border-color .12s ease;
+}
+.note-card:hover { background: #383838; }
+.note-card.active { background: var(--accent-soft); border-color: var(--accent); }
+/* Перетаскивание карточек заметок (перестановка порядка): долгое нажатие
+ * на Android / перетаскивание мышью; текст карточки не выделяется, чтобы
+ * долгий тап не вызывал системное выделение. */
+.note-card { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; touch-action: pan-y; }
+#note-cards .note-card.dragging {
+  opacity: .4; outline: 2px dashed var(--accent); outline-offset: -2px;
+  background: var(--panel3);
+}
+body.nc-dragging { cursor: grabbing; -webkit-user-select: none; user-select: none; }
+body.nc-dragging .note-card { transition: none; }
+.note-card .t { font-weight: 600; font-size: 15px; line-height: 1.35; margin-bottom: 5px; display: flex; gap: 6px; align-items: center; }
+.note-card .x { color: var(--muted); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.note-card .tags { margin-top: 7px; display: flex; gap: 5px; flex-wrap: wrap; }
+.chip {
+  font-size: 11px; text-transform: none; letter-spacing: 0;
+  background: rgba(15, 108, 189, .28); color: #CFE8FF; border: none;
+  border-radius: 100px; padding: 2px 9px;
+}
+.ed-back { margin-bottom: 8px; align-self: flex-start; }
+.title-input { font-size: 18px; font-weight: 600; padding: 9px 12px; }
+.ed-row { display: flex; gap: 8px; margin: 10px 0; align-items: center; flex-wrap: wrap; }
+.ed-row input, .ed-row select { flex: 1; min-width: 90px; }
+#note-body {
+  flex: 1; min-height: 200px; font-family: "Segoe UI", Roboto, system-ui, sans-serif;
+  font-size: 14px; line-height: 1.6;
+}
+/* Архив и Корзина в панели папок: одинаковые полноширинные кнопки
+ * (раньше #folder-trash был width:100%, а #folder-archive — по ширине текста,
+ * из-за чего кнопки выглядели разного размера) */
+#folder-archive, #folder-trash { width: 100%; margin-top: 12px; }
+#folder-trash { margin-top: 6px; }
+
+/* ---------- Markdown ---------- */
+.markdown { flex: 1; overflow-y: auto; padding: 4px 2px 20px; line-height: 1.6; }
+.markdown h1, .markdown h2, .markdown h3 { border-bottom: 1px solid var(--line); padding-bottom: 4px; font-weight: 600; }
+.markdown h1 { font-size: 22px; } .markdown h2 { font-size: 18px; } .markdown h3 { font-size: 15px; }
+.markdown code { background: var(--bg); padding: 1px 6px; border: 1px solid var(--line); border-radius: 3px; font-family: var(--mono); font-size: 13px; }
+.markdown pre { background: var(--bg); border: 1px solid var(--line); border-radius: var(--radius); padding: 10px 12px; overflow-x: auto; }
+.markdown pre code { background: none; border: none; padding: 0; }
+.markdown blockquote { border-left: 3px solid var(--accent); margin: 8px 0; padding: 2px 12px; color: var(--muted); }
+.markdown a { color: var(--accent-text); }
+.markdown table {
+  border-collapse: collapse; display: block; max-width: 100%; overflow-x: auto;
+  margin: 10px 0;
+}
+.markdown td, .markdown th { border: 1px solid var(--line); padding: 5px 9px; }
+.markdown th { background: var(--panel2); font-weight: 600; text-align: left; }
+.markdown hr { border: none; border-top: 1px solid var(--line); margin: 14px 0; }
+/* вложенные изображения (запрос №8): ничего не сползает, ограничиваем контейнером */
+.markdown img, .note-body img {
+  max-width: 100%; height: auto; display: block; margin: 8px 0; border-radius: 6px;
+}
+mark { background: rgba(255, 187, 0, .35); color: inherit; padding: 0 2px; border-radius: 2px; }
+
+/* ---------- паутина ---------- */
+.graph-main {
+  flex: 1; min-width: 0; position: relative; display: flex; flex-direction: column;
+  background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden;
+}
+.graph-webs { display: flex; gap: 8px; padding: 10px 10px 0; align-items: center; flex-wrap: wrap; }
+.graph-webs select { max-width: 260px; min-width: 120px; }
+.graph-webs .ghost { padding: 5px 9px; }
+.graph-toolbar { display: flex; gap: 8px; padding: 10px; border-bottom: 1px solid var(--line); align-items: center; flex-wrap: wrap; }
+.graph-search-wrap { position: relative; }
+.graph-toolbar input { width: 210px; }
+.graph-results {
+  position: absolute; top: calc(100% + 4px); left: 0; right: 0; z-index: 6;
+  background: var(--panel2); border: 1px solid var(--line2); border-radius: var(--radius);
+  box-shadow: var(--shadow); max-height: 264px; overflow-y: auto;
+}
+.graph-results .gr-item {
+  display: flex; gap: 8px; align-items: center; padding: 7px 10px;
+  font-size: 13px; cursor: pointer;
+}
+.graph-results .gr-item:hover, .graph-results .gr-item.active { background: var(--accent-soft); }
+.graph-results .gr-kind { margin-left: auto; font-size: 11px; color: var(--muted); }
+.graph-results .gr-empty { padding: 8px 10px; font-size: 12.5px; color: var(--muted); }
+/* min-height:0 — иначе внутренняя высота canvas (min-height:auto по
+ * содержимому) залипает и растёт за пределы родителя, из-за чего
+ * центрирование (fit) уходит ниже видимой области */
+#graph-canvas { flex: 1; min-height: 0; min-width: 0; display: block; cursor: grab; touch-action: none; background: var(--graph-bg); }
+#graph-canvas:active { cursor: grabbing; }
+.ctx-menu {
+  position: absolute; z-index: 8; min-width: 190px;
+  background: var(--panel2); border: 1px solid var(--line2); border-radius: var(--radius);
+  box-shadow: var(--shadow-lg); padding: 4px;
+}
+.ctx-menu .ctx-title {
+  padding: 5px 10px 6px; margin-bottom: 4px; border-bottom: 1px solid var(--line);
+  color: var(--muted); font-size: 11.5px; overflow: hidden;
+  text-overflow: ellipsis; white-space: nowrap;
+}
+.ctx-menu button {
+  display: flex; width: 100%; background: transparent; border: none;
+  padding: 7px 10px; font-weight: 400; font-size: 13px; text-align: left; color: var(--fg);
+}
+.ctx-menu button:hover { background: var(--panel3); }
+.ctx-menu button.danger { color: var(--err); }
+.ctx-menu button.danger:hover { background: var(--err-fill); color: #fff; }
+.graph-inspector { width: 280px; flex: none; }
+
+/* ---------- форматирование текста (запрос №4) ---------- */
+.fmt-bar {
+  display: flex; gap: 4px; align-items: center; flex-wrap: wrap;
+  margin: 6px 0 8px; padding: 4px 6px;
+  background: var(--panel2); border: 1px solid var(--line); border-radius: var(--radius);
+  position: sticky; top: 0; z-index: 3;
+}
+.fmt-bar button { min-width: 27px; padding: 4px 7px; font-size: 13px; line-height: 1.2; }
+.fmt-sep { width: 1px; align-self: stretch; margin: 2px 3px; background: var(--line2); }
+.fmt-ctx { position: fixed; z-index: 40; }
+.fmt-ctx .ctx-sep { height: 1px; margin: 4px 6px; background: var(--line); }
+.fmt-ctx button { white-space: nowrap; }
+/* Android: контекст-меню форматирования — док-панель над клавиатурой.
+ * При открытой клавиатуре поднимается на --kb, ограничена высотой видимой
+ * области и прокручивается (раньше меню ставилось по точке касания и
+ * обрезалось клавиатурой). Первые пункты — «Скопировать», «Вставить»,
+ * «Выделить всё»: порядок задаёт flex order, DOM-порядок прежний. */
+body.android #fmt-ctx {
+  left: calc(8px + var(--safe-left));
+  right: calc(8px + var(--safe-right));
+  top: auto !important;
+  bottom: calc(8px + var(--safe-bottom));
+  width: auto;
+  max-width: 520px;
+  margin: 0 auto;
+  max-height: calc(100vh - var(--safe-top) - var(--safe-bottom) - 20px);
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+  display: flex;
+  flex-direction: column;
+  padding: 6px;
+  z-index: 60;
+}
+body.android.kb-open #fmt-ctx {
+  bottom: calc(var(--kb, 0px) + 8px);
+  max-height: calc(100vh - var(--kb, 0px) - var(--safe-top) - 20px);
+}
+body.android #fmt-ctx > * { flex: 0 0 auto; }
+body.android #fmt-ctx button { padding: 11px 12px; font-size: 14px; }
+body.android #fmt-ctx .ctx-title { padding: 6px 10px 8px; margin-bottom: 2px; font-size: 12px; }
+body.android #fmt-ctx [data-act="copy"] { order: 1; }
+body.android #fmt-ctx [data-act="paste"] { order: 2; }
+body.android #fmt-ctx [data-act="selectall"] { order: 3; }
+body.android #fmt-ctx .ctx-sep { order: 4; }
+body.android #fmt-ctx [data-fmt="bold"] { order: 5; }
+body.android #fmt-ctx [data-fmt="italic"] { order: 6; }
+body.android #fmt-ctx [data-fmt="underline"] { order: 7; }
+body.android #fmt-ctx [data-fmt="strike"] { order: 8; }
+body.android #fmt-ctx [data-fmt="heading"] { order: 9; }
+body.android #fmt-ctx [data-fmt="highlight"] { order: 10; }
+body.android #fmt-ctx [data-fmt="case"] { order: 11; }
+body.android #fmt-ctx [data-fmt="link"] { order: 12; }
+body.android #fmt-ctx [data-fmt="clear"] { order: 13; }
+body.android #fmt-ctx [data-act="cut"] {
+  order: 14; margin-top: 4px; padding-top: 10px;
+  border-top: 1px solid var(--line); border-radius: 0 0 var(--radius) var(--radius);
+}
+body.android #fmt-ctx [data-act="image"] { order: 15; }
+/* в режиме предпросмотра текста тулбар не нужен */
+#note-fmt.hidden { display: none; }
+#gi-head { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; }
+#gi-head .icon-btn { margin-left: auto; }
+.neighbors { display: flex; flex-direction: column; gap: 6px; }
+.neighbor {
+  display: flex; gap: 6px; align-items: center; background: var(--panel2);
+  border: 1px solid var(--line); border-radius: var(--radius); padding: 6px 8px; font-size: 13px;
+}
+.neighbor .rel { color: var(--muted); font-size: 11px; }
+.neighbor button { margin-left: auto; padding: 2px 7px; font-size: 12px; }
+
+/* ---------- цепочки ---------- */
+.chains-list { width: 300px; flex: none; display: flex; flex-direction: column; }
+.chains-detail { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.chain-head { display: flex; gap: 8px; align-items: center; }
+.chain-head .title-input { flex: 1 1 auto; min-width: 0; }
+.chain-head .icon-btn { flex: none; }
+#chains-empty .primary { margin-top: 12px; }
+.chain-desc { margin-top: 8px; }
+#chain-items { display: flex; flex-direction: column; gap: 8px; margin: 12px 0; }
+.chain-item {
+  background: var(--panel2); border: 1px solid var(--line);
+  border-radius: var(--radius); padding: 9px 10px;
+}
+.chain-item .row1 { display: flex; gap: 8px; align-items: center; }
+.chain-item .ref { flex: 1; font-size: 13px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chain-item textarea { margin-top: 7px; font-size: 13px; min-height: 38px; }
+.chain-item .row2 { display: flex; gap: 6px; margin-top: 7px; align-items: center; flex-wrap: wrap; }
+.chain-item .row2 select { width: auto; flex: 0 0 auto; padding: 4px 6px; font-size: 12px; }
+.status-todo { color: var(--warn); } .status-done { color: var(--ok); } .status-lead { color: var(--accent-text); }
+.chain-order { display: flex; flex-direction: column; gap: 3px; }
+.chain-order button { padding: 1px 7px; font-size: 11px; }
+
+/* ---------- синхронизация ---------- */
+.sync-col, .settings-col { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; max-width: 720px; margin: 0 auto; width: 100%; }
+/* Панели внутри колонки не сжимаются: колонка скроллится целиком,
+   а не каждая карточка отдельно (иначе flex-shrink ужимает их до остатка) */
+.settings-col > .panel, .sync-col > .panel { flex: 0 0 auto; overflow: visible; }
+.sync-card { overflow: visible; }
+#sync-go { margin: 10px 0; }
+.sync-status { margin: 6px 0; font-weight: 600; min-height: 20px; font-family: var(--mono); font-size: 13px; }
+.sync-status.ok { color: var(--ok); } .sync-status.err { color: var(--err); } .sync-status.busy { color: var(--warn); }
+.log {
+  background: var(--bg); border: 1px solid var(--line); border-radius: var(--radius);
+  padding: 8px 10px; font-family: var(--mono); font-size: 12px; max-height: 180px;
+  overflow-y: auto; white-space: pre-wrap; color: var(--muted); margin-top: 8px;
+}
+.log:empty { display: none; }
+/* журнал действий в настройках (запрос №5) */
+.log-row {
+  display: flex; gap: 10px; align-items: baseline; padding: 3px 0;
+  border-bottom: 1px solid var(--line); color: var(--text); white-space: normal;
+}
+.log-row:last-child { border-bottom: none; }
+.log-row.log-warn { background: rgba(196, 43, 28, .12); border-left: 3px solid var(--err-fill); padding-left: 7px; }
+.log-row.log-warn .log-warn-text { color: var(--err); font-weight: 600; }
+.log-row .mono { flex: 0 0 auto; color: var(--muted); }
+.log-row span:last-child { flex: 1 1 auto; overflow-wrap: anywhere; }
+/* подсказка по горячим клавишам паутины (запрос №7) */
+.hotkey-list .log-row .hk { min-width: 108px; color: var(--text); }
+.sas-box {
+  font-family: var(--mono); font-size: 34px; letter-spacing: 6px; text-align: center;
+  background: var(--bg); border: 1px dashed var(--accent-text); border-radius: var(--radius);
+  padding: 18px; margin: 14px 0; color: var(--fg);
+}
+.trusted-item {
+  display: flex; align-items: center; gap: 10px; background: var(--panel2);
+  border: 1px solid var(--line); border-radius: var(--radius); padding: 8px 10px; margin-bottom: 6px;
+}
+.trusted-item .nm { font-weight: 600; }
+.trusted-item .id { color: var(--muted); font-size: 11px; font-family: var(--mono); overflow: hidden; text-overflow: ellipsis; }
+.trusted-item button { margin-left: auto; }
+
+/* ---------- настройки ---------- */
+.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 8px; }
+.stat {
+  background: var(--panel2); border: 1px solid var(--line);
+  border-radius: var(--radius); padding: 10px 12px;
+}
+.stat .v { font-size: 18px; font-weight: 600; font-family: var(--mono); }
+.stat .k { color: var(--muted); font-size: 11.5px; }
+.stat .h { color: #7A7F8C; font-size: 10.5px; line-height: 1.35; margin-top: 5px; }
+
+/* ---------- модалки и тосты ---------- */
+#modals { position: fixed; inset: 0; z-index: 60; pointer-events: none; }
+.modal-back {
+  position: absolute; inset: 0; background: rgba(0, 0, 0, .55);
+  display: flex; align-items: center; justify-content: center; pointer-events: auto;
+  padding: calc(20px + var(--safe-top)) calc(20px + var(--safe-right))
+           calc(20px + var(--safe-bottom)) calc(20px + var(--safe-left));
+}
+.modal {
+  background: var(--panel2); border: 1px solid var(--line2); border-radius: var(--radius);
+  box-shadow: var(--shadow-lg); padding: 22px; width: 100%; max-width: 440px;
+  max-height: 90vh; overflow-y: auto;
+}
+.modal h3 { margin: 0 0 6px; text-transform: none; letter-spacing: 0; font-size: 17px; font-weight: 600; }
+.modal .actions { display: flex; gap: 10px; justify-content: flex-end; margin-top: 18px; }
+.modal.modal-wide { max-width: 720px; }
+
+/* ---------- диалог «Таблица» (как в Excel): сетка ячеек ---------- */
+.tbl-bar { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; margin-bottom: 4px; }
+.tbl-bar label { display: flex; align-items: center; gap: 6px; margin: 0; font-size: 13px; white-space: nowrap; color: var(--fg2); }
+.tbl-bar input[type="number"] { width: 68px; padding: 5px 8px; }
+.tbl-wrap { overflow: auto; max-height: 46vh; border: 1px solid var(--line); border-radius: var(--radius); margin-top: 8px; background: var(--bg); }
+.tbl-grid { display: grid; gap: 0; min-width: max-content; }
+.tbl-h {
+  display: flex; align-items: center; justify-content: center;
+  background: var(--panel2); color: var(--muted); font-size: 11.5px; font-weight: 600;
+  height: 32px; border-right: 1px solid var(--line); border-bottom: 1px solid var(--line);
+  font-family: var(--mono);
+}
+.tbl-corner { position: sticky; left: 0; top: 0; z-index: 3; }
+.tbl-row { position: sticky; left: 0; z-index: 2; }
+.tbl-col { position: sticky; top: 0; z-index: 1; }
+.tbl-cell {
+  width: 100%; min-width: 82px; border: none; border-right: 1px solid var(--line); border-bottom: 1px solid var(--line);
+  border-radius: 0; background: transparent; padding: 7px 8px; font-size: 13px; height: 36px;
+}
+.tbl-cell:focus { background: var(--accent-soft); outline: 1.5px solid var(--accent); outline-offset: -1.5px; }
+.tbl-head-cell { background: var(--panel2); font-weight: 600; }
+@media (max-width: 560px) {
+  .modal.modal-wide { padding: 16px; }
+  .tbl-bar { gap: 8px; }
+  .tbl-bar label { font-size: 12px; }
+}
+#toasts { position: fixed; right: calc(16px + var(--safe-right)); bottom: calc(16px + var(--safe-bottom)); z-index: 80; display: flex; flex-direction: column; gap: 8px; }
+
+/* ---------- встроенный просмотрщик ссылок (#inapp) ----------
+ * Панель остаётся в основном UI и видна над дочерним WebView: страницу
+ * показывает нативный слой ниже панели (высота ровно 52px + --safe-top). */
+#inapp {
+  position: fixed; top: 0; left: 0; right: 0; z-index: 90;
+  background: var(--bg2); padding-top: var(--safe-top);
+}
+#inapp-bar {
+  display: flex; align-items: center; gap: 8px; height: 52px; box-sizing: border-box;
+  padding: 0 calc(10px + var(--safe-right)) 0 calc(10px + var(--safe-left));
+  border-bottom: 1px solid var(--line);
+}
+#inapp-bar button.icon-btn {
+  flex: none; width: 38px; height: 38px; padding: 0; margin: 0;
+  display: inline-flex; align-items: center; justify-content: center;
+  background: transparent; border-color: transparent;
+}
+#inapp-bar button.icon-btn:hover:not(:disabled) { background: rgba(255, 255, 255, .08); }
+#inapp-bar button.icon-btn svg.btn-ico { width: 18px; height: 18px; margin: 0; }
+#inapp-url {
+  flex: 1 1 auto; min-width: 0; font-size: 12.5px; color: var(--fg2);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; direction: ltr; text-align: left;
+}
+body.inapp-open #toasts { z-index: 95; }
+.inapp-confirm-url {
+  margin-top: 6px; padding: 8px 10px; background: var(--panel);
+  border: 1px solid var(--line); border-radius: var(--radius);
+  font-size: 12px; word-break: break-all; max-height: 120px; overflow-y: auto;
+}
+.toast {
+  background: var(--panel2); border: 1px solid var(--line2); border-left: 3px solid var(--accent-text);
+  border-radius: var(--radius); box-shadow: var(--shadow);
+  padding: 10px 14px; min-width: 220px; max-width: 340px;
+  animation: slidein .18s ease-out;
+}
+.toast.err { border-left-color: var(--err); } .toast.ok { border-left-color: var(--ok); }
+@keyframes slidein { from { transform: translateX(30px); opacity: 0; } to { transform: none; opacity: 1; } }
+
+/* ---------- Сплиттеры разделов (запрос №3) ----------
+ * Вертикальная ручка между колонками: Папки|Список|Редактор в «Заметках»,
+ * Список|Детали в «Цепочках», Поле|Инспектор в «Паутине». Ширина колонки
+ * сохраняется в профиле (splitSizes) и применяется при входе. На узких
+ * экранах (≤900px) раскладка одноколоночная — сплиттеры скрыты. */
+.splitter {
+  flex: none; width: 8px; margin: 0 -9px; /* встают ровно в отступ 10px */
+  cursor: col-resize; position: relative; z-index: 4;
+  align-self: stretch; touch-action: none;
+}
+.splitter::after {
+  content: ""; position: absolute; left: 3px; top: 0; bottom: 0; width: 2px;
+  background: transparent; border-radius: 2px; transition: background .15s;
+}
+.splitter:hover::after, .splitter.active::after { background: var(--accent); }
+body.splitting { cursor: col-resize; user-select: none; }
+body.splitting * { cursor: col-resize !important; }
+/* инспектор паутины скрыт — ручка рядом с ним тоже не нужна */
+#view-graph:has(#g-inspector.hidden) > .splitter { display: none; }
+
+/* ---------- мобильная раскладка ---------- */
+@media (max-width: 900px) {
+  .splitter { display: none; }
+  #sidebar { width: 56px; padding: calc(12px + var(--safe-top)) 6px calc(18px + var(--safe-bottom)) calc(6px + var(--safe-left)); }
+  #sidebar .brand, .nav-label { display: none; }
+  #sidebar .logo-row { margin: 2px auto 14px; }
+  #sidebar nav button, #btn-lock { justify-content: center; padding: 10px 0; }
+  #sidebar .ico { width: auto; font-size: 17px; }
+  .view { padding: 8px; gap: 8px; }
+  .notes-folders { display: none; }
+  .notes-list { width: 100%; }
+  body.editing .notes-list { display: none; }
+  body:not(.editing) .notes-editor { display: none; }
+  .chains-list { width: 100%; }
+  body.editing .chains-list { display: none; }
+  body:not(.editing) .chains-detail { display: none; }
+  .graph-inspector { position: absolute; right: 8px; top: 60px; bottom: 8px; width: 250px; z-index: 5; }
+  .ed-back { display: block; }
+}
+@media (min-width: 901px) { .ed-back, #ch-back, #sh-back { display: none; } }
+
+/* ---------- раздел «Таблицы» (как в Excel) ---------- */
+.sheets-list { width: 300px; }
+.sheet-tools { display: flex; gap: 8px; flex-wrap: wrap; margin: 10px 0 8px; }
+.sheet-tools button { padding: 6px 10px; font-size: 12.5px; }
+.sheet-wrap { flex: 1 1 auto; min-height: 140px; margin-top: 0; background: var(--bg); }
+#sheet-grid .tbl-h { height: 34px; }
+#sheet-grid .tbl-cell { min-width: 96px; height: 38px; font-size: 13.5px; }
+#sheet-grid .tbl-cell.is-formula { font-weight: 600; }
+#sheet-formula-hint { margin-top: 8px; }
+body.android #sheet-grid .tbl-cell { min-width: 104px; height: 46px; font-size: 14px; }
+body.android .sheet-tools button { padding: 8px 12px; font-size: 13px; }
+
+/* =====================================================================
+ * Android — раскладка под телефон (нижняя навигация, FAB, карточки).
+ * ЦВЕТА НЕ ПЕРЕОПРЕДЕЛЯЮТСЯ (запрос №16): APK и EXE выглядят одинаково,
+ * отличаются только расположением элементов. Включается классом
+ * body.android (его вешает NC.bridge.init()).
+ * ===================================================================== */
+body.android {
+  --radius: 8px;
+  --card-min: 160px;    /* запрос №25: размер карточек меняется в настройках */
+}
+
+/* --- панели: контейнеры прозрачны, «карточные» секции — карточки --- */
+body.android .panel { background: transparent; border: none; padding: 6px; }
+body.android .settings-col > .panel,
+body.android .sync-col > .panel,
+body.android .graph-inspector { background: var(--panel2); border: 1px solid var(--line); padding: 16px; }
+body.android .graph-main { background: transparent; border: none; }
+
+/* --- карточки заметок/цепочек в сетке (размер — из настроек, №25) --- */
+body.android .cards {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(var(--card-min), 1fr));
+  gap: 8px; align-items: stretch;
+}
+body.android .note-card { background: var(--panel2); border: 1px solid var(--line); padding: 15px 14px; border-radius: 14px; }
+body.android .note-card:hover { background: #383838; }
+body.android .note-card.active { background: var(--accent-soft); border-color: var(--accent); }
+/* Размер карточек (№25): меняются и колонки, и кегль/отступы, чтобы
+ * «средние» и «крупные» нельзя было спутать на любой ширине экрана. */
+body.android[data-card-size="small"] .note-card { padding: 11px 10px; border-radius: 12px; }
+body.android[data-card-size="small"] .note-card .t { font-size: 13.5px; }
+body.android[data-card-size="small"] .note-card .x { font-size: 12px; }
+body.android[data-card-size="large"] .note-card { padding: 20px 18px; border-radius: 16px; }
+body.android[data-card-size="large"] .note-card .t { font-size: 17px; }
+body.android[data-card-size="large"] .note-card .x { font-size: 14px; }
+
+/* --- нижняя навигация вместо левого меню --- */
+body.android #sidebar {
+  position: fixed; left: 0; right: 0; bottom: 0; top: auto;
+  width: auto; height: calc(56px + var(--safe-bottom)); z-index: 45;
+  flex-direction: row; align-items: stretch; gap: 0;
+  background: #2D2E30; border-right: none; border-top: 1px solid var(--line);
+  padding: 4px calc(4px + var(--safe-right)) calc(4px + var(--safe-bottom)) calc(4px + var(--safe-left));
+}
+body.android #sidebar .logo-row,
+body.android #sidebar .spacer,
+body.android #sb-status { display: none; }
+body.android #sidebar nav { flex: 1 1 auto; flex-direction: row; gap: 0; min-width: 0; }
+body.android #sidebar nav button,
+body.android #btn-lock {
+  flex: 1 1 0; min-width: 0; flex-direction: column; justify-content: center; gap: 3px;
+  padding: 6px 2px; text-align: center; font-size: 9.5px; color: var(--muted);
+}
+body.android #sidebar .ico { width: 20px; height: 20px; }
+/* подписи короткие (data-short), чтобы не было многоточия на 320–360 px */
+body.android #sidebar nav button .nav-label,
+body.android #btn-lock .nav-label { display: block; font-size: 0; line-height: 1; }
+body.android #sidebar nav button .nav-label::after,
+body.android #btn-lock .nav-label::after { content: attr(data-short); font-size: 9.5px; }
+body.android #sidebar nav button:hover,
+body.android #btn-lock:hover { background: rgba(255, 255, 255, .06); color: var(--fg2); }
+body.android #sidebar nav button.active {
+  background: transparent; color: var(--accent); box-shadow: none; font-weight: 600;
+}
+/* контент не уезжает под нижнюю панель (нижняя панель #sidebar: 56px высоты
+ * + 4px отступы сверху/снизу = ~64px, плюс жест-полоса; 56px не хватало —
+ * строка «Изменено…» у редактора залезала под панель и обрезалась) */
+body.android #main { padding-bottom: calc(76px + var(--safe-bottom)); }
+/* строка «Изменено…» — всегда в потоке, не растягивается и не сжимается;
+ * отступ снизу гарантирует зазор до панели при любом содержимом */
+body.android #note-meta { flex: 0 0 auto; padding: 4px 2px 2px; }
+body.android .notes-editor { min-height: 0; }
+body.android.kb-open #note-meta { margin-top: 4px; }
+
+/* --- редактор и экранная клавиатура (запрос №32) ---
+ * Без клавиатуры текст занимает всю высоту до низа; при открытой
+ * клавиатуре MainActivity отдаёт её высоту в --kb (px) и класс kb-open,
+ * контент заканчивается ровно над клавиатурой, нижняя панель/FAB скрыты. */
+body.android #note-body { min-height: 90px; }
+body.android.kb-open #main { padding-bottom: var(--kb, 0px); }
+body.android.kb-open #sidebar,
+body.android.kb-open #btn-new-note { display: none; }
+body.android.kb-open #toasts { bottom: calc(var(--kb, 0px) + 12px); }
+/* Экраны входа/создания при открытой клавиатуре: карточка целиком над
+ * клавиатурой (или прокручивается в пределах видимой области), поле пароля
+ * и кнопка «Войти» не прячутся под клавиатурой. Компактные отступы нужны,
+ * чтобы карточка входа помещалась в оставшуюся высоту на телефоне. */
+body.android.kb-open .screen {
+  align-items: flex-start;
+  padding: calc(10px + var(--safe-top)) calc(12px + var(--safe-right))
+           calc(var(--kb, 0px) + 10px + var(--safe-bottom)) calc(12px + var(--safe-left));
+  scroll-padding-bottom: calc(var(--kb, 0px) + 10px);
+}
+body.android.kb-open .screen .card {
+  flex: 0 0 auto;
+  margin-top: auto;
+  margin-bottom: auto;
+  padding: 16px 18px;
+}
+body.android.kb-open .screen .logo-row { margin-bottom: 2px; }
+body.android.kb-open .screen .logo { width: 28px; height: 28px; }
+body.android.kb-open .screen h1 { font-size: 17px; }
+body.android.kb-open .screen .card p { margin: 3px 0 6px; font-size: 11.5px; line-height: 1.35; }
+body.android.kb-open .screen .prof-row { margin-bottom: 2px; }
+body.android.kb-open .screen label { margin: 6px 0; }
+body.android.kb-open .screen button.big { padding: 8px 10px; font-size: 13.5px; }
+/* Модалки над клавиатурой: при открытой клавиатуре затемнение и окно
+ * заканчиваются ровно над ней (bottom: --kb), окно прижато к нижнему краю
+ * видимой области, ограничено по высоте и прокручивается внутри — кнопки
+ * действий («Включить», «ОК» и т. п.) всегда остаются над клавиатурой. */
+body.android.kb-open .modal-back {
+  bottom: var(--kb, 0px);
+  align-items: flex-end;
+  padding: calc(10px + var(--safe-top)) calc(12px + var(--safe-right))
+           12px calc(12px + var(--safe-left));
+}
+body.android.kb-open .modal {
+  max-height: 100%;
+  padding: 18px;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+}
+
+/* --- круглая кнопка создания заметки (FAB) --- */
+body.android #btn-new-note {
+  position: fixed; right: 16px; bottom: calc(70px + var(--safe-bottom));
+  width: 56px; height: 56px; padding: 0; border-radius: 50%;
+  background: var(--accent); color: var(--fg); border: none;
+  font-size: 0; z-index: 45; box-shadow: 0 4px 14px rgba(0, 0, 0, .45);
+}
+body.android #btn-new-note::after { content: '+'; font-size: 30px; font-weight: 400; line-height: 1; }
+body.android #btn-new-note:hover,
+body.android #btn-new-note:active { background: var(--accent-hover); }
+
+/* --- тосты над нижней панелью и слева от FAB --- */
+body.android #toasts {
+  right: calc(84px + var(--safe-right));
+  bottom: calc(66px + var(--safe-bottom));
+}
+body.android .toast { min-width: 0; max-width: none; }

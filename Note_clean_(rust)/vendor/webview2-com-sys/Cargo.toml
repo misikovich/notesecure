@@ -1,0 +1,29 @@
+# NoteClean: vendored-копия webview2-com-sys 0.39.1 (см. src/lib.rs и build.rs).
+
+[package]
+edition = "2021"
+rust-version = "1.82"
+name = "webview2-com-sys"
+version = "0.39.1"
+build = "build.rs"
+description = "Bindings generated with the windows crate for the WebView2 COM APIs (static loader patch)"
+license = "MIT"
+
+[lib]
+name = "webview2_com_sys"
+path = "src/lib.rs"
+
+[dependencies.windows]
+version = "0.62"
+features = [
+    "Win32_Foundation",
+    "Win32_Globalization",
+    "Win32_System_Com",
+    "Win32_System_Ole",
+    "Win32_System_Variant",
+    "Win32_System_WinRT",
+    "Win32_UI_WindowsAndMessaging",
+]
+
+[dependencies.windows-core]
+version = "0.62"

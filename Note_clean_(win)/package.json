@@ -1,0 +1,48 @@
+{
+  "name": "noteclean",
+  "productName": "NoteClean",
+  "version": "1.2.8",
+  "description": "NoteClean — локальное зашифрованное хранилище заметок, «паутина» и цепочек данных. Без телеметрии.",
+  "main": "main.js",
+  "license": "UNLICENSED",
+  "private": true,
+  "author": "Zентриzт, misikovich",
+  "comments": "Сделано с помощью СЕРКЕТНЫЙ ДИПСИК API.",
+  "scripts": {
+    "start": "electron .",
+    "smoke": "electron .",
+    "dist": "electron-builder && node dist.js",
+    "dist:raw": "electron-builder --win dir"
+  },
+  "devDependencies": {
+    "electron": "^45.7.0",
+    "electron-builder": "^26.18.0"
+  },
+  "build": {
+    "appId": "local.noteclean.app",
+    "productName": "NoteClean",
+    "artifactName": "NoteClean-${version}-portable.${ext}",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "shared/**/*",
+      "dictionaries/**/*",
+      "assets/app.ico"
+    ],
+    "asar": true,
+    "win": {
+      "icon": "assets/app.ico",
+      "target": [
+        "dir"
+      ]
+    },
+    "electronLanguages": [
+      "ru",
+      "en-US"
+    ],
+    "compression": "normal"
+  }
+}

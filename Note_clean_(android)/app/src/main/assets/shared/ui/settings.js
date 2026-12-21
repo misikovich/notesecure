@@ -1,0 +1,1157 @@
+/* NoteClean UI — settings.js: имя устройства, пароль/keyfile, автоблокировка,
+ * экспорт/импорт, статистика */
+(function (global) {
+  'use strict';
+  var NC = global.NC;
+  var App = global.App;
+  var U = NC.util;
+  var $ = App.$;
+
+  /* Текст ошибки проверки пароля: учитывает тайм-аут после серии
+   * неудачных попыток (attempts.json, см. App.openVaultLimited). */
+  function pwErr(e, base) {
+    var msg = base || '';
+    if (e && e.code === 'LOCKED_OUT') {
+      return App.pwLockedText(e.waitMs || App.pwRemaining(App.profileId));
+    }
+    if (e && e.code === 'BAD_PASSWORD') {
+      var wait = e.waitMs || 0;
+      var left = (e.left != null) ? e.left : App.pwAttemptsLeft(App.profileId);
+      if (wait > 0) return msg + ' ' + App.pwLockedText(wait);
+      if (left > 0) return msg + ' Осталось попыток: ' + left + '.';
+      return msg;
+    }
+    return msg + ' Ошибка: ' + ((e && e.message) ? e.message : e);
+  }
+
+  function fmtBytes(n) {
+    if (n < 1024) return n + ' Б';
+    if (n < 1048576) return (n / 1024).toFixed(1) + ' КБ';
+    return (n / 1048576).toFixed(2) + ' МБ';
+  }
+
+  function renderStats() {
+    var box = $('st-stats');
+    if (!App.vault) { box.innerHTML = ''; return; }
+    var st = App.vault.stats();
+    var overheadPct = st.plain ? ((st.enc - st.plain) / st.plain * 100).toFixed(1) : '0';
+    box.innerHTML = '';
+    [
+      ['Записей', st.records, 'Всего зашифрованных кадров в файле хранилища: заметки, узлы, цепочки и настройки вместе'],
+      ['Данные (чистые)', fmtBytes(st.plain), 'Сколько места занимают данные до шифрования (открытый размер)'],
+      ['Файл (зашифровано)', fmtBytes(st.enc), 'Сколько занимает сам файл vault.nce на диске — уже с шифрованием'],
+      ['Накладные расходы', (overheadPct > 0 ? '+' : '') + overheadPct + '%', 'Прирост размера из-за шифрования: 36 байт на каждую запись (nonce + тег + номер)'],
+      ['Заметок', App.store.listNotes().length, 'Количество созданных заметок'],
+      ['Узлов графа', App.store.listNodes().length, 'Узлов «паутины» — сущностей, связанных нитями'],
+      ['Цепочек', App.store.listChains().length, 'Цепочек расследований — последовательностей узлов'],
+      ['KDF', App.vault.header.kdf.alg, 'Алгоритм выделения ключа из пароля: Argon2id (или PBKDF2, если Argon2 недоступен)']
+    ].forEach(function (kv) {
+      var el = document.createElement('div');
+      el.className = 'stat';
+      el.title = kv[2];
+      el.innerHTML = '<div class="v"></div><div class="k"></div><div class="h"></div>';
+      el.children[0].textContent = kv[1];
+      el.children[1].textContent = kv[0];
+      el.children[2].textContent = kv[2];
+      box.appendChild(el);
+    });
+    $('st-devid').textContent = App.deviceId;
+    var ver = $('st-appver');
+    if (ver) ver.textContent = App.VERSION || '1.0.0';
+  }
+
+  function renderSecState() {
+    var kf = !!App.vault.header.kf;
+    var nopw = App.isPasswordless();
+    var legacyAuto = nopw && !!App.autoKey();
+    $('st-kf-state').textContent = nopw
+      ? (legacyAuto
+          ? 'Сейчас: профиль без пароля. Ключ лежит рядом с хранилищем — задайте пароль ниже, чтобы включить защиту.'
+          : 'Сейчас: профиль без пароля — пароль не задан и не хранится; данные открываются без пароля у любого с доступом к папке data/. Задайте пароль ниже, чтобы включить защиту.')
+      : (kf
+        ? 'Сейчас: файл-ключ ВКЛЮЧЁН — для входа нужны и пароль, и файл.'
+        : 'Сейчас: только пароль. Можно добавить файл-ключ (второй фактор).');
+    var bk = $('st-backup-note');
+    var bkHint = NC.bridge.platform === 'android'
+      ? ' На Android сохраняется в Download/NoteClean (приложение «Файлы» → Загрузки → NoteClean), на Windows — в data/exports рядом с exe.'
+      : ' На Windows сохраняется в data/exports рядом с exe.';
+    if (bk) bk.textContent = nopw
+      ? 'Файл копии сохраняет шифрование, но пароль у профиля не задан — копию можно открыть без пароля. Импорт заменит текущее хранилище.' + bkHint
+      : 'Файл копии полностью зашифрован — открывается только вашим паролем.' + bkHint;
+    $('st-old-kf-row').classList.toggle('hidden', !kf);
+    var row = $('st-old-pw-row');
+    if (row) row.classList.toggle('hidden', nopw);
+    var btn = $('st-apply-sec');
+    if (btn) btn.textContent = nopw ? 'Установить пароль' : 'Сменить пароль';
+  }
+
+  /* Панель биометрии Android (запросы №22, №34): статус и переключатель —
+   * строго по ТЕКУЩЕМУ профилю. У профиля без пароля вход по биометрии
+   * не нужен (и старый auto-ключ тоже: он и так открывается без пароля). */
+  function renderBioPanel() {
+    var panel = $('st-bio-panel');
+    if (!panel) return;
+    var isA = NC.bridge.platform === 'android';
+    panel.classList.toggle('hidden', !isA);
+    if (!isA || !NC.bridge.bio) return;
+    var pid = App.profileId;
+    var noLoginPw = App.isPasswordless();
+    $('st-bio').disabled = noLoginPw;
+    if (noLoginPw) {
+      $('st-bio').checked = false;
+      $('st-bio-note').textContent = 'Не требуется: профиль без пароля открывается сразу.';
+      return;
+    }
+    NC.bridge.bio.status(pid).then(function (s) {
+      if (pid !== App.profileId || !App.store) return; /* профиль уже другой */
+      var on = !!(s && s.enabled);
+      $('st-bio').checked = on;
+      $('st-bio-note').textContent = !s || !s.available
+        ? 'На этом устройстве биометрия не настроена.'
+        : (on ? 'Включено: профиль можно открыть отпечатком/лицом.'
+              : 'Доступно: включите, чтобы входить без пароля.');
+    }).catch(function () {
+      if (pid === App.profileId) $('st-bio-note').textContent = 'Биометрия недоступна.';
+    });
+  }
+
+  /* ============ смена пароля / keyfile ============ */
+  function updatePwStrength() {
+    var el = $('st-pw-strength');
+    if (!el) return;
+    var v = $('st-new-pw') ? $('st-new-pw').value : '';
+    if (!v) { el.textContent = ''; el.className = 'muted small'; return; }
+    var s = U.pwStrength(v);
+    el.textContent = s.label;
+    el.className = s.ok ? 'muted small' : 'err small';
+  }
+
+  function applySecurity() {
+    var err = $('st-err');
+    err.classList.add('hidden');
+    function fail(m) { err.textContent = m; err.classList.remove('hidden'); }
+
+    var nopw = App.isPasswordless();
+    /* у профиля без пароля текущий пароль пустой (или старый ключ auto) */
+    var oldPw = nopw ? App.quickPassword() : $('st-old-pw').value;
+    var newPw = $('st-new-pw').value;
+    var newPw2 = $('st-new-pw2').value;
+    var choice = $('st-kf-choice').value;
+    if (oldPw == null || (!nopw && !oldPw)) return fail('Введите текущий пароль.');
+    if (newPw.length < 8) return fail('Новый пароль — минимум 8 символов.');
+    var pwChk = U.pwStrength(newPw);
+    if (!pwChk.ok) return fail('Новый пароль слишком простой: ' + pwChk.reason);
+    if (newPw !== newPw2) return fail('Новые пароли не совпадают.');
+    if (newPw === oldPw) return fail('Новый пароль совпадает с текущим — придумайте другой.');
+
+    var oldKfP = Promise.resolve(null);
+    if (App.vault.header.kf) {
+      if (!$('st-old-kf').files[0]) return fail('Выберите текущий файл-ключ.');
+      oldKfP = App.readFile($('st-old-kf').files[0]);
+    }
+    var newKfP = Promise.resolve(null);
+    var useNewKf = false;
+    if (choice === 'new') {
+      if (!$('st-new-kf').files[0]) return fail('Выберите новый файл-ключ.');
+      useNewKf = true;
+      newKfP = App.readFile($('st-new-kf').files[0]);
+    }
+
+    App.confirm('Сменить пароль?',
+      'Данные будут перешифрованы новым ключом. Старый пароль перестанет работать сразу. ' +
+      'Заметки, паутина, цепочки и журнал сохранятся.', false).then(function (ok) {
+      if (!ok) return;
+
+      $('st-apply-sec').disabled = true;
+      oldKfP.then(function (oldKf) {
+        return newKfP.then(function (newKf) {
+          var targetKf;
+          if (choice === 'off') targetKf = null;
+          else if (useNewKf) targetKf = newKf;
+          else targetKf = oldKf; /* keep */
+          return NC.crypto.rewrap(
+            App.vault.header, App.vault.dek,
+            oldPw, oldKf,
+            newPw, targetKf,
+            null /* params: defaultParams() */
+          );
+        });
+      }).then(function (newHeader) {
+        App.vault.header = newHeader;
+        return App.save(true);
+      }).then(function () {
+        /* профиль больше не «без пароля»: убираем флаг nopw и старый auto */
+        return App.setNoPassword(false);
+      }).then(function () {
+        /* пароль профиля изменился — привязка биометрии к прежнему паролю
+         * этого профиля больше не подходит: сбрасываем её (запрос №34).
+         * Привязки других профилей не трогаем — они хранятся отдельно. */
+        if (!NC.bridge.bio) return false;
+        return NC.bridge.bio.status(App.profileId).then(function (st) {
+          var was = !!(st && st.enabled);
+          return NC.bridge.bio.disable(App.profileId).then(function () { return was; });
+        }).catch(function () { return false; });
+      }).then(function (bioWas) {
+        if (App.store) {
+          if (App.store.get('bioEnabled', 0)) App.store.set('bioEnabled', 0);
+          if (bioWas) App.save(true);
+        }
+        $('st-old-pw').value = ''; $('st-new-pw').value = ''; $('st-new-pw2').value = '';
+        $('st-old-kf').value = ''; $('st-new-kf').value = '';
+        $('st-kf-choice').value = 'keep';
+        $('st-new-kf-row').classList.add('hidden');
+        updatePwStrength();
+        renderSecState();
+        renderStats();
+        renderBioPanel();
+        App.toast('Пароль обновлён' + (bioWas ? ' · биометрия отключена — включите её заново' : ''), 'ok');
+        App.logAction('Пароль/файл-ключ обновлены' + (bioWas ? '; биометрия отключена' : ''));
+      }).catch(function (e) {
+        fail(e.code === 'BAD_PASSWORD' ? 'Текущий пароль или файл-ключ неверны.' : ('Ошибка: ' + e.message));
+      }).then(function () {
+        $('st-apply-sec').disabled = false;
+      });
+    });
+  }
+
+  /* ============ экспорт/импорт ============ */
+  /* Резервная копия: Windows — blob-загрузка (main.js перенаправляет в data/exports),
+   * Android — saveExport в публичную папку Download/NoteClean через тот же
+   * мост, что и TXT/MD/HTML/DOCX (WebView без DownloadListener blob-клик
+   * на Android не сохраняет — файл был бы потерян без следа). */
+  function exportVault() {
+    App.save(true).then(function () {
+      return NC.bridge.read(App.vaultFile());
+    }).then(function (bytes) {
+      var stamp = new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-');
+      var name = 'NoteClean-backup-' + stamp + '.nce';
+      var where = download(name, bytes, 'application/octet-stream');
+      var place = where === 'android'
+        ? 'Download/NoteClean/' + name + ' (приложение «Файлы» → Загрузки → NoteClean)'
+        : 'data/exports/' + name;
+      $('st-backup-msg').textContent = 'Файл копии сохранён (' + fmtBytes(bytes.length) + ') в ' + place + '.';
+      App.toast('Экспорт выполнен', 'ok');
+      App.logAction('Экспорт резервной копии vault.nce');
+    }).catch(function (e) {
+      $('st-backup-msg').textContent = 'Ошибка экспорта: ' + e.message;
+    });
+  }
+
+  /* ============ автоматический резервный экспорт (частота настраивается) ============
+   * Настройки профиля: autoBackup (1 — включено по умолчанию, 0 — выключено)
+   * и autoBackupFreq ('day' | 'week' | 'month', по умолчанию 'month').
+   * При каждом входе в профиль (App.enterApp → App.autoBackupMaybe): если с
+   * прошлого автобэкапа прошло не меньше периода (1 / 7 / 30 дней) — сохраняем
+   * копию vault.nce тем же путём, что и ручной экспорт (Windows — data/exports,
+   * Android — Download/NoteClean): NoteClean-auto-ГГГГ-ММ-ДД.nce.
+   * Момент последнего автобэкапа — локально на устройстве (localStorage, ключ
+   * nc.autoBackupLast.<профиль>, мс; у каждого устройства свой; месяц 'ГГГГ-ММ'
+   * из 1.2.14 читается для совместимости). */
+  var autoBackupBusy = false;
+  var AUTO_BACKUP_FREQ = { day: 86400000, week: 7 * 86400000, month: 30 * 86400000 };
+  function pad2(n) { return (n < 10 ? '0' : '') + n; }
+  function autoBackupFreq() {
+    var f = App.store ? String(App.store.get('autoBackupFreq', 'month')) : 'month';
+    return AUTO_BACKUP_FREQ[f] ? f : 'month';
+  }
+  function autoBackupStamp(d) {
+    d = d || new Date();
+    return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate());
+  }
+  function autoBackupWhenText(ts) {
+    var d = new Date(ts);
+    return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()) + ' ' + pad2(d.getHours()) + ':' + pad2(d.getMinutes());
+  }
+  function autoBackupLastKey() {
+    return 'nc.autoBackupLast.' + (App.profileId || 'default');
+  }
+  function getAutoBackupLast() {
+    var v = '';
+    try { v = global.localStorage.getItem(autoBackupLastKey()) || ''; } catch (e) { return 0; }
+    if (/^\d{12,14}$/.test(v)) return Number(v);
+    /* совместимость с 1.2.14: там хранился месяц 'ГГГГ-ММ' */
+    var mm = /^(\d{4})-(\d{2})$/.exec(v);
+    if (mm) return new Date(Number(mm[1]), Number(mm[2]) - 1, 1).getTime();
+    return 0;
+  }
+  function setAutoBackupLast(ts) {
+    try { global.localStorage.setItem(autoBackupLastKey(), String(ts)); } catch (e) { /* ignore */ }
+  }
+  function renderAutoBackup() {
+    var cb = $('st-auto-backup');
+    if (!cb) return;
+    var on = !App.store || !!App.store.get('autoBackup', 1);
+    cb.checked = on;
+    var sel = $('st-auto-backup-freq');
+    if (sel) sel.value = autoBackupFreq();
+    var note = $('st-auto-backup-note');
+    if (note) note.textContent = on
+      ? 'Включено: автобэкап сохраняет копию vault.nce при входе с выбранной частотой (в data/exports на Windows, Download/NoteClean на Android).'
+      : 'Выключено: автоматический резервный экспорт не выполняется.';
+    var when = $('st-auto-backup-when');
+    if (when) {
+      var last = getAutoBackupLast();
+      when.textContent = last ? autoBackupWhenText(last) : '—';
+    }
+  }
+  function autoBackupMaybe() {
+    if (autoBackupBusy) return;
+    if (!App.store || !App.vault) return;
+    if (!App.store.get('autoBackup', 1)) return;
+    var freq = autoBackupFreq();
+    var interval = AUTO_BACKUP_FREQ[freq];
+    var now = Date.now();
+    var last = getAutoBackupLast();
+    /* ещё не прошёл период с прошлого автобэкапа — пропускаем */
+    if (last && (now - last) < interval) return;
+    autoBackupBusy = true;
+    App.save(true).then(function () {
+      return NC.bridge.read(App.vaultFile());
+    }).then(function (bytes) {
+      if (!bytes || !bytes.length) throw new Error('пустой файл хранилища');
+      var stamp = autoBackupStamp(new Date());
+      var name = 'NoteClean-auto-' + stamp + '.nce';
+      download(name, bytes, 'application/octet-stream');
+      setAutoBackupLast(Date.now());
+      App.logAction('Автоматический резервный экспорт vault.nce (' + stamp + ')');
+      App.toast('Автобэкап: копия vault.nce сохранена', 'ok');
+      renderAutoBackup();
+    }).catch(function (e) {
+      void e;
+      App.toast('Автобэкап: не удалось сохранить копию', 'err');
+    }).then(function () {
+      autoBackupBusy = false;
+    });
+  }
+  App.autoBackupMaybe = autoBackupMaybe;
+
+  function importVault(file) {
+    App.confirm('Импорт хранилища?',
+      'Текущее хранилище будет <b>заменено</b> файлом копии. Все несохранённые данные на этом устройстве потеряются.',
+      true).then(function (ok) {
+        if (!ok) return;
+        App.readFile(file).then(function (bytes) {
+          /* проверка формата до записи (общий разбор заголовка с входом по импорту) */
+          var header = App.parseVaultHeader(bytes);
+          var pwless = !!header.nopw;
+          return App.save(true).then(function () {
+            return NC.bridge.write(App.vaultFile(), bytes);
+          }).then(function () {
+            /* режим профиля — по заголовку импортированного файла */
+            return App.setNoPassword(pwless);
+          }).then(function () {
+            return App.pwForget(App.profileId);
+          }).then(function () {
+            /* импорт заменил хранилище — прежняя привязка биометрии к старому
+             * паролю этого профиля больше не подходит (запрос №34) */
+            if (!NC.bridge.bio) return null;
+            return NC.bridge.bio.disable(App.profileId).then(function () {
+              if (App.store) App.store.set('bioEnabled', 0);
+            });
+          });
+        }).then(function () {
+          $('st-backup-msg').textContent = 'Импортировано. Блокировка…';
+          App.toast('Хранилище импортировано', 'ok');
+          /* блокировка БЕЗ сохранения: иначе App.save() в lock() перезаписал бы
+           * только что записанный импортированный файл старым содержимым */
+          setTimeout(function () {
+            App.lock(false, true).then(function () {
+              if (App.isPasswordless()) App.quickUnlock();
+            });
+          }, 600);
+        }).catch(function (e) {
+          $('st-backup-msg').textContent = 'Ошибка импорта: ' + e.message;
+          App.toast('Импорт не удался: ' + e.message, 'err');
+        });
+      });
+  }
+
+  /* ============ автоблокировка ============ */
+  function autolockLabel(sec) {
+    if (!sec) return 'выключена';
+    if (sec % 3600 === 0) return (sec / 3600) + ' ч';
+    if (sec % 60 === 0) return (sec / 60) + ' мин';
+    return sec + ' сек';
+  }
+  function saveAutoLock(sec) {
+    App.store.set('autoLock', sec);
+    App.save(true);
+    App.armLock();
+    App.toast('Автоблокировка: ' + autolockLabel(sec), 'ok');
+    App.logAction('Автоблокировка: ' + autolockLabel(sec));
+  }
+
+  /* ============ журнал действий (запрос №5) ============ */
+  function fmtLogTime(ts) {
+    var d = new Date(ts || 0);
+    var p = function (x) { return x < 10 ? '0' + x : '' + x; };
+    return p(d.getDate()) + '.' + p(d.getMonth() + 1) + ' ' +
+      p(d.getHours()) + ':' + p(d.getMinutes()) + ':' + p(d.getSeconds());
+  }
+  function renderLog() {
+    var box = $('st-log-list');
+    if (!box || !App.store) return;
+    var cb = $('st-log-on');
+    if (cb) cb.checked = !!App.store.get('actionLogOn', 1);
+    var arr = App.store.get('actionLog', []);
+    if (!Array.isArray(arr)) arr = [];
+    box.innerHTML = '';
+    arr.slice().reverse().forEach(function (e) {
+      var row = document.createElement('div');
+      row.className = 'log-row';
+      /* записи об автоматике (warn=1) подсвечиваются красным */
+      if (e && e.warn) row.className += ' log-warn';
+      var t = document.createElement('span');
+      t.className = 'mono';
+      t.textContent = fmtLogTime(e && e.ts);
+      var s = document.createElement('span');
+      if (e && e.warn) s.className = 'log-warn-text';
+      s.textContent = (e && e.text) || '';
+      row.appendChild(t); row.appendChild(s);
+      box.appendChild(row);
+    });
+    var c = $('st-log-count');
+    if (c) c.textContent = arr.length ? 'Записей: ' + arr.length : '';
+  }
+
+  /* ============ удаление профиля (с подтверждением паролем) ============ */
+  function deleteProfileModal() {
+    var busy = false;
+    var nopw = App.isPasswordless();
+    var body = document.createElement('div');
+    body.innerHTML =
+      '<p>Профиль <b id="del-name"></b> будет удалён <b>безвозвратно</b>: хранилище, заметки, ' +
+      'узлы паутины, цепочки и доверенные устройства. Остальные профили не пострадают.</p>' +
+      '<label id="del-pw-row">Пароль профиля <span class="muted">(подтверждение)</span>' +
+      '<input type="password" id="del-pw" autocomplete="current-password" spellcheck="false" autocapitalize="off" autocorrect="off"></label>' +
+      '<div id="del-kf-row" class="hidden"><label>Файл-ключ<input type="file" id="del-kf"></label></div>' +
+      '<div id="del-err" class="err hidden"></div>';
+    body.querySelector('#del-name').textContent = App.profileName();
+    if (App.vault.header.kf) body.querySelector('#del-kf-row').classList.remove('hidden');
+    /* профиль без пароля: подтверждать нечего — пароль пустой/не задан */
+    if (nopw) body.querySelector('#del-pw-row').classList.add('hidden');
+
+    App.modal({
+      title: 'Удаление профиля',
+      body: body,
+      actions: [
+        { label: 'Отмена' },
+        {
+          label: 'Удалить', danger: true,
+          onClick: function (api) {
+            if (busy) return false;
+            var errEl = body.querySelector('#del-err');
+            errEl.classList.add('hidden');
+            function fail(m) { errEl.textContent = m; errEl.classList.remove('hidden'); }
+            var pw = nopw ? App.quickPassword() : body.querySelector('#del-pw').value;
+            if (pw == null || (!nopw && !pw)) return fail('Введите пароль профиля.'), false;
+            var kfP = Promise.resolve(null);
+            if (App.vault.header.kf) {
+              var f = body.querySelector('#del-kf').files[0];
+              if (!f) return fail('Выберите файл-ключ.'), false;
+              kfP = App.readFile(f);
+            }
+            busy = true;
+            kfP.then(function (kf) {
+              return App.deleteProfile(pw, kf);
+            }).then(function (name) {
+              api.close();
+              App.toast('Профиль «' + name + '» удалён', 'ok');
+            }).catch(function (e) {
+              busy = false;
+              if (e && (e.code === 'BAD_PASSWORD' || e.code === 'LOCKED_OUT')) {
+                fail(pwErr(e, 'Неверный пароль или файл-ключ. Профиль НЕ удалён.'));
+                var wait = e.waitMs || ((e.code === 'LOCKED_OUT') ? App.pwRemaining(App.profileId) : 0);
+                if (wait > 0) {
+                  var b = api.el.querySelector('.actions button.danger');
+                  App.pwCooldownUi(b, errEl, App.profileId,
+                    (e.code === 'BAD_PASSWORD') ? 'Неверный пароль или файл-ключ. Профиль НЕ удалён. ' : '');
+                }
+              } else {
+                fail('Ошибка: ' + ((e && e.message) || e));
+              }
+            });
+            return false;
+          }
+        }
+      ]
+    });
+  }
+
+  /* ============ экспорт данных в читаемых форматах (txt/md/html/docx) ============ */
+  function collectNotes() {
+    var byFolder = {};
+    App.store.listNotes().forEach(function (n) {          /* listNotes() уже без корзины */
+      var f = n.folder || '';
+      (byFolder[f] = byFolder[f] || []).push(n);
+    });
+    var folders = Object.keys(byFolder).sort(function (a, b) {
+      if (!a) return 1;
+      if (!b) return -1;
+      return a.localeCompare(b);
+    });
+    return folders.map(function (f) {
+      byFolder[f].sort(function (a, b) { return (a.title || '').localeCompare(b.title || ''); });
+      return { folder: f, notes: byFolder[f] };
+    });
+  }
+
+  function fmtDate(ts) {
+    if (!ts) return '';
+    var d = new Date(ts);
+    function p(n) { return (n < 10 ? '0' : '') + n; }
+    return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes());
+  }
+
+  /* Общий контур экспорта: список блоков {k, t} */
+  function buildOutline(groups) {
+    var lines = [];
+    lines.push({ k: 'title', t: 'NoteClean — экспорт заметок' });
+    lines.push({ k: 'meta', t: 'Дата экспорта: ' + fmtDate(Date.now()) + ' · заметок: ' +
+      groups.reduce(function (s, g) { return s + g.notes.length; }, 0) });
+    groups.forEach(function (g) {
+      lines.push({ k: 'h1', t: g.folder ? ('Папка: ' + g.folder) : 'Без папки' });
+      g.notes.forEach(function (n) {
+        lines.push({ k: 'h2', t: n.title || 'Без названия' });
+        var meta = [];
+        if (n.tags && n.tags.length) meta.push('теги: ' + n.tags.join(', '));
+        if (n.ts) meta.push('изменено: ' + fmtDate(n.ts));
+        if (meta.length) lines.push({ k: 'meta', t: meta.join('  ·  ') });
+        String(n.body || '').split('\n').forEach(function (ln) { lines.push({ k: 'p', t: ln }); });
+        lines.push({ k: 'blank', t: '' });
+      });
+    });
+    return lines;
+  }
+
+  function buildTxt(groups) {
+    var out = [];
+    buildOutline(groups).forEach(function (l) {
+      if (l.k === 'title') { out.push(l.t); out.push('='.repeat(Math.min(l.t.length, 60))); }
+      else if (l.k === 'h1') { out.push(''); out.push(l.t); out.push('-'.repeat(Math.min(l.t.length, 60))); }
+      else if (l.k === 'h2') { out.push(''); out.push(l.t); out.push('~'.repeat(Math.min(l.t.length, 60))); }
+      else if (l.k === 'meta') out.push('  ' + l.t);
+      else if (l.k === 'p') out.push(l.t);
+      else out.push('');
+    });
+    return out.join('\r\n') + '\r\n';
+  }
+
+  function buildMd(groups) {
+    var out = [];
+    buildOutline(groups).forEach(function (l) {
+      if (l.k === 'title') out.push('# ' + l.t);
+      else if (l.k === 'h1') out.push('\n## ' + l.t);
+      else if (l.k === 'h2') out.push('\n### ' + l.t);
+      else if (l.k === 'meta') out.push('> ' + l.t);
+      else out.push(l.t);
+    });
+    return out.join('\n') + '\n';
+  }
+
+  function htmlEsc(s) {
+    return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  }
+
+  function buildHtml(groups) {
+    var body = [];
+    groups.forEach(function (g) {
+      body.push('<h2>' + htmlEsc(g.folder ? ('Папка: ' + g.folder) : 'Без папки') + '</h2>');
+      g.notes.forEach(function (n) {
+        body.push('<article><h3>' + htmlEsc(n.title || 'Без названия') + '</h3>');
+        var meta = [];
+        if (n.tags && n.tags.length) meta.push('теги: ' + n.tags.join(', '));
+        if (n.ts) meta.push('изменено: ' + fmtDate(n.ts));
+        if (meta.length) body.push('<p class="meta">' + htmlEsc(meta.join(' · ')) + '</p>');
+        body.push('<div class="note-body">' + NC.md.render(String(n.body || ''), n.att) + '</div>');
+        body.push('</article>');
+      });
+    });
+    return '<!DOCTYPE html><html lang="ru"><head><meta charset="utf-8">' +
+      '<title>NoteClean — экспорт заметок</title><style>' +
+      'body{font:15px/1.55 "Segoe UI",system-ui,sans-serif;background:#12151C;color:#F2EDE3;margin:0;padding:32px;}' +
+      'main{max-width:820px;margin:0 auto;}h1{font-size:26px;border-bottom:2px solid #F26B4F;padding-bottom:8px;}' +
+      'h2{font-size:15px;text-transform:uppercase;letter-spacing:.08em;color:#8B93A7;border-bottom:1px solid #2A3140;padding-bottom:6px;margin-top:34px;}' +
+      'h3{font-size:19px;margin:22px 0 4px;}.meta{color:#8B93A7;font-size:12.5px;margin:0 0 8px;}' +
+      'article{border:1px solid #2A3140;padding:14px 18px;margin:12px 0;background:#171B24;}' +
+      '.note-body p{margin:8px 0;}.note-body code{background:#0D1016;border:1px solid #2A3140;padding:1px 5px;}' +
+      '.note-body pre{background:#0D1016;border:1px solid #2A3140;padding:10px;overflow:auto;}' +
+      '.note-body blockquote{border-left:3px solid #F26B4F;margin:8px 0;padding:2px 12px;color:#8B93A7;}' +
+      '.note-body a{color:#F26B4F;}.note-body table{border-collapse:collapse;}' +
+      '.note-body td,.note-body th{border:1px solid #2A3140;padding:5px 9px;}' +
+      '</style></head><body><main><h1>NoteClean — экспорт заметок</h1>' +
+      '<p class="meta">Дата экспорта: ' + fmtDate(Date.now()) + '</p>' +
+      body.join('\n') + '</main></body></html>';
+  }
+
+  /* ---- минимальный ZIP (метод 0, без сжатия) + OOXML для .docx ---- */
+  var CRC_TABLE = (function () {
+    var t = new Uint32Array(256);
+    for (var n = 0; n < 256; n++) {
+      var c = n;
+      for (var k = 0; k < 8; k++) c = (c & 1) ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1);
+      t[n] = c >>> 0;
+    }
+    return t;
+  })();
+
+  function crc32(buf) {
+    var c = 0xFFFFFFFF;
+    for (var i = 0; i < buf.length; i++) c = CRC_TABLE[(c ^ buf[i]) & 0xFF] ^ (c >>> 8);
+    return (c ^ 0xFFFFFFFF) >>> 0;
+  }
+
+  function zipStore(files) {
+    var now = new Date();
+    var dosTime = (now.getHours() << 11) | (now.getMinutes() << 5) | (now.getSeconds() >> 1);
+    var dosDate = ((now.getFullYear() - 1980) << 9) | ((now.getMonth() + 1) << 5) | now.getDate();
+    var parts = [], central = [], offset = 0;
+    files.forEach(function (f) {
+      var nameBytes = U.utf8(f.name);
+      var crc = crc32(f.data);
+      var local = new Uint8Array(30 + nameBytes.length);
+      var dv = new DataView(local.buffer);
+      dv.setUint32(0, 0x04034b50, true);
+      dv.setUint16(4, 20, true); dv.setUint16(6, 0, true); dv.setUint16(8, 0, true);
+      dv.setUint16(10, dosTime, true); dv.setUint16(12, dosDate, true);
+      dv.setUint32(14, crc, true);
+      dv.setUint32(18, f.data.length, true);
+      dv.setUint32(22, f.data.length, true);
+      dv.setUint16(26, nameBytes.length, true); dv.setUint16(28, 0, true);
+      local.set(nameBytes, 30);
+      parts.push(local, f.data);
+
+      var cd = new Uint8Array(46 + nameBytes.length);
+      var cv = new DataView(cd.buffer);
+      cv.setUint32(0, 0x02014b50, true);
+      cv.setUint16(4, 20, true); cv.setUint16(6, 20, true);
+      cv.setUint16(8, 0, true); cv.setUint16(10, 0, true);
+      cv.setUint16(12, dosTime, true); cv.setUint16(14, dosDate, true);
+      cv.setUint32(16, crc, true);
+      cv.setUint32(20, f.data.length, true);
+      cv.setUint32(24, f.data.length, true);
+      cv.setUint16(28, nameBytes.length, true);
+      cv.setUint32(42, offset, true);
+      cd.set(nameBytes, 46);
+      central.push(cd);
+      offset += local.length + f.data.length;
+    });
+    var centralSize = central.reduce(function (s, c) { return s + c.length; }, 0);
+    var end = new Uint8Array(22);
+    var ev = new DataView(end.buffer);
+    ev.setUint32(0, 0x06054b50, true);
+    ev.setUint16(8, files.length, true); ev.setUint16(10, files.length, true);
+    ev.setUint32(12, centralSize, true); ev.setUint32(16, offset, true);
+    var out = new Uint8Array(offset + centralSize + 22), pos = 0;
+    parts.concat(central).forEach(function (c) { out.set(c, pos); pos += c.length; });
+    out.set(end, pos);
+    return out;
+  }
+
+  function docxPara(text, props) {
+    var rPr = props ? '<w:rPr>' + props + '</w:rPr>' : '';
+    var pPr = props ? '<w:pPr>' + rPr + '</w:pPr>' : '';
+    if (!text) return '<w:p>' + pPr + '</w:p>';
+    return '<w:p>' + pPr + '<w:r>' + rPr +
+      '<w:t xml:space="preserve">' + htmlEsc(text) + '</w:t></w:r></w:p>';
+  }
+
+  function buildDocx(groups, password) {
+    var body = buildOutline(groups).map(function (l) {
+      if (l.k === 'title') return docxPara(l.t, '<w:b/><w:sz w:val="32"/>');
+      if (l.k === 'h1') return docxPara(l.t, '<w:b/><w:sz w:val="26"/>');
+      if (l.k === 'h2') return docxPara(l.t, '<w:b/><w:sz w:val="24"/>');
+      if (l.k === 'meta') return docxPara(l.t, '<w:i/><w:sz w:val="18"/><w:color w:val="7A8296"/>');
+      return docxPara(l.t, null);
+    }).join('');
+    var doc = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+      '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>' +
+      body +
+      '<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440"/></w:sectPr>' +
+      '</w:body></w:document>';
+    var contentTypes = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+      '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">' +
+      '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>' +
+      '<Default Extension="xml" ContentType="application/xml"/>' +
+      '<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>' +
+      '</Types>';
+    var rels = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+      '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+      '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/>' +
+      '</Relationships>';
+    var zip = zipStore([
+      { name: '[Content_Types].xml', data: U.utf8(contentTypes) },
+      { name: '_rels/.rels', data: U.utf8(rels) },
+      { name: 'word/document.xml', data: U.utf8(doc) }
+    ]);
+    /* Запрос №27: с паролем профиля — настоящее шифрование ECMA-376 Agile
+     * (Word спросит пароль при открытии). Без пароля — обычный DOCX. */
+    if (!password) return Promise.resolve(zip);
+    if (!NC.docxCrypt) return Promise.reject(new Error('шифрование DOCX недоступно'));
+    return NC.docxCrypt(zip, password);
+  }
+
+  /* Сохранение: Windows/браузер — blob-загрузка (main.js перенаправляет в
+   * <папка>/data/exports), Android — мост saveExport в публичную папку Download. */
+  function download(name, bytes, mime) {
+    if (NC.bridge.platform === 'android' && global.ncAndroid && global.ncAndroid.saveExport) {
+      global.ncAndroid.saveExport(name, U.b64encode(bytes));
+      return 'android';
+    }
+    /* Windows (Rust-хост, 1.2.15): пишем напрямую в data/exports через IPC —
+     * без браузерного download-механизма WebView2, который при нескольких
+     * сохранениях показывает запрос «Сайт http://nc.localhost хочет загрузить
+     * несколько файлов». Electron-версия 1.2.8 и dev — прежний blob-клик. */
+    if (NC.bridge.platform === 'win' && global.ncWin && typeof global.ncWin.saveExport === 'function') {
+      try {
+        var pr = global.ncWin.saveExport(name, U.b64encode(bytes));
+        if (pr && typeof pr.catch === 'function') {
+          pr.catch(function (e) { try { App.toast('Ошибка экспорта: ' + ((e && e.message) || e), 'err'); } catch (e2) { /* ignore */ } });
+        }
+        return 'exports';
+      } catch (e) { /* падение моста — уходим в blob ниже */ }
+    }
+    var blob = new Blob([bytes], { type: mime });
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = name;
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 2000);
+    return 'blob';
+  }
+
+  /* Запрос №27: перед экспортом DOCX просим пароль профиля и проверяем
+   * его через открытие vault.nce — чужой пароль файл не зашифрует. */
+  function askDocxPassword() {
+    return new Promise(function (resolve) {
+      var settled = false;
+      function done(v) { if (settled) return; settled = true; resolve(v); }
+      var body = document.createElement('div');
+      body.innerHTML = '<p class="muted small">DOCX будет зашифрован паролем профиля ' +
+        '(AES-256, ECMA-376). Word запросит этот пароль при открытии файла.</p>' +
+        '<label>Пароль профиля <input type="password" id="ex-docx-pw" autocomplete="current-password" spellcheck="false" autocapitalize="off" autocorrect="off"></label>' +
+        '<div id="ex-docx-err" class="err hidden"></div>';
+      var m = App.modal({
+        title: 'Экспорт DOCX с паролем',
+        body: body,
+        onClose: function () { done(null); },
+        actions: [
+          { label: 'Отмена' },
+          {
+            label: 'Зашифровать и сохранить', primary: true, onClick: function (api) {
+              var pw = body.querySelector('#ex-docx-pw').value;
+              var err = body.querySelector('#ex-docx-err');
+              if (!pw) { err.textContent = 'Введите пароль профиля.'; err.classList.remove('hidden'); return false; }
+              err.classList.add('hidden');
+              NC.bridge.read(App.vaultFile()).then(function (bytes) {
+                if (!bytes) throw new Error('Файл хранилища не найден');
+                return App.openVaultLimited(bytes, pw, null);
+              }).then(function (v) {
+                NC.util.zero(v.dek);
+                done(pw);
+                api.close();
+              }).catch(function (e) {
+                err.textContent = pwErr(e, 'Пароль не совпадает с паролем профиля.');
+                err.classList.remove('hidden');
+                var wait = (e && e.waitMs) || ((e && e.code === 'LOCKED_OUT') ? App.pwRemaining(App.profileId) : 0);
+                if (wait > 0) {
+                  var b = api.el.querySelector('.actions button.primary');
+                  App.pwCooldownUi(b, err, App.profileId,
+                    (e && e.code === 'BAD_PASSWORD') ? 'Пароль не совпадает с паролем профиля. ' : '');
+                }
+              });
+              return false;
+            }
+          }
+        ]
+      });
+      var inp = body.querySelector('#ex-docx-pw');
+      if (inp) setTimeout(function () { inp.focus(); }, 50);
+      void m;
+    });
+  }
+
+  function reportExport(fmt, count, where) {
+    $('ex-msg').textContent = where === 'android'
+      ? 'Экспортировано (' + fmt.toUpperCase() + ', ' + count + ' заметок) в папку Download/NoteClean.'
+      : 'Экспортировано (' + fmt.toUpperCase() + ', ' + count + ' заметок) в папку data/exports.';
+    App.toast('Экспорт ' + fmt.toUpperCase() + ' выполнен', 'ok');
+    App.logAction('Экспорт заметок: ' + fmt.toUpperCase() + (fmt === 'docx'
+      ? (App.isPasswordless() ? ' (DOCX без пароля)' : ' (с паролем профиля)') : ''));
+  }
+
+  function exportContent(fmt) {
+    if (!App.store) return;
+    var groups = collectNotes();
+    var count = groups.reduce(function (s, g) { return s + g.notes.length; }, 0);
+    if (!count) { $('ex-msg').textContent = 'Нет заметок для экспорта.'; return; }
+    var stamp = new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-');
+    var base = 'NoteClean-notes-' + stamp;
+    try {
+      var where;
+      if (fmt === 'txt') where = download(base + '.txt', U.utf8(buildTxt(groups)), 'text/plain;charset=utf-8');
+      else if (fmt === 'md') where = download(base + '.md', U.utf8(buildMd(groups)), 'text/markdown;charset=utf-8');
+      else if (fmt === 'html') where = download(base + '.html', U.utf8(buildHtml(groups)), 'text/html;charset=utf-8');
+      else if (fmt === 'docx') {
+        /* Профиль без пароля: пароля, который знает человек, нет. Если
+         * зашифровать случайным ключом из реестра, файл будет не открыть —
+         * поэтому сохраняем обычный DOCX без шифрования. */
+        if (App.isPasswordless()) {
+          $('ex-msg').textContent = 'Профиль без пароля — DOCX сохраняется без шифрования (пароля у профиля нет).';
+          buildDocx(groups, null).then(function (bytes) {
+            var w0 = download(base + '.docx', bytes,
+              'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
+            reportExport('docx', count, w0);
+          }).catch(function (e) {
+            $('ex-msg').textContent = 'Ошибка экспорта: ' + (e.message || e);
+          });
+          return;
+        }
+        askDocxPassword().then(function (pw) {
+          if (!pw) return;
+          $('ex-msg').textContent = 'Шифруем DOCX паролем профиля…';
+          return buildDocx(groups, pw).then(function (bytes) {
+            var w = download(base + '.docx', bytes,
+              'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
+            reportExport('docx', count, w);
+          });
+        }).catch(function (e) {
+          $('ex-msg').textContent = 'Ошибка экспорта: ' + (e.message || e);
+        });
+        return;
+      }
+      else return;
+      reportExport(fmt, count, where);
+    } catch (e) {
+      $('ex-msg').textContent = 'Ошибка экспорта: ' + e.message;
+    }
+  }
+  App.exportContent = exportContent;
+
+  function renderLinkNote(on) {
+    var el = $('st-link-note');
+    if (!el) return;
+    el.textContent = on
+      ? 'Включено: перед открытием ссылки показывается подтверждение с её адресом.'
+      : 'Выключено: ссылки открываются сразу, без подтверждения.';
+  }
+
+  /* ============ инициализация ============ */
+  function init() {
+    $('st-name-save').onclick = function () {
+      var v = $('st-name').value.trim();
+      if (!v) return;
+      App.deviceName = v;
+      App.saveLocal().then(function () {
+        var sb = $('sb-status');
+        if (sb) sb.textContent = App.deviceName + ' · ' + NC.bridge.platform.toUpperCase() + ' · ' + App.profileName();
+        App.toast('Имя сохранено', 'ok');
+        App.logAction('Имя устройства изменено');
+      });
+    };
+    $('st-kf-choice').onchange = function () {
+      $('st-new-kf-row').classList.toggle('hidden', this.value !== 'new');
+    };
+    $('st-apply-sec').onclick = applySecurity;
+    if ($('st-new-pw')) $('st-new-pw').oninput = updatePwStrength;
+    if ($('st-new-pw2')) $('st-new-pw2').oninput = updatePwStrength;
+    /* Enter в полях панелей нажимает «Сохранить»/«Применить» (запрос №1) */
+    function enterClick(sel, btnSel) {
+      var el = $(sel);
+      if (!el) return;
+      el.onkeydown = function (e) {
+        if (e.key !== 'Enter') return;
+        var b = $(btnSel);
+        if (b && !b.disabled) { e.preventDefault(); b.click(); }
+      };
+    }
+    enterClick('st-name', 'st-name-save');
+    enterClick('st-old-pw', 'st-apply-sec');
+    enterClick('st-new-pw', 'st-apply-sec');
+    enterClick('st-new-pw2', 'st-apply-sec');
+    $('st-autolock').onchange = function () {
+      var v = this.value;
+      var customRow = $('st-autolock-custom-row');
+      if (v === 'custom') {
+        /* своё значение: ждём ввода пользователем, ничего не сохраняем */
+        customRow.classList.remove('hidden');
+        $('st-autolock-custom').focus();
+        return;
+      }
+      customRow.classList.add('hidden');
+      $('st-autolock-err').classList.add('hidden');
+      saveAutoLock(parseInt(v, 10));
+    };
+    function applyCustomAutolock() {
+      var min = parseInt($('st-autolock-custom').value, 10);
+      var err = $('st-autolock-err');
+      if (!(min >= 1 && min <= 10080)) {
+        err.textContent = 'Введите значение от 1 до 10080 минут (7 дней).';
+        err.classList.remove('hidden');
+        return;
+      }
+      err.classList.add('hidden');
+      saveAutoLock(min * 60);
+    }
+    $('st-autolock-custom').onchange = applyCustomAutolock;
+    $('st-autolock-custom').onkeydown = function (e) { if (e.key === 'Enter') applyCustomAutolock(); };
+
+    /* размер карточек заметок на Android (запрос №25) */
+    $('st-card-size').onchange = function () {
+      App.setCardSize(this.value);
+      App.save(true);
+      App.toast('Размер карточек: ' + this.options[this.selectedIndex].text, 'ok');
+      App.logAction('Размер карточек: ' + this.value);
+    };
+
+    /* язык интерфейса RU/ENG (запрос №21) */
+    $('st-lang').onchange = function () {
+      NC.i18n.apply(this.value);
+      try { App.store.set('lang', this.value); App.save(); } catch (e) { /* ignore */ }
+      App.toast(this.value === 'en' ? 'Язык: English' : 'Язык: русский', 'ok');
+    };
+
+    /* подтверждение перед открытием ссылок во встроенном просмотрщике */
+    $('st-link-confirm').onchange = function () {
+      var on = this.checked;
+      App.store.set('linkConfirm', on ? 1 : 0);
+      App.save(true);
+      renderLinkNote(on);
+      App.toast(on ? 'Подтверждение ссылок включено' : 'Подтверждение ссылок выключено', 'ok');
+    };
+
+    /* вход по биометрии (запросы №22, №34, Android): привязка своя на профиль */
+    $('st-bio').onchange = function () {
+      var cb = this;
+      if (!NC.bridge.bio) { cb.checked = false; return; }
+      var pid = App.profileId;
+      /* профиль без пароля (новый nopw или старый auto): входить по биометрии
+       * не нужно — пароля/секрета, который она могла бы вернуть, нет */
+      if (App.isPasswordless()) {
+        cb.checked = false;
+        $('st-bio-note').textContent = 'Не требуется: профиль без пароля открывается сразу.';
+        return;
+      }
+      if (!cb.checked) {
+        NC.bridge.bio.disable(pid).then(function () {
+          if (pid !== App.profileId || !App.store) return;
+          if (App.store.get('bioEnabled', 0)) App.store.set('bioEnabled', 0);
+          $('st-bio-note').textContent = 'Вход по биометрии выключен.';
+          App.logAction('Биометрия выключена для профиля «' + App.profileName() + '»');
+        });
+        return;
+      }
+      var body = document.createElement('div');
+      body.innerHTML = '<p class="muted small">Подтвердите пароль профиля «' + htmlEsc(App.profileName()) +
+        '» — он будет зашифрован ключом Android Keystore и защищён биометрией. ' +
+        'У каждого профиля своя привязка.</p>' +
+        '<label>Пароль <input type="password" id="bio-pw" autocomplete="current-password" spellcheck="false" autocapitalize="off" autocorrect="off"></label>' +
+        '<div id="bio-err" class="err hidden"></div>';
+      var done = false;
+      var m = App.modal({
+        title: 'Включить вход по биометрии',
+        body: body,
+        onClose: function () { if (!done) cb.checked = false; },
+        actions: [
+          { label: 'Отмена' },
+          {
+            label: 'Включить', primary: true, onClick: function (api) {
+              var pw = body.querySelector('#bio-pw').value;
+              var err = body.querySelector('#bio-err');
+              if (!pw) { err.textContent = 'Введите пароль профиля.'; err.classList.remove('hidden'); return false; }
+              (pid === App.profileId ? Promise.resolve() : Promise.reject(new Error('Профиль переключён.')))
+                .then(function () {
+                  return NC.bridge.read(App.vaultFile()).then(function (bytes) {
+                    if (!bytes) throw new Error('Файл хранилища не найден');
+                    return App.openVaultLimited(bytes, pw, null, pid);
+                  });
+                }).then(function (v) {
+                  NC.util.zero(v.dek);
+                  if (pid !== App.profileId) throw new Error('Профиль переключён.');
+                  return NC.bridge.bio.enroll(pid, pw);
+                }).then(function (r) {
+                  if (!r || !r.ok) throw new Error((r && r.error) || 'биометрия не подтверждена');
+                  done = true;
+                  App.store.set('bioEnabled', 1);
+                  App.save(true);
+                  $('st-bio-note').textContent = 'Включено: профиль можно открыть отпечатком/лицом.';
+                  api.close();
+                  App.toast('Вход по биометрии включён для профиля «' + App.profileName() + '»', 'ok');
+                  App.logAction('Биометрия включена для профиля «' + App.profileName() + '»');
+                }).catch(function (e) {
+                  if (e && (e.code === 'BAD_PASSWORD' || e.code === 'LOCKED_OUT')) {
+                    err.textContent = pwErr(e, 'Не удалось включить: пароль не подходит.');
+                    err.classList.remove('hidden');
+                    var wait = e.waitMs || ((e.code === 'LOCKED_OUT') ? App.pwRemaining(pid) : 0);
+                    if (wait > 0) {
+                      var b = api.el.querySelector('.actions button.primary');
+                      App.pwCooldownUi(b, err, pid,
+                        (e.code === 'BAD_PASSWORD') ? 'Не удалось включить: пароль не подходит. ' : '');
+                    }
+                    return;
+                  }
+                  var msg = (e && e.message) ? String(e.message) : 'не удалось подтвердить личность';
+                  if (/^(null|undefined)$/i.test(msg)) msg = 'не удалось подтвердить личность';
+                  err.textContent = 'Не удалось включить: ' + msg;
+                  err.classList.remove('hidden');
+                });
+              return false;
+            }
+          }
+        ]
+      });
+      void m;
+    };
+
+    /* скриншоты/запись экрана: панель показывает render() только на Android (запрос №10) */
+    $('st-capture').onchange = function () {
+      var on = this.checked;
+      App.store.set('allowCapture', on ? 1 : 0);
+      App.save(true);
+      NC.bridge.setCapture(on);
+      $('st-capture-note').textContent = on
+        ? 'Разрешено: экран можно снимать и записывать.'
+        : 'Запрещено: экран закрыт для скриншотов и записи.';
+      App.toast(on ? 'Скриншоты разрешены' : 'Скриншоты запрещены', 'ok');
+      App.logAction(on ? 'Скриншоты разрешены' : 'Скриншоты запрещены');
+    };
+
+    /* орфография: вкл/выкл проверки + молодёжные слова в словарь (запрос №13) */
+    $('st-spell').onchange = function () {
+      var on = this.checked;
+      App.store.set('spellOn', on ? 1 : 0);
+      App.save(true);
+      App.applySpell(on);
+      $('st-spell-note').textContent = on
+        ? 'Включено: подчёркиваются ошибки в русском и английском.'
+        : 'Выключено: текст не проверяется.';
+      App.toast(on ? 'Орфография включена' : 'Орфография выключена', 'ok');
+      App.logAction(on ? 'Орфография включена' : 'Орфография выключена');
+    };
+    $('st-export').onclick = exportVault;
+    /* автобэкап раз в месяц: переключатель + немедленная попытка при включении */
+    $('st-auto-backup').onchange = function () {
+      var on = this.checked;
+      if (!App.store) return;
+      App.store.set('autoBackup', on ? 1 : 0);
+      App.save(true);
+      renderAutoBackup();
+      App.toast(on ? 'Автобэкап включён' : 'Автобэкап выключен', 'ok');
+      App.logAction(on ? 'Автобэкап включён' : 'Автобэкап выключен');
+      if (on) App.autoBackupMaybe();
+    };
+    $('st-auto-backup-freq').onchange = function () {
+      if (!App.store) return;
+      var v = AUTO_BACKUP_FREQ[this.value] ? this.value : 'month';
+      App.store.set('autoBackupFreq', v);
+      App.save(true);
+      renderAutoBackup();
+      App.toast('Частота автобэкапа изменена', 'ok');
+      App.logAction('Частота автобэкапа: ' + v);
+      App.autoBackupMaybe();
+    };
+    $('st-import').onclick = function () { $('st-import-file').click(); };
+    $('st-import-file').onchange = function () {
+      if (this.files[0]) importVault(this.files[0]);
+      this.value = '';
+    };
+    $('st-del-profile').onclick = function () {
+      if (!App.humanOk()) { App.suspect('удаление профиля без человеческого ввода'); return; }
+      deleteProfileModal();
+    };
+
+    /* журнал действий: вкл/выкл и очистка (запрос №5) */
+    $('st-log-on').onchange = function () {
+      var on = this.checked;
+      App.store.set('actionLogOn', on ? 1 : 0);
+      App.save(true);
+      App.toast(on ? 'Журнал действий включён' : 'Журнал действий выключен', 'ok');
+    };
+    $('st-log-clear').onclick = function () {
+      var arr = App.store.get('actionLog', []);
+      if (!Array.isArray(arr) || !arr.length) { App.toast('Журнал уже пуст'); return; }
+      App.confirm('Очистить журнал?', 'Все записи журнала действий будут удалены.', true).then(function (ok) {
+        if (!ok) return;
+        App.store.set('actionLog', []);
+        App.save(true);
+        renderLog();
+        App.toast('Журнал очищен', 'ok');
+      });
+    };
+
+    /* экспорт в читаемые форматы */
+    [['ex-txt', 'txt'], ['ex-md', 'md'], ['ex-html', 'html'], ['ex-docx', 'docx']].forEach(function (p) {
+      var el = $(p[0]);
+      if (el) el.onclick = function () { exportContent(p[1]); };
+    });
+    var hint = $('ex-path-hint');
+    if (hint) {
+      hint.textContent = NC.bridge.platform === 'android'
+        ? 'Файлы сохраняются в: Download/NoteClean/'
+        : 'Файлы сохраняются в: папка приложения/data/exports/';
+    }
+  }
+
+  NC.ui.register('settings', {
+    render: function (force) {
+      if (!App.store) return;
+      if (force || document.activeElement !== $('st-name')) $('st-name').value = App.deviceName;
+      var sec = App.store.get('autoLock', 3600);
+      var al = String(sec);
+      var sel = $('st-autolock');
+      var isPreset = [].some.call(sel.options, function (o) { return o.value === al; });
+      sel.value = isPreset ? al : 'custom';
+      $('st-autolock-custom-row').classList.toggle('hidden', isPreset);
+      if (!isPreset) $('st-autolock-custom').value = Math.max(1, Math.round(sec / 60));
+      if ($('st-card-size')) $('st-card-size').value = App.store.get('cardSize', 'medium');
+      if ($('st-lang')) $('st-lang').value = (NC.i18n && NC.i18n.lang) || 'ru';
+      if ($('st-link-confirm')) {
+        var lc = !!App.store.get('linkConfirm', 1);
+        $('st-link-confirm').checked = lc;
+        renderLinkNote(lc);
+      }
+      if ($('st-bio-panel')) renderBioPanel();
+      renderSecState();
+      renderStats();
+      renderLog();
+      updatePwStrength();
+      if ($('st-capture-panel')) {
+        var isAndroid = NC.bridge.platform === 'android';
+        $('st-capture-panel').classList.toggle('hidden', !isAndroid);
+        if (isAndroid) {
+          var cap = !!App.store.get('allowCapture', 0);
+          $('st-capture').checked = cap;
+          $('st-capture-note').textContent = cap
+            ? 'Разрешено: экран можно снимать и записывать.'
+            : 'Запрещено: экран закрыт для скриншотов и записи.';
+        }
+      }
+      if ($('st-auto-backup')) renderAutoBackup();
+      if ($('st-spell')) {
+        var sp = !!App.store.get('spellOn', 1);
+        $('st-spell').checked = sp;
+        $('st-spell-note').textContent = sp
+          ? 'Включено: подчёркиваются ошибки в русском и английском.'
+          : 'Выключено: текст не проверяется.';
+        var desc = $('st-spell-desc');
+        if (desc) {
+          var wordsN = (typeof NC_SPELL !== 'undefined' && NC_SPELL && NC_SPELL.words)
+            ? NC_SPELL.words.length : 0;
+          var platformNote = NC.bridge.platform === 'android'
+            ? ' На Android слова добавляются в системный словарь пользователя — подчёркивание зависит от клавиатуры.'
+            : ' В WebView2 на Windows добавить свои слова в системный словарь нельзя — редкий сленг может подчёркиваться.';
+          desc.textContent = 'Встроенная проверка орфографии: русский и английский, словари из системы, ' +
+            'интернет не используется. Список молодёжных слов (' + wordsN + ' слов: краш, вайб, рилс, кринж, bruh, rizz…) ' +
+            'хранится локально в приложении.' + platformNote;
+        }
+      }
+      var pn = $('st-prof-name');
+      if (pn) pn.textContent = App.profileName();
+    },
+    onUnlock: function () { }
+  });
+
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
+  else init();
+})(typeof globalThis !== 'undefined' ? globalThis : this);

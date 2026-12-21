@@ -1,0 +1,579 @@
+<!DOCTYPE html>
+<!-- NoteClean · Авторы: Zентриzт, misikovich · СЕРКЕТНЫЙ ДИПСИК API -->
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<!-- Запрет любых сетевых подключений из UI: приложение полностью локальное -->
+<meta http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src file: 'wasm-unsafe-eval'; style-src file:; img-src file: data:; font-src file:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<title>NoteClean</title>
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+
+<!-- ================= ЛИНЕЙНЫЕ ИКОНКИ (вместо эмодзи) ================= -->
+<svg id="svg-sprite" width="0" height="0" aria-hidden="true">
+  <defs>
+    <symbol id="ico-notes" viewBox="0 0 24 24"><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4"/><path d="M9 12h6M9 16h6"/></symbol>
+    <symbol id="ico-web" viewBox="0 0 24 24"><circle cx="5.5" cy="7" r="2.5"/><circle cx="18.5" cy="5.5" r="2.5"/><circle cx="12" cy="17.5" r="2.5"/><path d="M7.8 8.2l8.4-1.7M6.9 9.2l3.8 6.3M16.9 7.6l-3.6 7.7"/></symbol>
+    <symbol id="ico-chain" viewBox="0 0 24 24"><path d="M9.5 14.5l5-5"/><path d="M7.5 10.5L5.6 12.4a3.4 3.4 0 004.8 4.8l1.9-1.9"/><path d="M16.5 13.5l1.9-1.9a3.4 3.4 0 00-4.8-4.8l-1.9 1.9"/></symbol>
+    <symbol id="ico-sync" viewBox="0 0 24 24"><path d="M4 12a8 8 0 0113.6-5.7L20 8.5"/><path d="M20 4.5v4h-4"/><path d="M20 12a8 8 0 01-13.6 5.7L4 15.5"/><path d="M4 19.5v-4h4"/></symbol>
+    <symbol id="ico-settings" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v3M12 18.2v3M2.8 12h3M18.2 12h3M5.5 5.5l2.1 2.1M16.4 16.4l2.1 2.1M18.5 5.5l-2.1 2.1M7.6 16.4l-2.1 2.1"/></symbol>
+    <symbol id="ico-lock" viewBox="0 0 24 24"><rect x="5.5" y="10.5" width="13" height="9.5" rx="1.5"/><path d="M8.5 10.5V8a3.5 3.5 0 017 0v2.5"/></symbol>
+    <symbol id="ico-trash" viewBox="0 0 24 24"><path d="M5.5 7h13M10 4.5h4M8 7l.9 12.5h6.2L16 7"/><path d="M10.5 10.5v6M13.5 10.5v6"/></symbol>
+    <symbol id="ico-pin" viewBox="0 0 24 24"><path d="M9.5 4h5l-.8 5.5 3 3.5H7.3l3-3.5z"/><path d="M12 13v6.5"/></symbol>
+    <symbol id="ico-eye" viewBox="0 0 24 24"><path d="M2.5 12S6 6.5 12 6.5 21.5 12 21.5 12 18 17.5 12 17.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="2.6"/></symbol>
+    <symbol id="ico-download" viewBox="0 0 24 24"><path d="M12 4v11M7.5 10.5L12 15l4.5-4.5"/><path d="M5 19.5h14"/></symbol>
+    <symbol id="ico-upload" viewBox="0 0 24 24"><path d="M12 15V4M7.5 8.5L12 4l4.5 4.5"/><path d="M5 19.5h14"/></symbol>
+    <symbol id="ico-link" viewBox="0 0 24 24"><path d="M9.5 14.5l5-5"/><path d="M7.5 10.5L5.6 12.4a3.4 3.4 0 004.8 4.8l1.9-1.9"/><path d="M16.5 13.5l1.9-1.9a3.4 3.4 0 00-4.8-4.8l-1.9 1.9"/></symbol>
+    <symbol id="ico-image" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="M5.5 17l4.5-4.5 3 3 2.5-2.5 3 3"/></symbol>
+    <symbol id="ico-table" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="14" rx="2"/><path d="M3.5 10h17M3.5 15h17M9.5 5v14M15 5v14"/></symbol>
+    <symbol id="ico-plus" viewBox="0 0 24 24"><path d="M12 6v12M6 12h12"/></symbol>
+    <symbol id="ico-minus" viewBox="0 0 24 24"><path d="M6 12h12"/></symbol>
+    <symbol id="ico-fit" viewBox="0 0 24 24"><path d="M4 9V4.5h4.5M20 9V4.5h-4.5M4 15v4.5h4.5M20 15v4.5h-4.5"/></symbol>
+    <symbol id="ico-target" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7.5"/><circle cx="12" cy="12" r="3"/><path d="M12 2v3.5M12 18.5V22M2 12h3.5M18.5 12H22"/></symbol>
+    <symbol id="ico-arrow" viewBox="0 0 24 24"><path d="M5 12h13M12.5 6.5L18 12l-5.5 5.5"/></symbol>
+  </defs>
+</svg>
+
+<!-- ================= ЭКРАН СОЗДАНИЯ ХРАНИЛИЩА ================= -->
+<div id="scr-create" class="screen hidden">
+  <div class="card">
+    <div class="logo-row"><img src="logo.svg" alt="" class="logo"><h1>NoteClean</h1></div>
+    <div class="prof-row">
+      <select id="cr-profile" title="Текущий профиль"></select>
+      <button id="cr-newprof" class="ghost" type="button" title="Создать новый профиль (отдельное хранилище)">+ Новый</button>
+    </div>
+    <p class="muted">Создайте хранилище. Пароль не покидает устройство. В режиме «без пароля» пароль не задаётся и не хранится — вход без пароля.</p>
+    <label class="check" id="cr-nopw-row"><input type="checkbox" id="cr-nopw"> Без пароля — вход без пароля (менее безопасно)</label>
+    <p class="muted small hidden" id="cr-nopw-hint">Профиль без пароля: пароль не задаётся и не хранится. Заметки открываются без пароля у любого, у кого есть доступ к папке data/ (включая резервную копию и перенос на другое устройство). DOCX экспортируется без пароля. Пароль можно задать позже в настройках.</p>
+    <label id="cr-pw1-row">Пароль <span class="muted">(минимум 8 символов)</span>
+      <input type="password" id="cr-pw1" autocomplete="new-password" spellcheck="false" autocapitalize="off" autocorrect="off">
+    </label>
+    <label id="cr-pw2-row">Повторите пароль
+      <input type="password" id="cr-pw2" autocomplete="new-password" spellcheck="false" autocapitalize="off" autocorrect="off">
+    </label>
+    <div id="cr-pw-strength" class="muted small"></div>
+    <label class="check" id="cr-kf-use-row"><input type="checkbox" id="cr-kf-use"> Дополнительный файл-ключ (второй фактор)</label>
+    <div id="cr-kf-row" class="hidden">
+      <label>Файл-ключ
+        <input type="file" id="cr-kf" accept="*/*">
+      </label>
+    </div>
+    <div id="cr-err" class="err hidden"></div>
+    <button id="cr-go" class="primary big">Создать хранилище</button>
+    <button id="cr-sync" class="ghost big" type="button">⇄ Войти по синхронизации</button>
+    <button id="cr-import" class="ghost big" type="button" title="Импортировать резервную копию vault.nce"><svg class="btn-ico"><use href="#ico-download"/></svg>Войти по импорту</button>
+    <p class="muted small" id="cr-sync-hint">Уже есть профиль на другом устройстве? Передайте его по Bluetooth — пароль введёте здесь (если он у профиля есть).</p>
+    <p class="muted small" id="cr-import-hint">Есть резервная копия vault.nce? Выберите файл — хранилище восстановится в выбранном профиле, пароль от копии введёте здесь (если он у профиля есть).</p>
+    <p class="muted small">Данные шифруются AES-256-GCM, ключ — Argon2id. Приложение не содержит телеметрии; в сеть выходят только ссылки, которые вы открываете во встроенном просмотрщике.</p>
+  </div>
+</div>
+
+<!-- ================= ЭКРАН БЛОКИРОВКИ ================= -->
+<div id="scr-lock" class="screen hidden">
+  <div class="card">
+    <div class="logo-row"><img src="logo.svg" alt="" class="logo"><h1>NoteClean</h1></div>
+    <div class="prof-row">
+      <select id="lk-profile" title="Текущий профиль"></select>
+      <button id="lk-newprof" class="ghost" type="button" title="Создать новый профиль (отдельное хранилище)">+ Новый</button>
+    </div>
+    <label id="lk-pw-row">Пароль
+      <input type="password" id="lk-pw" autocomplete="current-password" spellcheck="false" autocapitalize="off" autocorrect="off">
+    </label>
+    <div id="lk-kf-row" class="hidden">
+      <label>Файл-ключ
+        <input type="file" id="lk-kf" accept="*/*">
+      </label>
+    </div>
+    <div id="lk-err" class="err hidden"></div>
+    <button id="lk-go" class="primary big">Войти</button>
+    <button id="lk-nopw" class="primary big hidden" type="button">Войти без пароля</button>
+    <button id="lk-bio" class="ghost big hidden" type="button">Вход по биометрии</button>
+    <p class="muted small" id="lk-hint">Хранилище зашифровано. Автоблокировка — через 1 час бездействия.</p>
+  </div>
+</div>
+<input type="file" id="start-import-file" class="hidden" accept=".nce,*/*">
+
+<!-- ================= ПРИЛОЖЕНИЕ ================= -->
+<div id="app" class="hidden">
+  <aside id="sidebar">
+    <div class="logo-row"><img src="logo.svg" alt="" class="logo"><span class="brand nav-label">NoteClean</span></div>
+    <nav>
+      <button data-view="notes" class="active" title="Заметки"><svg class="ico"><use href="#ico-notes"/></svg><span class="nav-label" data-short="Заметки">Заметки</span></button>
+      <button data-view="sheets" title="Таблицы"><svg class="ico"><use href="#ico-table"/></svg><span class="nav-label" data-short="Табл.">Таблицы</span></button>
+      <button data-view="graph" title="Паутина"><svg class="ico"><use href="#ico-web"/></svg><span class="nav-label" data-short="Паутина">Паутина</span></button>
+      <button data-view="chains" title="Цепочки"><svg class="ico"><use href="#ico-chain"/></svg><span class="nav-label" data-short="Цепочки">Цепочки</span></button>
+      <button data-view="sync" title="Синхронизация"><svg class="ico"><use href="#ico-sync"/></svg><span class="nav-label" data-short="Синхр.">Синхронизация</span></button>
+      <button data-view="settings" title="Настройки"><svg class="ico"><use href="#ico-settings"/></svg><span class="nav-label" data-short="Настройки">Настройки</span></button>
+    </nav>
+    <div class="spacer"></div>
+    <div id="sb-status" class="muted small nav-label"></div>
+    <button id="btn-lock" title="Заблокировать"><svg class="ico"><use href="#ico-lock"/></svg><span class="nav-label" data-short="Блок.">Заблокировать</span></button>
+  </aside>
+
+  <main id="main">
+
+    <!-- ---------- Заметки ---------- -->
+    <section id="view-notes" class="view">
+      <div class="notes-folders panel">
+        <div class="panel-title">Папки</div>
+        <div id="folder-list"></div>
+        <div class="panel-title">Теги</div>
+        <div id="tag-list"></div>
+        <button id="folder-archive" class="ghost"><svg class="btn-ico"><use href="#ico-download"/></svg>Архив <span id="archive-count" class="muted"></span></button>
+        <button id="folder-trash" class="ghost"><svg class="btn-ico"><use href="#ico-trash"/></svg>Корзина <span id="trash-count" class="muted"></span></button>
+      </div>
+      <div class="splitter" data-split="notes-folders" title="Тяните для изменения ширины"></div>
+      <div class="notes-list panel">
+        <div class="list-head">
+          <input id="notes-search" type="search" placeholder="Поиск…">
+          <button id="btn-import-notes" class="ghost" title="Импорт заметок из TXT или DOCX">Импорт</button>
+          <button id="btn-new-note" class="primary">+ Новая</button>
+        </div>
+        <input type="file" id="note-import-file" class="file-hidden" tabindex="-1" aria-hidden="true" multiple
+               accept=".txt,.md,.docx,text/plain,text/markdown,application/vnd.openxmlformats-officedocument.wordprocessingml.document">
+        <div id="note-cards" class="cards"></div>
+        <div id="notes-empty" class="empty hidden">Пока пусто. Создайте первую заметку.</div>
+      </div>
+      <div class="splitter" data-split="notes-list" title="Тяните для изменения ширины"></div>
+      <div class="notes-editor panel">
+        <div id="editor-empty" class="empty">Выберите заметку слева</div>
+        <div id="editor" class="hidden">
+          <button id="ed-back" class="ghost ed-back">← К списку</button>
+          <input id="note-title" class="title-input" placeholder="Заголовок">
+          <div class="ed-row">
+            <button id="note-pin" class="icon-btn" title="Закрепить"><svg class="btn-ico"><use href="#ico-pin"/></svg></button>
+            <button id="note-preview" class="icon-btn" title="Предпросмотр Markdown"><svg class="btn-ico"><use href="#ico-eye"/></svg></button>
+            <button id="note-arch" class="icon-btn" title="В архив (запрос №17)"><svg class="btn-ico"><use href="#ico-download"/></svg></button>
+            <button id="note-del" class="icon-btn danger" title="В корзину"><svg class="btn-ico"><use href="#ico-trash"/></svg></button>
+          </div>
+          <!-- тулбар форматирования (запрос №4, состав по запросу №14) -->
+          <div id="note-fmt" class="fmt-bar" role="toolbar" aria-label="Форматирование текста">
+            <button class="icon-btn" data-fmt="bold" title="Жирный (Ctrl+B)"><b>Ж</b></button>
+            <button class="icon-btn" data-fmt="italic" title="Курсив (Ctrl+I)"><i>К</i></button>
+            <button class="icon-btn" data-fmt="underline" title="Подчёркнутый (Ctrl+U)"><u>Ч</u></button>
+            <button class="icon-btn" data-fmt="strike" title="Зачёркнутый"><s>З</s></button>
+            <span class="fmt-sep" aria-hidden="true"></span>
+            <button class="icon-btn" data-fmt="heading" title="Заголовок">H</button>
+            <button class="icon-btn" data-fmt="highlight" title="Выделение цветом (==текст==)">==</button>
+            <button class="icon-btn" data-fmt="case" title="Регистр: ПРОПИСНЫЕ ↔ строчные (aA)">aA</button>
+            <button class="icon-btn" data-fmt="link" title="Ссылка [текст](адрес)"><svg class="btn-ico"><use href="#ico-link"/></svg></button>
+            <button class="icon-btn" data-fmt="image" title="Вставить изображение…"><svg class="btn-ico"><use href="#ico-image"/></svg></button>
+            <button class="icon-btn" data-fmt="clear" title="Очистить форматирование">Tx</button>
+          </div>
+          <textarea id="note-body" placeholder="Текст заметки. Поддерживается Markdown: # заголовок, **жирный**, `код`, - список."></textarea>
+          <input type="file" id="note-img-file" accept="image/*" class="file-hidden" tabindex="-1" aria-hidden="true">
+          <div id="note-md" class="markdown hidden"></div>
+          <div id="note-meta" class="meta muted small"></div>
+        </div>
+        <datalist id="dl-folders"></datalist>
+      </div>
+    </section>
+
+    <!-- ---------- Паутина ---------- -->
+    <section id="view-graph" class="view hidden">
+      <div class="graph-main">
+        <div class="graph-webs">
+          <span class="muted small">Паутина:</span>
+          <select id="g-web" title="Текущая паутина — независимый граф (узлы и связи не смешиваются)"></select>
+          <button id="g-web-new" class="ghost" title="Создать новую паутину">+ Новая</button>
+          <button id="g-web-rename" class="ghost" title="Переименовать паутину">✎</button>
+          <button id="g-web-del" class="ghost" title="Удалить паутину"><svg class="btn-ico"><use href="#ico-trash"/></svg></button>
+        </div>
+        <div class="graph-toolbar">
+          <div class="graph-search-wrap">
+            <input id="graph-search" type="search" placeholder="Найти узел…" autocomplete="off">
+            <div id="g-results" class="graph-results hidden"></div>
+          </div>
+          <button id="g-add" class="primary" title="Новый узел (N)"><svg class="btn-ico"><use href="#ico-plus"/></svg>Узел</button>
+          <button id="g-link" class="ghost" title="Связь от выбранного узла (L)"><svg class="btn-ico"><use href="#ico-link"/></svg>Соединить</button>
+          <button id="g-fit" class="ghost" title="Вписать целиком (0)"><svg class="btn-ico"><use href="#ico-fit"/></svg>По размеру</button>
+          <button id="g-layout" class="ghost" title="Вид паутины: дерево / карта (T)">Дерево</button>
+          <button id="g-help" class="ghost" title="Горячие клавиши (?)">?</button>
+          <span id="g-mode" class="muted small"></span>
+        </div>
+        <canvas id="graph-canvas"></canvas>
+        <div id="g-ctx" class="ctx-menu hidden"></div>
+      </div>
+      <div class="splitter" data-split="graph-inspector" title="Тяните для изменения ширины"></div>
+      <div id="g-inspector" class="graph-inspector panel hidden">
+        <div id="gi-head">
+          <span id="gi-pill" class="pill">Узел</span>
+          <button id="gi-close" class="icon-btn" title="Закрыть">✕</button>
+        </div>
+        <label>Название <input id="gi-label"></label>
+        <label>Тип
+          <select id="gi-kind">
+            <option value="person">Персона</option>
+            <option value="place">Место</option>
+            <option value="event">Событие</option>
+            <option value="document">Документ</option>
+            <option value="note">Заметка</option>
+            <option value="other">Прочее</option>
+          </select>
+        </label>
+        <label>Описание <textarea id="gi-desc" rows="4"></textarea></label>
+        <div class="ed-row">
+          <button id="gi-save" class="primary">Сохранить</button>
+          <button id="gi-path" class="ghost">Путь до…</button>
+          <button id="gi-del" class="icon-btn danger" title="Удалить узел"><svg class="btn-ico"><use href="#ico-trash"/></svg></button>
+        </div>
+        <div class="panel-title">Связи</div>
+        <div id="gi-neighbors" class="neighbors"></div>
+      </div>
+    </section>
+
+    <!-- ---------- Таблицы (как в Excel) ---------- -->
+    <section id="view-sheets" class="view hidden">
+      <div class="chains-list panel sheets-list">
+        <div class="list-head">
+          <span class="panel-title">Таблицы <span id="sheets-count" class="muted"></span></span>
+          <button id="btn-new-sheet" class="primary" title="Создать новую таблицу (их может быть несколько)">+ Новая</button>
+        </div>
+        <div id="sheet-cards" class="cards"></div>
+        <div id="sheets-empty" class="empty hidden">
+          <div>Таблиц нет. Создайте первую — как лист в Excel.</div>
+          <button id="btn-new-sheet-empty" class="primary" type="button">+ Создать таблицу</button>
+        </div>
+      </div>
+      <div class="splitter" data-split="sheets-list" title="Тяните для изменения ширины"></div>
+      <div class="chains-detail panel sheets-detail">
+        <div id="sheet-empty" class="empty">Выберите таблицу слева</div>
+        <div id="sheet-view" class="hidden">
+          <button id="sh-back" class="ghost ed-back">← К списку</button>
+          <div class="chain-head">
+            <input id="sheet-title" class="title-input" placeholder="Название таблицы">
+            <button id="sheet-del" class="icon-btn danger" type="button" title="Удалить таблицу">✕</button>
+          </div>
+          <div class="sheet-tools">
+            <button id="sheet-add-row" class="ghost" type="button" title="Добавить строку внизу">+ Строка</button>
+            <button id="sheet-add-col" class="ghost" type="button" title="Добавить столбец справа">+ Столбец</button>
+            <button id="sheet-del-row" class="ghost" type="button" title="Удалить последнюю строку">− Строка</button>
+            <button id="sheet-del-col" class="ghost" type="button" title="Удалить последний столбец">− Столбец</button>
+          </div>
+          <div class="tbl-wrap sheet-wrap"><div class="tbl-grid" id="sheet-grid"></div></div>
+          <p class="muted small" id="sheet-formula-hint">Формулы: =A1+B1, =SUM(A1:A5), =AVERAGE(A1:A5), =MIN(A1:A5), =MAX(A1:A5), =COUNT(A1:A5), =PRODUCT(A1:A5), =ROUND(A1;2), =ABS(A1), =SQRT(A1), =IF(A1>10;1;0). В ячейке виден результат, формула — при нажатии на ячейку.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ---------- Цепочки ---------- -->
+    <section id="view-chains" class="view hidden">
+      <div class="chains-list panel">
+        <div class="list-head">
+          <span class="panel-title">Цепочки <span id="chains-count" class="muted"></span></span>
+          <button id="btn-new-chain" class="primary" title="Создать новую цепочку (их может быть несколько)">+ Новая</button>
+        </div>
+        <div id="chain-cards" class="cards"></div>
+        <div id="chains-empty" class="empty hidden">
+          <div>Цепочек нет. Создайте первую — например, ход расследования.</div>
+          <button id="btn-new-chain-empty" class="primary" type="button">+ Создать цепочку</button>
+        </div>
+      </div>
+      <div class="splitter" data-split="chains-list" title="Тяните для изменения ширины"></div>
+      <div class="chains-detail panel">
+        <div id="chain-empty" class="empty">Выберите цепочку слева</div>
+        <div id="chain-view" class="hidden">
+          <button id="ch-back" class="ghost ed-back">← К списку</button>
+          <div class="chain-head">
+            <input id="chain-title" class="title-input" placeholder="Название цепочки">
+            <button id="chain-del" class="icon-btn danger" type="button" title="Удалить цепочку">✕</button>
+          </div>
+          <textarea id="chain-desc" class="chain-desc" placeholder="Описание / цель" rows="2"></textarea>
+          <div id="chain-items"></div>
+          <button id="chain-add-item" class="ghost">+ Шаг</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ---------- Синхронизация ---------- -->
+    <section id="view-sync" class="view hidden">
+      <div class="sync-col">
+        <div class="panel sync-card">
+          <div class="panel-title">Синхронизация по Bluetooth</div>
+          <p class="muted">Только по кнопке — никаких фоновых режимов. Первое сопряжение требует сверки кода на обоих устройствах, дальше — без вопросов.</p>
+          <button id="sync-go" class="primary big"><svg class="btn-ico"><use href="#ico-sync"/></svg>Синхронизировать</button>
+          <button id="sync-all" class="ghost small">Показать все Bluetooth-устройства</button>
+          <div id="sync-status" class="sync-status"></div>
+          <div id="sync-log" class="log"></div>
+        </div>
+        <div class="panel">
+          <div class="panel-title">Доверенные устройства</div>
+          <div id="trusted-list"></div>
+          <div id="trusted-empty" class="muted small">Пока нет. Появятся после первого подтверждённого сопряжения.</div>
+        </div>
+        <div class="panel">
+          <div class="panel-title">Передать профиль</div>
+          <p class="muted small">Отправить зашифрованное хранилище на другое устройство — чтобы войти в этот профиль на новом устройстве. Пароль не передаётся: его вводят на принимающей стороне.</p>
+          <button id="sync-send" class="ghost">⇄ Передать профиль</button>
+          <button id="sync-send-all" class="ghost small">Показать все Bluetooth-устройства</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ---------- Настройки ---------- -->
+    <section id="view-settings" class="view hidden">
+      <div class="settings-col">
+        <div class="panel">
+          <div class="panel-title">Устройство</div>
+          <label>Имя устройства (видно собеседнику при сопряжении)
+            <div class="ed-row"><input id="st-name"><button id="st-name-save" class="primary">Сохранить</button></div>
+          </label>
+        </div>
+
+        <div class="panel">
+          <div class="panel-title">Смена пароля</div>
+          <p class="muted small">
+            Введите текущий пароль и дважды новый. Данные перешифровываются новым ключом
+            (AES-256-GCM, ключ из пароля через Argon2id) — старый пароль перестанет работать.
+            Заметки, паутина, цепочки и журнал сохранятся.
+          </p>
+          <p class="muted small" id="st-kf-state"></p>
+          <label id="st-old-pw-row">Текущий пароль <input type="password" id="st-old-pw" autocomplete="current-password" spellcheck="false" autocapitalize="off" autocorrect="off"></label>
+          <div id="st-old-kf-row" class="hidden">
+            <label>Текущий файл-ключ <input type="file" id="st-old-kf"></label>
+          </div>
+          <label>Новый пароль <span class="muted">(минимум 8 символов)</span>
+            <input type="password" id="st-new-pw" autocomplete="new-password" spellcheck="false" autocapitalize="off" autocorrect="off"></label>
+          <label>Повторите новый пароль <input type="password" id="st-new-pw2" autocomplete="new-password" spellcheck="false" autocapitalize="off" autocorrect="off"></label>
+          <div id="st-pw-strength" class="muted small"></div>
+          <label>Ключ-файл (второй фактор)
+            <select id="st-kf-choice">
+              <option value="keep">Оставить как есть</option>
+              <option value="off">Выключить</option>
+              <option value="new">Выбрать новый файл</option>
+            </select>
+          </label>
+          <div id="st-new-kf-row" class="hidden"><label>Новый файл-ключ <input type="file" id="st-new-kf"></label></div>
+          <div id="st-err" class="err hidden"></div>
+          <button id="st-apply-sec" class="primary">Сменить пароль</button>
+        </div>
+
+        <div class="panel">
+          <div class="panel-title">Автоблокировка</div>
+          <label>Блокировать через
+            <select id="st-autolock">
+              <option value="30">30 секунд</option>
+              <option value="60">1 минуту</option>
+              <option value="300">5 минут</option>
+              <option value="900">15 минут</option>
+              <option value="3600">1 час</option>
+              <option value="0">Никогда</option>
+              <option value="custom">Своё значение…</option>
+            </select>
+          </label>
+          <div id="st-autolock-custom-row" class="hidden">
+            <label>Своё значение, минут
+              <input type="number" id="st-autolock-custom" min="1" max="10080" step="1" placeholder="например, 45">
+            </label>
+            <div id="st-autolock-err" class="err hidden"></div>
+          </div>
+          <p class="muted small" id="st-autolock-note">На Android это же значение применяется после бездействия и после сворачивания приложения.</p>
+        </div>
+
+        <div class="panel">
+          <div class="panel-title">Внешний вид</div>
+          <label>Размер карточек заметок (Android)
+            <select id="st-card-size">
+              <option value="small">Мелкие — больше в ряд</option>
+              <option value="medium">Средние</option>
+              <option value="large">Крупные — удобнее читать</option>
+            </select>
+          </label>
+          <p class="muted small">На Windows карточки идут списком; на телефоне — сеткой.</p>
+        </div>
+
+        <div class="panel">
+          <div class="panel-title">Язык интерфейса</div>
+          <label>Язык
+            <select id="st-lang">
+              <option value="ru">Русский</option>
+              <option value="en">English</option>
+            </select>
+          </label>
+          <p class="muted small">Выбор сохраняется и применяется при следующем запуске. Заметки не переводятся.</p>
+        </div>
+
+        <div class="panel" id="st-links-panel">
+          <div class="panel-title">Ссылки</div>
+          <p class="muted small">Ссылки из заметок открываются во встроенном просмотрщике внутри приложения — без перехода в системный браузер. Перед открытием показывается адрес ссылки.</p>
+          <label class="check"><input type="checkbox" id="st-link-confirm"> Спрашивать перед открытием ссылок</label>
+          <div id="st-link-note" class="muted small"></div>
+        </div>
+
+        <div class="panel hidden" id="st-bio-panel">
+          <div class="panel-title">Вход по биометрии</div>
+          <p class="muted small">Отпечаток/лицо разблокирует профиль без ввода пароля. Пароль хранится
+            в зашифрованном виде в Android Keystore и защищён биометрией устройства.</p>
+          <label class="check"><input type="checkbox" id="st-bio"> Включить вход по биометрии</label>
+          <div id="st-bio-note" class="muted small"></div>
+        </div>
+
+        <div class="panel hidden" id="st-capture-panel">
+          <div class="panel-title">Скриншоты и запись экрана</div>
+          <p class="muted small">По умолчанию запрещены: содержимое нельзя снять скриншотом и увидеть
+            в списке недавних приложений. Включите, чтобы показать, как работает приложение.</p>
+          <label class="check"><input type="checkbox" id="st-capture"> Разрешить скриншоты и запись экрана</label>
+          <div id="st-capture-note" class="muted small"></div>
+        </div>
+
+        <div class="panel" id="st-spell-panel">
+          <div class="panel-title">Орфография</div>
+          <label class="check"><input type="checkbox" id="st-spell"> Проверка правописания (русский + английский)</label>
+          <div id="st-spell-note" class="muted small"></div>
+          <p id="st-spell-desc" class="muted small">Встроенная проверка орфографии: русский и английский, словари из системы,
+            интернет не используется. Список молодёжных слов (краш, вайб, рилс, кринж, bruh, rizz…)
+            хранится локально в приложении; возможность добавить его в системный словарь зависит от платформы.</p>
+        </div>
+
+        <div class="panel">
+          <div class="panel-title">Журнал действий</div>
+          <label class="check"><input type="checkbox" id="st-log-on"> Записывать действия в профиле</label>
+          <p class="muted small">Только типы действий и время — без текста заметок. Хранится в профиле,
+            синхронизируется и шифруется вместе с ним.</p>
+          <div id="st-log-list" class="log"></div>
+          <div class="ed-row">
+            <button id="st-log-clear" class="ghost">Очистить журнал</button>
+            <span id="st-log-count" class="muted small"></span>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-title">Резервная копия</div>
+          <p class="muted small" id="st-backup-note">Файл копии полностью зашифрован — открывается только вашим паролем. На Android сохраняется в Download/NoteClean (приложение «Файлы» → Загрузки → NoteClean), на Windows — в data/exports рядом с exe.</p>
+          <div class="ed-row">
+            <button id="st-export" class="ghost"><svg class="btn-ico"><use href="#ico-upload"/></svg>Экспорт vault.nce</button>
+            <button id="st-import" class="ghost"><svg class="btn-ico"><use href="#ico-download"/></svg>Импорт vault.nce</button>
+          </div>
+          <input type="file" id="st-import-file" class="hidden" accept=".nce,*/*">
+          <div id="st-backup-msg" class="muted small"></div>
+          <label class="check"><input type="checkbox" id="st-auto-backup"> Автоматический резервный экспорт</label>
+          <label>Частота автобэкапа
+            <select id="st-auto-backup-freq">
+              <option value="day">Каждый день</option>
+              <option value="week">Раз в неделю</option>
+              <option value="month">Раз в месяц</option>
+            </select>
+          </label>
+          <div id="st-auto-backup-note" class="muted small"></div>
+          <div class="muted small"><span>Последний автобэкап:</span> <span class="mono" data-nc-notr id="st-auto-backup-when">—</span></div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-title">Экспорт данных (читаемые форматы)</div>
+          <p class="muted small">
+            Заметки выгружаются обычными файлами — можно открыть в Блокноте, Word или любом редакторе.
+            <span class="mono" id="ex-path-hint"></span>
+          </p>
+          <div class="ed-row">
+            <button id="ex-txt" class="ghost">TXT</button>
+            <button id="ex-md" class="ghost">Markdown</button>
+            <button id="ex-html" class="ghost">HTML</button>
+            <button id="ex-docx" class="ghost">DOCX</button>
+          </div>
+          <div id="ex-msg" class="muted small"></div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-title">Статистика</div>
+          <div id="st-stats" class="stats"></div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-title">О приложении</div>
+          <p class="muted small">
+            NoteClean — локальное приложение. <b>Телеметрии нет</b>: заметки и интерфейс не обращаются в сеть (в Windows-сборке отключены auto-update и crash-reporter, CSP connect-src 'none').
+            Отдельный встроенный просмотрщик открывает только выбранные вами ссылки http/https и не имеет доступа к данным приложения.
+            Шифрование: AES-256-GCM (256 бит), ключ из пароля — Argon2id (64 МиБ, t=3) с автоматическим переходом на PBKDF2-SHA512 (600k),
+            накладные расходы — 36 байт на запись. Синхронизация — только вручную по кнопке через Bluetooth LE,
+            первое сопряжение подтверждается 8-значным SAS-кодом.
+          </p>
+          <p class="muted small">Версия приложения: <span id="st-appver" class="mono"></span> · версия данных: NoteCleanVault v1. Идентичность устройства: <span id="st-devid" class="mono"></span></p>
+          <p class="muted small" id="st-feedback">Обратная связь: через Issues репозитория.</p>
+          <p class="muted credit">
+            Авторы: Zентриzт, misikovich · <i>СЕРКЕТНЫЙ ДИПСИК API</i>
+          </p>
+        </div>
+
+        <div class="panel">
+          <div class="panel-title">Профили</div>
+          <p class="muted small">
+            Текущий профиль «<b id="st-prof-name"></b>». Удалить — стирает хранилище
+            профиля насовсем (с подтверждением паролем). Остальные профили не затрагиваются.
+          </p>
+          <div class="ed-row">
+            <button id="st-del-profile" class="danger">Удалить профиль…</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+  </main>
+</div>
+
+<!-- ================= ОВЕРЛЕИ ================= -->
+<div id="modals"></div>
+<!-- контекст-меню форматирования текста (запрос №4): открывается правым
+     кликом по выделению в тексте заметки -->
+<div id="fmt-ctx" class="ctx-menu fmt-ctx hidden" role="menu">
+  <div class="ctx-title" id="fmt-ctx-title" data-nc-notr>Форматирование</div>
+  <button role="menuitem" data-fmt="bold"><b>Жирный</b></button>
+  <button role="menuitem" data-fmt="italic"><i>Курсив</i></button>
+  <button role="menuitem" data-fmt="underline"><u>Подчёркнутый</u></button>
+  <button role="menuitem" data-fmt="strike"><s>Зачёркнутый</s></button>
+  <button role="menuitem" data-fmt="heading">Заголовок</button>
+  <button role="menuitem" data-fmt="highlight">Выделение цветом</button>
+  <button role="menuitem" data-fmt="case">Регистр (aA)</button>
+  <button role="menuitem" data-fmt="link">Ссылка…</button>
+  <button role="menuitem" data-fmt="clear">Очистить форматирование</button>
+  <div class="ctx-sep"></div>
+  <button role="menuitem" data-act="cut">Вырезать</button>
+  <button role="menuitem" data-act="copy">Скопировать</button>
+  <button role="menuitem" data-act="paste">Вставить</button>
+  <button role="menuitem" data-act="image">Вставить изображение…</button>
+  <button role="menuitem" data-act="selectall">Выделить всё</button>
+</div>
+<!-- встроенный просмотрщик ссылок: панель с адресом остаётся в основном UI,
+     саму страницу показывает изолированный дочерний WebView (Windows — wry,
+     Android — overlay WebView) под этой панелью -->
+<div id="inapp" class="inapp hidden">
+  <div id="inapp-bar" class="inapp-bar" role="toolbar" aria-label="Встроенный просмотрщик">
+    <button id="inapp-back" class="icon-btn" type="button" title="Назад" disabled><svg class="btn-ico" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
+    <div id="inapp-url" class="inapp-url mono" data-nc-notr></div>
+    <button id="inapp-close" class="icon-btn" type="button" title="Закрыть"><svg class="btn-ico" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+  </div>
+</div>
+<div id="toasts"></div>
+
+<!-- ================= СКРИПТЫ ================= -->
+<script src="../vendor/argon2/argon2-bundled.min.js"></script>
+<script src="../core/util.js"></script>
+<script src="../core/kdf.js"></script>
+<script src="../core/crypto.js"></script>
+<script src="../core/vault.js"></script>
+<script src="../core/store.js"></script>
+<script src="../core/spell.js"></script>
+<script src="../core/sync.js"></script>
+<script src="bridge.js"></script>
+<script src="win.js"></script>
+<script src="md.js"></script>
+<script src="fmt.js"></script>
+<script src="transport.js"></script>
+<script src="app.js"></script>
+<script src="notes.js"></script>
+<script src="noteimport.js"></script>
+<script src="inapp.js"></script>
+<script src="graph.js"></script>
+<script src="chains.js"></script>
+<script src="sheets.js"></script>
+<script src="syncui.js"></script>
+<script src="profilexfer.js"></script>
+<script src="i18n.js"></script>
+<script src="sha512.js"></script>
+<script src="docxcrypt.js"></script>
+<script src="settings.js"></script>
+</body>
+</html>

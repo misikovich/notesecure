@@ -1,0 +1,76 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  NoteClean — манифест.
+  Сеть: основной UI и заметки в сеть не ходят (CSP connect-src 'none',
+  мост только для локальных файлов). Разрешение INTERNET нужно ТОЛЬКО
+  встроенному просмотрщику ссылок (overlay WebView): он открывает
+  http/https-ссылки, которые пользователь явно выбрал в заметке, и не
+  имеет JavascriptInterface/доступа к данным приложения.
+  Bluetooth — только для локальной синхронизации по кнопке.
+  Авторы: Zентриzт, misikovich · СЕРКЕТНЫЙ ДИПСИК API
+-->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <!-- Bluetooth: legacy-набор для API ≤ 30 -->
+    <uses-permission
+        android:name="android.permission.BLUETOOTH"
+        android:maxSdkVersion="30" />
+    <uses-permission
+        android:name="android.permission.BLUETOOTH_ADMIN"
+        android:maxSdkVersion="30" />
+
+    <!-- Bluetooth: набор Android 12+ (API 31+). Скан — без локации
+         (neverForLocation): мы ничего не сканируем, только рекламируемся
+         и принимаем GATT-соединения, поэтому разрешение на локацию
+         НЕ запрашивается. -->
+    <uses-permission
+        android:name="android.permission.BLUETOOTH_SCAN"
+        android:usesPermissionFlags="neverForLocation"
+        tools:targetApi="s" />
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+    <uses-permission android:name="android.permission.BLUETOOTH_ADVERTISE" />
+
+    <!-- Биометрия (запрос №22): только локальная проверка отпечатка/лица.
+         Это normal-разрешения, диалогов они не вызывают. -->
+    <uses-permission android:name="android.permission.USE_BIOMETRIC" />
+    <uses-permission
+        android:name="android.permission.USE_FINGERPRINT"
+        android:maxSdkVersion="28" />
+
+    <!-- Встроенный просмотрщик ссылок (http/https) — единственный потребитель сети -->
+    <uses-permission android:name="android.permission.INTERNET" />
+
+    <!-- Разрешения на локацию/камеру/микрофон и пр. ОТСУТСТВУЮТ. -->
+
+    <uses-feature
+        android:name="android.hardware.bluetooth_le"
+        android:required="false" />
+    <uses-feature
+        android:name="android.hardware.fingerprint"
+        android:required="false" />
+
+    <application
+        android:allowBackup="false"
+        android:fullBackupContent="false"
+        android:dataExtractionRules="@xml/data_extraction_rules"
+        android:icon="@mipmap/ic_launcher"
+        android:label="@string/app_name"
+        android:roundIcon="@mipmap/ic_launcher_round"
+        android:supportsRtl="true"
+        android:theme="@android:style/Theme.Material.NoActionBar"
+        android:usesCleartextTraffic="true"
+        android:hardwareAccelerated="true">
+
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:configChanges="orientation|screenSize|keyboardHidden"
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>
