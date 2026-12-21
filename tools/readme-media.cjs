@@ -65,9 +65,6 @@ async function glide(p, to, steps = 18) { await p.mouse.move(to.x, to.y, { steps
     const p = await boot(b, { scheme, dsf: 2 });
     await p.click('nav button[data-view=notes]'); await p.locator('.note-card').first().click(); await p.click('#note-preview'); await sleep(400);
     await p.screenshot({ path: path.join(TMP, `notes-${tag}.png`) });
-    await p.click('nav button[data-view=graph]'); await p.click('#g-layout'); await sleep(2500); await p.click('#g-fit'); await sleep(600);
-    await p.mouse.move(5, 790);
-    await p.screenshot({ path: path.join(TMP, `web-${tag}.png`) });
     await p.close();
   }
   // phone
@@ -111,7 +108,7 @@ async function glide(p, to, steps = 18) { await p.mouse.move(to.x, to.y, { steps
 
   // encode: stills as WebP, animations as looping animated WebP at 10 fps
   const ff = (args) => execFileSync('ffmpeg', ['-loglevel', 'error', '-y', ...args]);
-  for (const f of ['notes-dark', 'notes-light', 'web-dark', 'web-light', 'phone-notes']) {
+  for (const f of ['notes-dark', 'notes-light', 'phone-notes']) {
     ff(['-i', path.join(TMP, f + '.png'), '-c:v', 'libwebp', '-quality', '88', path.join(OUT, f + '.webp')]);
   }
   for (const f of ['path', 'undo']) {
