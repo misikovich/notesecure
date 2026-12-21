@@ -101,14 +101,16 @@ npm run build:android
 
 - Assets come straight from `../../web` (`sourceSets.main.assets.srcDirs`).
   There is no copy step.
-- Release signing uses `android/noteclean.keystore` (not in git), with
-  passwords from `NC_STORE_PASSWORD` / `NC_KEY_PASSWORD`. Without the keystore,
-  the release build is signed with the debug key. That APK installs, but it
-  can't update an install signed with the real key. **The original keystore is
-  currently missing**, so 2.x is released signed with the debug key in
-  `~/.android/debug.keystore` (certificate SHA-256 `adf38494…96e9`). Back
-  that file up: losing it breaks updates again. 1.x users can't update in
-  place; the README describes export → uninstall → install → restore.
+- We recovered the original Android signing key and resumed using it in
+  2.2.0. Keep `android/noteclean.keystore` (alias `noteclean`) out of Git
+  and back it up securely. Set `NC_STORE_PASSWORD` and `NC_KEY_PASSWORD`
+  for release builds.
+- Gradle falls back to the debug key if the keystore is missing. Before
+  publishing, run `apksigner verify --print-certs` on the release APK and
+  confirm the signer certificate SHA-256 matches the original key
+  (`87772d327b83e9d05e6fffb9600bead7a9e929ac9525e592cb1a2aae89eb3d7d`).
+- Only 2.0.0 and 2.1.0 shipped with the debug key. See the
+  [Android upgrade steps](README.md#install) for those versions.
 - `./gradlew assembleDebug` builds `local.noteclean.debug`, which installs
   next to the release app. Debug builds allow screenshots (no `FLAG_SECURE`),
   and the WebView can be inspected through `chrome://inspect` or

@@ -67,17 +67,19 @@ Your notes live in a `data` folder next to the exe, so moving that folder
 moves your notes.
 
 **Android 8 or newer:** download the `.apk` and open it. Allow installs from
-your browser if Android asks. Version 2.x updates in place.
+your browser if Android asks. Starting with 2.2.0, NoteClean uses the original
+Android signing key again. If you have a 1.x release signed with that key or
+version 2.2.0 or later, install the newer APK over your existing app.
 
-> **Coming from version 1.x on Android?** The new app can't install over the
-> old one. Android shows "App not installed" because 2.x is signed with a
-> different key. Move your notes like this:
+> **Upgrading from 2.0.0 or 2.1.0 on Android?** These two releases used a
+> different signing key, so Android requires a one-time reinstall.
+> **Uninstalling erases local data.** Back up every vault first.
 >
-> 1. In the old app, open Settings → Backup → Export vault.nce. The file goes
->    to Download/NoteClean.
+> 1. In each profile, open Settings → Backup → Export vault.nce. Check that
+>    each backup is saved in Downloads → NoteClean under a distinct name.
 > 2. Uninstall the old app, then install the new one.
 > 3. On the start screen, tap Restore from backup, pick the file in
->    Downloads → NoteClean and enter your old password.
+>    Downloads → NoteClean and enter your old password. Repeat for each vault.
 
 ## More
 
