@@ -14,6 +14,7 @@ async function boot(b, opt) {
   const p = await b.newPage({ viewport: opt.vp || { width: 1280, height: 800 }, deviceScaleFactor: opt.dsf || 1, colorScheme: opt.scheme || 'dark', locale: 'en-US', bypassCSP: true, ...(opt.page || {}) });
   await p.goto('http://127.0.0.1:5173/ui/index.html'); await sleep(400);
   if (opt.android) await p.evaluate(() => document.body.classList.add('android'));
+  await p.click('#cr-start');
   await p.fill('#cr-pw1', 'Tr0ub4dor&3x-zz'); await p.fill('#cr-pw2', 'Tr0ub4dor&3x-zz');
   await p.click('#cr-go'); await p.waitForSelector('#app:not(.hidden)', { timeout: 30000 });
   await p.evaluate((android) => {

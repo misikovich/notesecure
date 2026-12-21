@@ -62,21 +62,16 @@
   function renderSecState() {
     var kf = !!App.vault.header.kf;
     var nopw = App.isPasswordless();
-    var legacyAuto = nopw && !!App.autoKey();
     $('st-kf-state').textContent = nopw
-      ? (legacyAuto
-          ? 'Сейчас: профиль без пароля. Ключ лежит рядом с хранилищем — задайте пароль ниже, чтобы включить защиту.'
-          : 'Сейчас: профиль без пароля — пароль не задан и не хранится; данные открываются без пароля у любого с доступом к папке data/. Задайте пароль ниже, чтобы включить защиту.')
-      : (kf
-        ? 'Сейчас: файл-ключ ВКЛЮЧЁН — для входа нужны и пароль, и файл.'
-        : 'Сейчас: только пароль. Можно добавить файл-ключ (второй фактор).');
+      ? 'Профиль без пароля. Задайте пароль, чтобы включить защиту.'
+      : (kf ? 'Вход по паролю и файлу-ключу.' : '');
     var bk = $('st-backup-note');
     var bkHint = NC.bridge.platform === 'android'
-      ? ' На Android сохраняется в Download/NoteClean (приложение «Файлы» → Загрузки → NoteClean), на Windows — в data/exports рядом с exe.'
-      : ' На Windows сохраняется в data/exports рядом с exe.';
-    if (bk) bk.textContent = nopw
-      ? 'Файл копии сохраняет шифрование, но пароль у профиля не задан — копию можно открыть без пароля. Импорт заменит текущее хранилище.' + bkHint
-      : 'Файл копии полностью зашифрован — открывается только вашим паролем.' + bkHint;
+      ? ' Сохраняется в Download/NoteClean.'
+      : ' Сохраняется в data/exports рядом с exe.';
+    if (bk) bk.textContent = (nopw
+      ? 'У профиля нет пароля — копию можно открыть без него.'
+      : 'Копия зашифрована и открывается только вашим паролем.') + bkHint;
     $('st-old-kf-row').classList.toggle('hidden', !kf);
     var row = $('st-old-pw-row');
     if (row) row.classList.toggle('hidden', nopw);
@@ -284,9 +279,7 @@
     var sel = $('st-auto-backup-freq');
     if (sel) sel.value = autoBackupFreq();
     var note = $('st-auto-backup-note');
-    if (note) note.textContent = on
-      ? 'Включено: автобэкап сохраняет копию vault.nce при входе с выбранной частотой (в data/exports на Windows, Download/NoteClean на Android).'
-      : 'Выключено: автоматический резервный экспорт не выполняется.';
+    if (note) note.textContent = on ? 'Копия сохраняется при входе, не чаще выбранного.' : '';
     var when = $('st-auto-backup-when');
     if (when) {
       var last = getAutoBackupLast();
@@ -313,7 +306,8 @@
       download(name, bytes, 'application/octet-stream');
       setAutoBackupLast(Date.now());
       App.logAction('Автоматический резервный экспорт vault.nce (' + stamp + ')');
-      App.toast('Автобэкап: копия vault.nce сохранена', 'ok');
+      /* первая копия — сразу после создания хранилища: без лишнего тоста */
+      if (last) App.toast('Автобэкап: копия vault.nce сохранена', 'ok');
       renderAutoBackup();
     }).catch(function (e) {
       void e;
@@ -1087,8 +1081,8 @@
     var hint = $('ex-path-hint');
     if (hint) {
       hint.textContent = NC.bridge.platform === 'android'
-        ? 'Файлы сохраняются в: Download/NoteClean/'
-        : 'Файлы сохраняются в: папка приложения/data/exports/';
+        ? 'Сохраняются в Download/NoteClean'
+        : 'Сохраняются в data/exports';
     }
   }
 
