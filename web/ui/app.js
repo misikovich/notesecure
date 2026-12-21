@@ -19,7 +19,7 @@
   var PROFILES_FILE = 'profiles.json';
 
   var App = global.App = {
-    VERSION: '2.2.0',    /* версия приложения — меняется с каждым апдейтом */
+    VERSION: '2.3.0',    /* версия приложения — меняется с каждым апдейтом */
     vault: null,
     store: null,
     ident: null,
@@ -327,9 +327,15 @@
   };
 
   /* Орфография: атрибут spellcheck на <html> наследуют все поля ввода;
-   * словари — системные (WebView2 / Android WebView). */
+   * молодёжный словарь из core/spell.js уходит в системный словарь
+   * Android (UserDictionary) через NC.bridge.setSpellCheck (порт из нашего 1.3.1). */
   App.applySpell = function (on) {
-    document.documentElement.setAttribute('spellcheck', on ? 'true' : 'false');
+    try {
+      document.documentElement.setAttribute('spellcheck', on ? 'true' : 'false');
+      var words = (typeof NC_SPELL !== 'undefined' && NC_SPELL && NC_SPELL.words)
+        ? NC_SPELL.words : [];
+      NC.bridge.setSpellCheck(!!on, words);
+    } catch (e) { /* мост недоступен — проверка работает «как есть» */ }
   };
 
   /* Модалка: opts {title, body(DOM|string), actions:[{label, primary, danger, onClick}], closable} */
@@ -481,6 +487,11 @@
       if (t === 'checkbox' || t === 'radio' || t === 'file' || t === 'button' || t === 'submit') return;
       el.value = '';
     });
+    // Диалог выбора ссылки содержит названия записей и расположен вне #app.
+    document.querySelectorAll('#modals .modal-back').forEach(function (back) {
+      if (back._ncClose) back._ncClose();
+      back.remove();
+    });
     /* пиксели холста — на нём рисуется расшифрованная паутина */
     app.querySelectorAll('canvas').forEach(function (c) {
       var ctx = c.getContext && c.getContext('2d');
@@ -488,6 +499,7 @@
     });
     /* контейнеры с расшифрованным содержимым */
     ['folder-list', 'note-cards', 'note-md', 'note-meta', 'gi-neighbors',
+      'chain-cards', 'chain-items', 'chains-count', 'dx-msg',
       'sheet-cards', 'trusted-list', 'st-stats', 'trash-count',
       'st-log-list'
     ].forEach(function (id) {
@@ -1155,8 +1167,8 @@
         App.vault.needsUpgrade = false;
         App.save(true);
       }
-      /* раздел «Цепочки» удалён в 2.0: старые цепочки становятся заметками */
-      if (App.store.migrateChains()) App.save(true);
+      /* 2.3: раздел «Цепочки» возвращён из нашего 1.3.1 — старые цепочки
+       * больше не мигрируют в заметки, а открываются как цепочки. */
       /* размер карточек заметок на Android */
       App.setCardSize(App.store.get('cardSize', 'medium'));
       /* ширины колонок разделов из профиля */
@@ -1189,7 +1201,7 @@
     var v = App.view;
     /* the phone layout (android.css) picks the floating button by view */
     document.body.setAttribute('data-view', v);
-    ['notes', 'sheets', 'graph', 'sync', 'settings'].forEach(function (name) {
+    ['notes', 'sheets', 'graph', 'chains', 'sync', 'settings'].forEach(function (name) {
       var el = $('view-' + name);
       if (el) el.classList.toggle('hidden', name !== v);
     });
@@ -1736,6 +1748,8 @@
 
   function boot() {
     NC.bridge.init();
+    if (NC.theme) NC.theme.init();
+    if (NC.haptics) NC.haptics.init();
     var theme = '';
     try { theme = global.localStorage.getItem('nc.theme') || ''; } catch (e) { /* по умолчанию — как в системе */ }
     App.applyTheme(theme);

@@ -15,13 +15,186 @@ Branch (`feat/…`, `fix/…`, `chore/…`), commits and PR titles follow
 Conventional Commits (`feat(graph): …`), and the PR description says what
 changed and why. A PR that changes the UI must include an image of the change.
 
+**If you are an AI agent:** this file is mandatory reading before you change
+anything. The principles and goals below come from the project's planning and
+dialogue journals; they are requirements, not suggestions.
+
+## Principles we follow
+
+### Product and privacy
+
+- **Local-first, zero telemetry.** No accounts, servers, analytics, crash
+  reporting, auto-update, ads or cloud. The UI never talks to the network
+  (`connect-src 'none'`), and neither host has network code: the Android
+  manifest has no `INTERNET` permission and no cleartext traffic. Links in
+  notes (`http:`, `https:`, `mailto:`) are handed to the system browser or
+  mail app after a confirmation that shows the address (`links.js` →
+  `NC.bridge.openExternal`). There is no built-in browser or link viewer;
+  the one from our 1.3.1 is intentionally not restored. Do not add a network
+  call, permission or embedded browser.
+- **Strong encryption, small overhead.** AES-256-GCM per record, Argon2id
+  (64 MiB, t=3, PBKDF2-SHA512 fallback), authenticated manifest, wrapped DEK.
+  Overhead is about 32 bytes per record; the size regression test must keep
+  it far from 3×. Passwords are never stored or recoverable: lost password =
+  lost data, and we say so.
+- **Portable by default.** Windows: one exe, data only in `data/` next to it
+  (`profiles`, `exports`, `tmp`, WebView2 `profile`), nothing in AppData, Documents or
+  the registry; portable TEMP goes to `data/tmp`. Android: data in the app's
+  private folder, exports in `Download/NoteClean`, no install-time side
+  effects.
+- **Sync only on the user's command.** Bluetooth LE only, no background sync
+  or daemon. First pairing shows the same 8-character SAS code on both
+  devices and must be confirmed; then the device is trusted. Windows is the
+  central (scanner), Android is the peripheral (advertiser + GATT server).
+- **One app, two platforms.** Windows and Android share `web/`, the same
+  `.nce` / `.ncdata` / export formats and the same behaviour (except where
+  the OS forces a difference: biometrics, haptics, safe areas, file picker,
+  keyboard). A feature is expected on both platforms and in RU and EN.
+- **Honest security.** Document limits in SECURITY.md instead of overclaiming
+  (e.g. "the window is narrowed, not eliminated"). Do not hide risks.
+
+### Engineering
+
+- **Plain JS, no build step.** `web/core` is pure JS without DOM; `web/ui` is
+  classic scripts without a bundler or framework; no runtime dependencies
+  beyond the bundled argon2 WASM and IBM Plex fonts. The same files run in a
+  browser, WebView2 and Android WebView.
+- **Thin hosts.** Hosts only do what a browser cannot: file IO, BLE,
+  clipboard, biometrics, export, theme glue. A new capability goes through
+  `bridge.js` → `desktop/host/host.js` + `desktop/src/main.rs` (IPC) and
+  `VaultBridge.java` (`@JavascriptInterface`).
+- **Data compatibility is sacred.** Existing `.nce` vaults, the sync
+  protocol, `.ncdata`, TXT/MD/HTML/DOCX, tables, webs, chains and settings
+  keep working and stay compatible with 1.2.x. New features are additive;
+  imports never overwrite existing records; old record types keep working
+  (in 2.3.0 old chain records open as chains again, not as checklists).
+  Validate every imported value and enforce limits.
+- **No user-data loss.** Save before you mutate; flush debounced edits on
+  blur; write atomically (tmp + rename); an import error leaves the vault
+  untouched; backups stay possible. Do not change the meaning of an existing
+  field without a migration.
+- **Minimal, deliberate UI.** No "AI slop": no emoji or text glyphs as icons
+  (use the SVG sprite), no ALL-CAPS/letter-spacing tricks, no decorative
+  dashboards, one accent per design; controls follow existing patterns
+  (`.panel`, `.check`, `label.file-pick`, fields). Keep DOM ids, selectors
+  and layout metrics intact unless the task explicitly asks to change them.
+- **Designs are a user choice.** The design switcher is local and instant
+  (`nc.design`: Ink / Material 3 · Pixel / Office · classic). Material 3 is
+  the baseline dark Material 3 scheme (lavender `#D0BCFF`), Office classic
+  is the pre-1.3.0 look; graph colours come from `--graph-*` tokens. Do not
+  hard-code colours outside `design.css` / `app.css` tokens.
+- **Both languages, always.** Source strings are Russian; every new string,
+  placeholder, title, aria-label and `data-short` needs an English entry in
+  `web/ui/i18n.js` (plus a regex rule for composed strings) and
+  `node tools/check.mjs` must pass. User content is never translated.
+- **CSP and safety.** No inline scripts or styles, no `innerHTML` with user
+  data (escape or use `textContent`), no `eval`, no untrusted URLs.
+  `node --check` every JS file; `connect-src 'none'` stays.
+- **Test everything you touch.** Core logic goes to `tests/core.test.js`;
+  UI behaviour gets CDP checks; run `tools/check.mjs` and a smoke test on the
+  final exe (and compare APK assets with `web/`) where possible. Never report
+  success without a run, and if a check cannot be run (no phone, no adb, no
+  git), say so explicitly instead of claiming a live test.
+
+### Process and releases
+
+- **Version discipline.** The next version follows the upstream GitHub
+  repository (`misikovich/notesecure`): check its latest release, tag,
+  `package.json` and `android/app/build.gradle` first. The next version after
+  upstream 2.2.0 is 2.3.0 (`versionCode` 23). Bump together: `VERSION` in
+  `web/ui/app.js`, `package.json` + lock, `desktop/Cargo.toml` + lock,
+  `desktop/assets/app.rc`, Android `versionCode` / `versionName`, and
+  `tests/smoke-pack.js` where present. `versionCode` only goes up.
+  `CHANGELOG.md` gets a new section; README, SECURITY and release notes
+  follow the actual build.
+- **Signing.** Release APKs use `android/noteclean.keystore` (alias
+  `noteclean`, passwords supplied via
+  `NC_STORE_PASSWORD` / `NC_KEY_PASSWORD`). Keep the same key and certificate
+  forever: updates install over previous APKs only with the same key. The
+  keystore is never committed, never put in the upload folder or release
+  assets, and is backed up by the owner.
+- **Release kit.** Before publishing: build both artifacts, verify the APK
+  certificate (v2, same cert), compare the APK's bundled assets byte-for-byte
+  with `web/`, compute SHA-256 sums, and prepare the GitHub release
+  (`NoteClean-<version>.apk` + `.exe`, notes, sums). The publishing path is
+  the local `гитхабрелиз_*` folder; the repository is upstream, branch `main`.
+- **No secrets or personal data in the public repo.** No keystore,
+  `local.properties`, `data/`, logs, build artifacts, journals or private
+  contact addresses in the upload folder; keep it clean of them.
+- **Work with the owner in Russian.** Keep answers short and concrete; do not
+  silently rewrite earlier decisions or requirements. If something is
+  impossible in the current environment (no phone, no git, no network), say
+  so and deliver the local equivalent.
+
+## Goals and tasks we set ourselves
+
+The long-term goal is a trustworthy, local, encrypted notebook for Windows
+and Android that works without a server and does not lose data.
+
+**Product goal**
+- One private place for notes, chains of investigation steps, a graph
+  ("web") of people / places / events / documents and Excel-like tables —
+  encrypted with the user's password, portable between machines, with two
+  devices synced directly over Bluetooth on demand.
+- Stay fast and small: no Electron in the Windows release (one exe), quick
+  unlock and open (KDF parameters in the vault header, lazy search index,
+  parallel frame decryption), small APK.
+
+**What the product must keep supporting**
+- Notes: Markdown, folders, tags, attachments, archive, trash, undo, search,
+  formatting toolbar, TXT/MD/DOCX import.
+- Chains: several independent chains, ordered steps, statuses (planned /
+  lead / done), comments, links to notes and nodes.
+- Web: several webs, tree and map layouts, node cards, search, path between
+  nodes, collapse, inspector, keyboard shortcuts.
+- Tables: separate section, several tables, Excel-like formulas, `.xlsx`
+  import (dates, styles, shared formulas), CSV import.
+- Data exchange: `vault.nce` backup/export/import, `.ncdata` selective
+  export/import (additive), auto backup (day / week / month), readable
+  exports TXT / MD / HTML / DOCX (password-protected DOCX).
+- Sync: BLE pairing with SAS, trusted devices, conflict forks without data
+  loss, profile transfer between devices, sync only by button press.
+- Security: Argon2id, key file as a second factor, password strength,
+  lockout with a monotonic clock anchor, Android biometrics, screenshot
+  protection toggle, action log.
+- Interface: RU / EN, design switcher (Ink / Material 3 / Office classic),
+  Android haptics, edge-to-edge and Material 3 skin, phone layout,
+  reduced-motion support.
+
+**Open and not yet verified (honest status)**
+- Real Android hardware: the phone is disconnected, so live BLE pairing and
+  sync, haptics, biometrics, keyboard behaviour, safe areas, file picker and
+  handing links to the system browser are covered by code review, CDP checks and builds,
+  not by a device test. Close these as soon as a device is available.
+- Bluetooth sync on real hardware has not been completed end to end.
+- VirusTotal: 1.2.11 was checked (APK 0/65, EXE 1/68 Microsoft ML heuristic);
+  newer builds have not been submitted.
+- GitHub publishing is local: the work environment has no git/gh auth, so
+  the agent prepares `гитхабрелиз_*` and the owner uploads it.
+- Android 2.0.0 and 2.1.0 were signed with the debug key; users on them need
+  export → uninstall → install 2.3.0 → restore. 2.3.0 restores the original
+  certificate (`87772d32…3d7d`).
+
+**Definition of done for a task**
+- Behaviour implemented in the shared `web/` layer where possible, both
+  platforms, RU and EN.
+- `node --test`, `node tools/check.mjs`, CDP checks for new UI flows, a build
+  and smoke check of the exe (`NoteClean-<version>.exe`) and the APK
+  (`apksigner`, asset comparison, `versionCode`).
+- Docs updated: `CHANGELOG.md`, `README.md`, `SECURITY.md`, `AGENTS.md` when
+  needed; release notes and SHA-256 in the upload folder.
+- No secrets or personal data in the upload folder.
+- The answer to the owner states what was verified and what was not (no
+  phone, no live sync, etc.).
+
 ## Layout
 
 ```
 web/
-  core/        crypto, vault file format, store, BLE sync protocol (no DOM)
-  ui/          index.html, app.css, one script per area (notes, graph, sheets, sync, settings);
-               android.css + m3.js are the Material 3 phone skin
+  core/        crypto, vault file format, store, BLE sync protocol (no DOM), spell.js (2.3)
+  ui/          index.html, app.css, one script per area (notes, graph, sheets, chains, sync, settings);
+               android.css + m3.js are the Material 3 phone skin; design.css + theme.js
+               add the 2.3 design switcher (Ink / Material 3 · Pixel / Office · classic)
   vendor/      argon2 (WASM), IBM Plex fonts (OFL)
 desktop/       Windows host: Rust, tao + wry (WebView2), BLE central via WinRT
   host/        init script that exposes window.ncWin to the UI
@@ -101,16 +274,15 @@ npm run build:android
 
 - Assets come straight from `../../web` (`sourceSets.main.assets.srcDirs`).
   There is no copy step.
-- We recovered the original Android signing key and resumed using it in
-  2.2.0. Keep `android/noteclean.keystore` (alias `noteclean`) out of Git
-  and back it up securely. Set `NC_STORE_PASSWORD` and `NC_KEY_PASSWORD`
-  for release builds.
-- Gradle falls back to the debug key if the keystore is missing. Before
-  publishing, run `apksigner verify --print-certs` on the release APK and
-  confirm the signer certificate SHA-256 matches the original key
-  (`87772d327b83e9d05e6fffb9600bead7a9e929ac9525e592cb1a2aae89eb3d7d`).
-- Only 2.0.0 and 2.1.0 shipped with the debug key. See the
-  [Android upgrade steps](README.md#install) for those versions.
+- Release signing uses `android/noteclean.keystore` (not in git), with
+  passwords from `NC_STORE_PASSWORD` / `NC_KEY_PASSWORD` (alias
+  `noteclean`). Without the keystore, the release
+  build is signed with the debug key. That APK installs, but it can't update
+  an install signed with the real key. Since 2.2.0 the original keystore is
+  used again (same certificate SHA-256 `87772d32…3d7d` as 1.3.1 and 2.2.0;
+  `versionCode` 23 installs over them). 2.0.0 and 2.1.0 were signed with the
+  debug key (`adf38494…96e9`) and need export → uninstall → install →
+  restore. Back up the keystore: losing it breaks updates.
 - `./gradlew assembleDebug` builds `local.noteclean.debug`, which installs
   next to the release app. Debug builds allow screenshots (no `FLAG_SECURE`),
   and the WebView can be inspected through `chrome://inspect` or
@@ -142,7 +314,11 @@ signing caveats in the notes.
   `body[data-theme=light]`, or `prefers-color-scheme` when no theme is set.
   Android maps the same tokens onto Material 3 roles (`--md-*` in
   `android.css`), follows the theme too, and can take Material You colours
-  from the wallpaper on Android 12+. Use one accent (`--accent`, coral) for selection,
+  from the wallpaper on Android 12+. The 2.3 design switcher overrides the
+  tokens in `design.css` under `html[data-design="m3"]` (baseline dark
+  Material 3, lavender `#D0BCFF`) and `html[data-design="classic"]` (Office
+  `#1F1F1F` / `#0F6CBD`); `ink` is the untouched default. Use one accent
+  (`--accent`, coral in Ink) for selection,
   the current item and the primary signal. Node kinds use `--kind-*`, which
   `graph.js` reads at draw time. Spacing is on a 4px grid. Fonts are
   IBM Plex Sans and Mono, bundled.
@@ -162,8 +338,9 @@ signing caveats in the notes.
   action is reversible.
 - **Data compatibility.** The `.nce` vault format (`web/core/vault.js`) and the
   sync protocol (`web/core/sync.js`) must stay compatible with 1.2.x. Chains
-  were removed in 2.0. `Store.prototype.migrateChains` turns old chain records
-  into checklist notes on unlock.
+  are a normal record type again since 2.3.0 (restored from our 1.3.1):
+  `Store.prototype.migrateChains` was removed, old chain records open as
+  chains. `.ncdata` export/import lives in `Store.exportData` / `importData`.
 - **Hosts stay thin.** Logic belongs in `web/`. A new host capability needs
   three pieces: a `bridge.js` method, `desktop/host/host.js` with an IPC
   command in `desktop/src/main.rs`, and a `@JavascriptInterface` in
@@ -172,5 +349,6 @@ signing caveats in the notes.
 ## Security notes
 
 See [SECURITY.md](SECURITY.md) for the crypto, the lockout, pairing and
-platform hardening. Don't add network access, telemetry or third-party
-runtime dependencies.
+platform hardening. Don't add network access, telemetry, an embedded browser
+or third-party runtime dependencies. Links leave the app only through
+`openExternal` to the system handler, after the address confirmation.

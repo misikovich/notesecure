@@ -222,6 +222,24 @@
     return Promise.resolve(null);
   };
 
+  /* Орфография (из нашего 1.3.1): вкл/выкл проверки + молодёжные и
+   * интернет-слова из core/spell.js — в системный словарь Android
+   * (UserDictionary). Windows — атрибут spellcheck на <html>. */
+  B.setSpellCheck = function (on, words) {
+    var arr = Array.isArray(words) ? words : [];
+    try {
+      if (B.platform === 'win' && global.ncWin && typeof global.ncWin.spell === 'function') {
+        global.ncWin.spell(!!on, arr);
+        return true;
+      }
+      if (B.platform === 'android' && global.ncAndroid && global.ncAndroid.setSpellCheck) {
+        global.ncAndroid.setSpellCheck(!!on, JSON.stringify(arr));
+        return true;
+      }
+    } catch (e) { /* мост недоступен — проверка работает без кастомного словаря */ }
+    return false;
+  };
+
   /* ---------- Буфер обмена (Android): Java ClipboardManager ----------
    * Нужен для контекст-меню форматирования на телефоне: navigator.clipboard
    * в WebView может быть недоступен, а document.execCommand('paste') запрещён.

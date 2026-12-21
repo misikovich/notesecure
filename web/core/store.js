@@ -55,6 +55,7 @@
       if (r.t === 'note' && r.arch) continue;
       if (r.t === 'note') add(r.id, tokenize(r.title + ' ' + r.body + ' ' + (r.tags || []).join(' ')));
       else if (r.t === 'node') add(r.id, tokenize(r.label + ' ' + (r.desc || '') + ' ' + (r.kind || '')));
+      else if (r.t === 'chain') add(r.id, tokenize(r.title + ' ' + (r.desc || '')));
     }
     this._index = idx;
   };
@@ -546,36 +547,423 @@
     return true;
   };
 
-  /* ============ миграция цепочек (раздел удалён в 2.0) ============
-   * Каждая цепочка становится заметкой-чеклистом в папке «Цепочки».
-   * id заметки выводится из id цепочки, чтобы два устройства, мигрировавшие
-   * независимо, не плодили дубликаты при синхронизации. */
-  Store.prototype.migrateChains = function () {
-    var self = this, n = 0;
-    this.vault.byType('chain').forEach(function (c) {
-      if (c.del) return;
-      var lines = c.desc ? [c.desc, ''] : [];
-      (c.items || []).forEach(function (it) {
-        var r = it.ref ? self.vault.get(it.ref) : null;
-        var ref = r ? (r.t === 'node' ? r.label : r.title) : '';
-        var text = [ref, it.comment].filter(Boolean).join(' — ') || '…';
-        lines.push('- [' + (it.status === 'done' ? 'x' : ' ') + '] ' + text +
-          (it.status === 'lead' ? ' (зацепка)' : ''));
-      });
-      var id = 'ch-' + c.id;
-      if (!self.vault.get(id)) {
-        self.vault.put({
-          id: id, t: 'note', title: c.title || 'Цепочка', body: lines.join('\n'),
-          tags: [], folder: 'Цепочки', pinned: 0, created: c.created || U.now()
-        }, self.deviceId);
-      }
-      c.del = 1;
-      self.vault.put(c, self.deviceId);
-      n++;
-    });
-    if (n) { this.reindex(); this._changed('notes'); }
-    return n;
+  /* ============ цепочки ============ */
+
+  Store.prototype.createChain = function (opts) {
+    opts = opts || {};
+    var c = { id: U.id(), t: 'chain', title: opts.title || 'Цепочка', desc: opts.desc || '', items: [], created: U.now() };
+    this.vault.put(c, this.deviceId);
+    this.reindex();
+    this._changed('chains');
+    return c;
   };
+
+  Store.prototype.getChain = function (id) {
+    var c = this.vault.get(id);
+    return c && c.t === 'chain' && !c.del ? c : null;
+  };
+
+  Store.prototype.listChains = function () {
+    /* Порядок — по времени создания, а не по последнему изменению: иначе
+     * карточка «прыгает» наверх, пока пользователь печатает название или
+     * комментарий, и в списке нескольких цепочек теряется ориентир. */
+    return this.vault.byType('chain').filter(function (c) { return !c.del; })
+      .sort(function (a, b) {
+        var ca = a.created || a.ts || 0, cb = b.created || b.ts || 0;
+        if (cb !== ca) return cb - ca;
+        return (b.ts || 0) - (a.ts || 0);
+      });
+  };
+
+  Store.prototype.updateChain = function (id, patch) {
+    var c = this.getChain(id);
+    if (!c) return null;
+    if (patch.title !== undefined) c.title = patch.title;
+    if (patch.desc !== undefined) c.desc = patch.desc;
+    this.vault.put(c, this.deviceId);
+    this._changed('chains');
+    return c;
+  };
+
+  Store.prototype.deleteChain = function (id) {
+    var c = this.getChain(id);
+    if (!c) return false;
+    c.del = 1;
+    this.vault.put(c, this.deviceId);
+    this.reindex();
+    this._changed('chains');
+    return true;
+  };
+
+  Store.prototype.chainAddItem = function (chainId, item) {
+    var c = this.getChain(chainId);
+    if (!c) return null;
+    var it = {
+      ref: item.ref || '',         /* id заметки или узла */
+      refType: item.refType || '', /* 'note' | 'node' */
+      comment: item.comment || '',
+      status: item.status || 'todo' /* todo | done | lead */
+    };
+    c.items.push(it);
+    this.vault.put(c, this.deviceId);
+    this._changed('chains');
+    return it;
+  };
+
+  Store.prototype.chainUpdateItem = function (chainId, idx, patch) {
+    var c = this.getChain(chainId);
+    if (!c || !c.items[idx]) return null;
+    var it = c.items[idx];
+    ['comment', 'status', 'ref', 'refType'].forEach(function (k) {
+      if (patch[k] !== undefined) it[k] = patch[k];
+    });
+    this.vault.put(c, this.deviceId);
+    this._changed('chains');
+    return it;
+  };
+
+  Store.prototype.chainRemoveItem = function (chainId, idx) {
+    var c = this.getChain(chainId);
+    if (!c || idx < 0 || idx >= c.items.length) return false;
+    c.items.splice(idx, 1);
+    this.vault.put(c, this.deviceId);
+    this._changed('chains');
+    return true;
+  };
+
+  Store.prototype.chainMoveItem = function (chainId, from, to) {
+    var c = this.getChain(chainId);
+    if (!c || from < 0 || from >= c.items.length || to < 0 || to >= c.items.length) return false;
+    var it = c.items.splice(from, 1)[0];
+    c.items.splice(to, 0, it);
+    this.vault.put(c, this.deviceId);
+    this._changed('chains');
+    return true;
+  };
+
+  /* ============ экспорт/импорт выбранных данных (.ncdata) ============ */
+  /* Формат файла обмена (обычный JSON, UTF-8):
+   * { app:'NoteClean', kind:'dataxfer', v:1, exportedAt, appVersion?, profile?,
+   *   notes:[...], sheets:[...], chains:[...],
+   *   webs:[{id,name,created}], nodes:[...], edges:[...] }
+   * Экспортируются только выбранные разделы: notes — все заметки профиля,
+   * кроме корзины и tombstone (включая архив); sheets — все таблицы;
+   * chains — все цепочки; webs — список паутин + узлы + связи (только не
+   * удалённые). Импорт ДОБАВЛЯЕТ записи в текущий профиль (не заменяет
+   * существующие): каждой записи выдаётся новый id, ссылки шагов цепочек
+   * (ref) и концы связей паутин (from/to) переназначаются на новые id.
+   * Web id по возможности сохраняются (паутина с тем же id переиспользуется),
+   * иначе паутина создаётся. Все поля проходят проверку типов/размеров. */
+
+  function dxStr(v, max) {
+    if (v == null) return '';
+    var s = typeof v === 'string' ? v : (typeof v === 'number' && isFinite(v) ? String(v) : '');
+    return max != null && s.length > max ? s.slice(0, max) : s;
+  }
+  function dxNum(v, def) {
+    return (typeof v === 'number' && isFinite(v)) ? v : def;
+  }
+  function dxTags(v) {
+    if (!Array.isArray(v)) return [];
+    var out = [], i;
+    for (i = 0; i < v.length && out.length < 500; i++) {
+      var t = dxStr(v[i], 200);
+      if (t) out.push(t);
+    }
+    return out;
+  }
+  function dxAtt(src) {
+    if (!src || typeof src !== 'object' || Array.isArray(src)) return null;
+    var out = null, keys = Object.keys(src), i;
+    for (i = 0; i < keys.length; i++) {
+      var k = keys[i];
+      if (!/^[A-Za-z0-9_-]{1,60}$/.test(k) || k === '__proto__' || k === 'constructor' || k === 'prototype') continue;
+      var a = src[k];
+      if (!a || typeof a !== 'object' || Array.isArray(a)) continue;
+      var d = typeof a.d === 'string' ? a.d : '';
+      if (!d) continue;
+      if (!out) out = {};
+      out[k] = { n: dxStr(a.n, 300), m: dxStr(a.m, 100), d: d };
+    }
+    return out;
+  }
+  function dxId(s) {
+    return typeof s === 'string' && /^[A-Za-z0-9_-]{1,120}$/.test(s) ? s : '';
+  }
+
+  // Одинаковые пределы в обе стороны. Проверяем до первой записи в хранилище.
+  var dxLimits = { notes: 50000, sheets: 5000, chains: 5000, webs: 500, nodes: 20000, edges: 50000 };
+  function checkDataCounts(data) {
+    var tooMany = Object.keys(dxLimits).some(function (key) {
+      return data[key] && data[key].length > dxLimits[key];
+    });
+    if (tooMany || (data.chains || []).some(function (c) {
+      return c && Array.isArray(c.items) && c.items.length > 5000;
+    })) throw new Error('Слишком много записей или шагов цепочки для одного файла.');
+  }
+
+  Store.prototype.exportData = function (sel) {
+    sel = sel || {};
+    var out = { app: 'NoteClean', kind: 'dataxfer', v: 1, exportedAt: U.now() };
+    if (sel.notes) {
+      out.notes = this.vault.byType('note').filter(function (n) {
+        return !n.del && !isTomb(n);
+      }).sort(function (a, b) {
+        return (a.created || 0) - (b.created || 0) || (a.ts || 0) - (b.ts || 0);
+      }).map(function (n) {
+        var o = {
+          id: n.id, title: dxStr(n.title, 5000), body: dxStr(n.body),
+          tags: dxTags(n.tags), folder: dxStr(n.folder, 1000),
+          pinned: n.pinned ? 1 : 0, created: n.created || 0
+        };
+        if (n.arch) o.arch = 1;
+        if (n.att && typeof n.att === 'object') {
+          o.att = dxAtt(n.att);
+        }
+        return o;
+      });
+    }
+    if (sel.sheets) {
+      out.sheets = this.listSheets().map(function (s) {
+        return {
+          id: s.id, title: s.title || '', cols: s.cols, rows: s.rows,
+          data: s.data || [], created: s.created || 0
+        };
+      });
+    }
+    if (sel.chains) {
+      out.chains = this.listChains().map(function (c) {
+        return {
+          id: c.id, title: c.title || '', desc: c.desc || '',
+          items: (c.items || []).map(function (it) {
+            return {
+              ref: it.ref || '', refType: it.refType || '',
+              comment: it.comment || '', status: it.status || 'todo'
+            };
+          }),
+          created: c.created || 0
+        };
+      });
+    }
+    if (sel.webs) {
+      out.webs = this.listWebs().map(function (w) {
+        return { id: w.id, name: w.name || '', created: w.created || 0 };
+      });
+      out.nodes = this.vault.byType('node').filter(function (n) { return !n.del; }).map(function (n) {
+        return {
+          id: n.id, web: n.web || 'main', label: n.label || '', kind: n.kind || 'note',
+          color: n.color || '', desc: n.desc || '', x: n.x || 0, y: n.y || 0,
+          created: n.created || 0
+        };
+      });
+      out.edges = this.vault.byType('edge').filter(function (e) { return !e.del; }).map(function (e) {
+        return {
+          id: e.id, web: e.web || 'main', from: e.from, to: e.to,
+          rel: e.rel || '', created: e.created || 0
+        };
+      });
+    }
+    checkDataCounts(out);
+    return out;
+  };
+
+  Store.prototype.importData = function (payload) {
+    if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
+      throw new Error('Файл не похож на экспорт данных NoteClean');
+    }
+    if (payload.app !== 'NoteClean' || payload.kind !== 'dataxfer' || payload.v !== 1) {
+      throw new Error('Неподдерживаемый формат файла экспорта данных');
+    }
+    var fields = Object.keys(dxLimits);
+    var present = false, fi;
+    for (fi = 0; fi < fields.length; fi++) {
+      var fv = payload[fields[fi]];
+      if (fv === undefined) continue;
+      if (!Array.isArray(fv)) throw new Error('Неподдерживаемый формат файла экспорта данных');
+      present = true;
+    }
+    if (!present) throw new Error('Файл не содержит данных NoteClean');
+
+    checkDataCounts(payload);
+    var vault = this.vault, now = U.now();
+    var res = { notes: 0, sheets: 0, chains: 0, webs: 0, nodes: 0, edges: 0 };
+    var noteMap = Object.create(null), nodeMap = Object.create(null);
+    var webKnown = Object.create(null), webMap = Object.create(null);
+    var webList = this.listWebs().map(function (w) {
+      return { id: w.id, name: w.name || 'Паутина', created: w.created || 0 };
+    });
+    webList.forEach(function (w) { webKnown[w.id] = 1; });
+    var webChanged = false;
+
+    function freshId() {
+      var id;
+      do { id = U.id(); } while (vault.get(id) || webKnown[id]); /* webKnown: не занять id паутины */
+      return id;
+    }
+    function ensureWeb(srcId, fallbackName, created) {
+      var sid = dxId(srcId);
+      /* некорректный/пустой id паутины в файле — кладём в первую паутину профиля */
+      if (!sid) return webList[0].id;
+      if (Object.prototype.hasOwnProperty.call(webMap, sid)) return webMap[sid];
+      if (webKnown[sid]) {
+        webMap[sid] = sid;
+        if (created !== undefined) res.webs++;
+        return sid;
+      }
+      webList.push({ id: sid, name: dxStr(fallbackName, 200) || 'Паутина', created: dxNum(created, now) || now });
+      webKnown[sid] = 1;
+      webMap[sid] = sid;
+      webChanged = true;
+      res.webs++;
+      return sid;
+    }
+
+    /* --- паутины (список) --- */
+    var i, j, arr;
+    arr = payload.webs || [];
+    for (i = 0; i < arr.length; i++) {
+      var w = arr[i];
+      if (!w || typeof w !== 'object' || Array.isArray(w)) continue;
+      var wid = dxId(w.id);
+      if (!wid) continue;
+      if (!Object.prototype.hasOwnProperty.call(webMap, wid)) {
+        if (webKnown[wid]) { webMap[wid] = wid; res.webs++; }
+        else {
+          webList.push({ id: wid, name: dxStr(w.name, 200) || 'Паутина', created: dxNum(w.created, now) || now });
+          webKnown[wid] = 1;
+          webMap[wid] = wid;
+          webChanged = true;
+          res.webs++;
+        }
+      }
+    }
+
+    /* --- заметки --- */
+    arr = payload.notes || [];
+    for (i = 0; i < arr.length; i++) {
+      var sn = arr[i];
+      if (!sn || typeof sn !== 'object' || Array.isArray(sn)) continue;
+      var note = {
+        id: freshId(), t: 'note',
+        title: dxStr(sn.title, 5000), body: dxStr(sn.body),
+        tags: dxTags(sn.tags), folder: dxStr(sn.folder, 1000),
+        pinned: (sn.pinned === 1 || sn.pinned === true) ? 1 : 0,
+        created: dxNum(sn.created, now) || now
+      };
+      if (sn.arch === 1 || sn.arch === true) note.arch = 1;
+      var att = dxAtt(sn.att);
+      if (att && Object.keys(att).length) note.att = att;
+      var oldNoteId = dxId(sn.id);
+      vault.put(note, this.deviceId);
+      if (oldNoteId) noteMap[oldNoteId] = note.id;
+      res.notes++;
+    }
+
+    /* --- таблицы --- */
+    arr = payload.sheets || [];
+    for (i = 0; i < arr.length; i++) {
+      var ss = arr[i];
+      if (!ss || typeof ss !== 'object' || Array.isArray(ss)) continue;
+      var srcData = Array.isArray(ss.data) ? ss.data.slice(0, 500) : [];
+      var data = [];
+      for (j = 0; j < srcData.length; j++) {
+        var row = Array.isArray(srcData[j]) ? srcData[j].slice(0, 26) : [];
+        var outRow = [];
+        for (var k = 0; k < row.length; k++) outRow.push(dxStr(row[k], 1000000));
+        data.push(outRow);
+      }
+      var g = sheetGrid({ cols: dxNum(ss.cols, 4), rows: dxNum(ss.rows, 8), data: data });
+      var sheet = {
+        id: freshId(), t: 'sheet', title: dxStr(ss.title, 1000) || 'Новая таблица',
+        cols: g.cols, rows: g.rows, data: g.data, created: dxNum(ss.created, now) || now
+      };
+      vault.put(sheet, this.deviceId);
+      res.sheets++;
+    }
+
+    /* --- паутина: узлы и связи --- */
+    arr = payload.nodes || [];
+    for (i = 0; i < arr.length; i++) {
+      var snode = arr[i];
+      if (!snode || typeof snode !== 'object' || Array.isArray(snode)) continue;
+      var webSrc = snode.web === undefined || snode.web === null || snode.web === '' ? 'main' : snode.web;
+      var targetWeb = ensureWeb(webSrc, webSrc === 'main' ? 'Основная' : 'Импортированная паутина', undefined);
+      var node = {
+        id: freshId(), t: 'node', web: targetWeb,
+        label: dxStr(snode.label, 2000) || 'Узел',
+        kind: dxStr(snode.kind, 60) || 'note',
+        color: dxStr(snode.color, 60), desc: dxStr(snode.desc, 100000),
+        x: dxNum(snode.x, 0), y: dxNum(snode.y, 0),
+        created: dxNum(snode.created, now) || now
+      };
+      var oldNodeId = dxId(snode.id);
+      vault.put(node, this.deviceId);
+      if (oldNodeId) nodeMap[oldNodeId] = node.id;
+      res.nodes++;
+    }
+    arr = payload.edges || [];
+    for (i = 0; i < arr.length; i++) {
+      var se = arr[i];
+      if (!se || typeof se !== 'object' || Array.isArray(se)) continue;
+      var fromOld = dxId(se.from), toOld = dxId(se.to);
+      var fromNew = fromOld && nodeMap[fromOld], toNew = toOld && nodeMap[toOld];
+      if (!fromNew || !toNew || fromNew === toNew) continue;
+      var edgeWebSrc = se.web === undefined || se.web === null || se.web === '' ? 'main' : se.web;
+      var edgeWeb = webMap[dxId(edgeWebSrc)] || webMap[String(edgeWebSrc)] || vault.get(fromNew).web || 'main';
+      var edge = {
+        id: freshId(), t: 'edge', web: edgeWeb, from: fromNew, to: toNew,
+        rel: dxStr(se.rel, 1000) || 'связь', created: dxNum(se.created, now) || now
+      };
+      vault.put(edge, this.deviceId);
+      res.edges++;
+    }
+
+    /* --- цепочки (после заметок и узлов: ссылки переназначаются) --- */
+    arr = payload.chains || [];
+    for (i = 0; i < arr.length; i++) {
+      var sc = arr[i];
+      if (!sc || typeof sc !== 'object' || Array.isArray(sc)) continue;
+      var items = [];
+      var srcItems = Array.isArray(sc.items) ? sc.items : [];
+      for (j = 0; j < srcItems.length; j++) {
+        var it = srcItems[j];
+        if (!it || typeof it !== 'object' || Array.isArray(it)) continue;
+        var refOld = dxId(it.ref);
+        var refNew = '', refType = '';
+        if (refOld) {
+          if (it.refType === 'node' && nodeMap[refOld]) { refNew = nodeMap[refOld]; refType = 'node'; }
+          else if (noteMap[refOld]) { refNew = noteMap[refOld]; refType = 'note'; }
+          else if (nodeMap[refOld]) { refNew = nodeMap[refOld]; refType = 'node'; }
+        }
+        var status = (it.status === 'done' || it.status === 'lead') ? it.status : 'todo';
+        items.push({
+          ref: refNew, refType: refType,
+          comment: dxStr(it.comment, 100000), status: status
+        });
+      }
+      var chain = {
+        id: freshId(), t: 'chain',
+        title: dxStr(sc.title, 1000) || 'Цепочка',
+        desc: dxStr(sc.desc, 100000), items: items,
+        created: dxNum(sc.created, now) || now
+      };
+      vault.put(chain, this.deviceId);
+      res.chains++;
+    }
+
+    if (webChanged) {
+      var rec = vault.get('set:graphWebs');
+      if (!rec) { rec = { id: 'set:graphWebs', t: 'setting', k: 'graphWebs' }; }
+      rec.val = webList;
+      vault.put(rec, this.deviceId);
+    }
+    if (res.notes || res.sheets || res.chains || res.nodes || res.edges || webChanged) {
+      this.reindex();
+      this._changed('dataxfer');
+    }
+    return res;
+  };
+
 
   /* ============ настройки (синхронизируются) ============ */
 

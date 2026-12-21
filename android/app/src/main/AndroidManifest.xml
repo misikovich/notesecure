@@ -33,6 +33,11 @@
         android:name="android.permission.USE_FINGERPRINT"
         android:maxSdkVersion="28" />
 
+    <!-- Тактильный отклик (2.3, порт из нашего 1.3.0): короткие вибрации на
+         действия. Normal-разрешение, диалога не вызывает; отключается галкой
+         «Вибрация при действиях» в настройках. -->
+    <uses-permission android:name="android.permission.VIBRATE" />
+
     <!-- Разрешения на локацию/камеру/микрофон и пр. ОТСУТСТВУЮТ. -->
 
     <uses-feature

@@ -149,7 +149,7 @@
     'Вырезать': 'Cut','Скопировать': 'Copy', 'Вставить': 'Paste',
     'Вставить изображение…': 'Insert image…', 'Выделить всё': 'Select all',
     'Назад': 'Back', 'Открыть': 'Open',
-    /* ---------- встроенный просмотрщик ссылок ---------- */
+    /* ---------- ссылки из заметок ---------- */
     'Открыть ссылку?': 'Open link?',
     'Не удалось открыть ссылку': 'Could not open the link',
     'Ж': 'B', 'К': 'I', 'Ч': 'U', 'З': 'S',
@@ -708,7 +708,88 @@
     'ответ биометрии относится к другому профилю': 'the biometric response belongs to another profile',
     'биометрия доступна только на Android': 'biometrics are available on Android only',
     'слишком большой DOCX для экспорта (нужен DIFAT)': 'DOCX too large to export (DIFAT required)',
-    'WebCrypto недоступен': 'WebCrypto unavailable'
+    'WebCrypto недоступен': 'WebCrypto unavailable',
+
+    /* ---------- 2.3: порт из нашего 1.3.1 (дизайн, цепочки, .ncdata, haptics) ---------- */
+    'Дизайн интерфейса': 'Interface design',
+    'NoteClean 2 · Ink (по умолчанию)': 'NoteClean 2 · Ink (default)',
+    'Material 3 · Pixel': 'Material 3 · Pixel',
+    'Office · классический (до 1.3.0)': 'Office · classic (pre-1.3.0)',
+    'NoteClean 2 · Ink: исходный дизайн 2.x — графит с коралловым акцентом #F26B4F, шрифт IBM Plex.':
+      'NoteClean 2 · Ink: the original 2.x look — graphite with a coral accent #F26B4F and IBM Plex.',
+    'Material 3 (Google Pixel): базовая тёмная палитра Material You — лавандовый акцент #D0BCFF, тёмные поверхности #141218–#36343B, скругления 12–28 px, кнопки-пилюли.':
+      'Material 3 (Google Pixel): the baseline dark Material You palette — lavender accent #D0BCFF, dark surfaces #141218–#36343B, 12–28 px radii, pill buttons.',
+    'Office (классический), дизайн до 1.3.0: тёмная тема Fluent/Office, фон #1F1F1F, акцент #0F6CBD и #60CDFF, скругления 4 px.':
+      'Office (classic), the design before 1.3.0: dark Fluent/Office theme, #1F1F1F background, #0F6CBD and #60CDFF accents, 4 px radii.',
+
+    'Цепочки': 'Chains',
+    'Новая цепочка': 'New chain',
+    'Цепочек пока нет': 'No chains yet',
+    'Создать цепочку': 'Create chain',
+    'Выберите цепочку слева': 'Select a chain on the left',
+    'Название цепочки': 'Chain name',
+    'Удалить цепочку': 'Delete chain',
+    'Описание / цель': 'Description / goal',
+    'Шаг': 'Step',
+    'в плане': 'planned',
+    'сделано': 'done',
+    'зацепка': 'lead',
+    '(без названия)': '(untitled)',
+    '(удалённая запись)': '(deleted record)',
+    'Ссылка на заметку или узел…': 'Link to a note or node…',
+    'Заменить ссылку': 'Change link',
+    'Выше': 'Up',
+    'Ниже': 'Down',
+    'Сменить статус': 'Change status',
+    'Удалить шаг': 'Delete step',
+    'Удалить шаг?': 'Delete step?',
+    'Комментарий / что сделано…': 'Comment / what was done…',
+    '— без ссылки —': '— no link —',
+    'Ссылка на запись:': 'Link to a record:',
+    'Шаг цепочки': 'Chain step',
+    'Выбрать': 'Select',
+    'Удалить цепочку?': 'Delete chain?',
+    'Шаги будут удалены безвозвратно.': 'The steps will be deleted permanently.',
+    'Цепочка': 'Chain',
+
+    'Экспорт и импорт данных (.ncdata)': 'Export and import data (.ncdata)',
+    'Перенос заметок, таблиц, цепочек и паутин целиком (с папками, тегами, архивом, вложениями и формулами). Файл .ncdata — обычный JSON, он не шифруется: храните его как обычный текст.':
+      'Transfer notes, tables, chains and webs in one go (with folders, tags, archive, attachments and formulas). The .ncdata file is plain JSON and is not encrypted: keep it like any plain text.',
+    'Заметки (включая архив)': 'Notes (including archive)',
+    'Паутины (узлы и связи)': 'Webs (nodes and links)',
+    'Экспортировать данные': 'Export data',
+    'Импортировать данные': 'Import data',
+    'Импорт добавляет записи из файла в текущий профиль: существующие заметки, таблицы, цепочки и паутины не заменяются и не удаляются. Ссылки шагов цепочек и связи паутин переназначаются на импортированные записи.':
+      'Import adds records from the file to the current profile: existing notes, tables, chains and webs are not replaced or deleted. Chain step links and web edges are remapped to the imported records.',
+    'Отметьте хотя бы один раздел для экспорта.': 'Select at least one section to export.',
+    'Нечего экспортировать': 'Nothing to export',
+    'Нет данных для экспорта.': 'No data to export.',
+    'Экспорт данных выполнен': 'Data exported',
+    'Данные импортированы': 'Data imported',
+    'Размер файла превышает 64 МБ. Экспортируйте разделы по отдельности.': 'The file exceeds 64 MB. Export sections separately.',
+    'Слишком много записей или шагов цепочки для одного файла.': 'Too many records or chain steps for a single file.',
+    'Не удалось записать файл.': 'Could not write the file.',
+    'Файл не в кодировке UTF-8': 'The file is not UTF-8 encoded',
+    'Файл повреждён — это не JSON': 'The file is corrupted — not JSON',
+    'Файлы сохраняются в: Download/NoteClean/': 'Files are saved to: Download/NoteClean/',
+    'Файлы сохраняются в: папка приложения/data/exports/': 'Files are saved to: app folder/data/exports/',
+
+    'Тактильный отклик': 'Haptic feedback',
+    'Короткая вибрация подтверждает нажатия, переключения и перетаскивание — как в Material Design. Работает, если в системе включена вибрация.':
+      'Short vibration confirms taps, toggles and drags — like in Material Design. Works when vibration is enabled in the system.',
+    'Вибрация при действиях': 'Vibrate on actions',
+    'Включено: нажатия, переключения и перетаскивание сопровождаются короткой вибрацией.':
+      'On: taps, toggles and drags are accompanied by a short vibration.',
+    'Выключено: приложение не вибрирует.': 'Off: the app does not vibrate.',
+    'Вибрация включена': 'Vibration on',
+    'Вибрация выключена': 'Vibration off',
+
+    'Заметка ·': 'Note ·',
+    'Узел ·': 'Node ·',
+    'Цепочка ·': 'Chain ·',
+    'в папку Download/NoteClean.': 'to Download/NoteClean.',
+    'в папку data/exports.': 'to data/exports.',
+    'Office · классический': 'Office · classic'
   };
 
   /* ==================== правила для составных строк ==================== */
@@ -876,7 +957,38 @@
     [/^(\d+) с$/, function (m) { return m[1] + ' s'; }],
     [/^(\d+) Б$/, function (m) { return m[1] + ' B'; }],
     [/^(\d+(?:[.,]\d+)?) КБ$/, function (m) { return m[1].replace(',', '.') + ' KB'; }],
-    [/^(\d+(?:[.,]\d+)?) МБ$/, function (m) { return m[1].replace(',', '.') + ' MB'; }]
+    [/^(\d+(?:[.,]\d+)?) МБ$/, function (m) { return m[1].replace(',', '.') + ' MB'; }],
+
+    /* ---------- 2.3: порт из нашего 1.3.1 ---------- */
+    /* дизайн интерфейса */
+    [/^Дизайн интерфейса: (.+)$/, function (m) { return 'Interface design: ' + tr(m[1], 1); }],
+
+    /* цепочки: счётчик, префиксы ссылок */
+    [/^(\d+) шагов(?: · (\d+) готово)?(?: · (.+))?$/, function (m) {
+      return m[1] + ' steps' + (m[2] ? ' · ' + m[2] + ' done' : '') + (m[3] ? ' · ' + tr(m[3], 1) : '');
+    }],
+    [/^Заметка · (.*)$/, function (m) { return 'Note · ' + m[1]; }],
+    [/^Узел · (.*)$/, function (m) { return 'Node · ' + m[1]; }],
+    [/^Цепочка · (.*)$/, function (m) { return 'Chain · ' + m[1]; }],
+
+    /* .ncdata: счётчики, итоги, журнал */
+    [/^заметки: (\d+), таблицы: (\d+), цепочки: (\d+), паутины: (\d+), узлы: (\d+), связи: (\d+)$/,
+      function (m) {
+        return 'notes: ' + m[1] + ', tables: ' + m[2] + ', chains: ' + m[3] +
+          ', webs: ' + m[4] + ', nodes: ' + m[5] + ', links: ' + m[6];
+      }],
+    [/^заметки=(\d+), таблицы=(\d+), цепочки=(\d+), паутины=(\d+), узлы=(\d+), связи=(\d+)$/,
+      function (m) {
+        return 'notes=' + m[1] + ', tables=' + m[2] + ', chains=' + m[3] +
+          ', webs=' + m[4] + ', nodes=' + m[5] + ', links=' + m[6];
+      }],
+    [/^Экспортировано \((.+)\) в папку Download\/NoteClean\.$/,
+      function (m) { return 'Exported (' + tr(m[1], 1) + ') to Download/NoteClean.'; }],
+    [/^Экспортировано \((.+)\) в папку data\/exports\.$/,
+      function (m) { return 'Exported (' + tr(m[1], 1) + ') to data/exports.'; }],
+    [/^Импортировано \((.+)\)\.$/, function (m) { return 'Imported (' + tr(m[1], 1) + ').'; }],
+    [/^Экспорт данных: (.+)$/, function (m) { return 'Data export: ' + tr(m[1], 1); }],
+    [/^Импорт данных: (.+)$/, function (m) { return 'Data import: ' + tr(m[1], 1); }]
   ];
 
   /* ==================== движок ==================== */

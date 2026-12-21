@@ -1,5 +1,76 @@
 # Changelog
 
+## 2.3.0
+
+Our own follow-up to 2.2.0: the features and designs from our local 1.3.1
+(`shared/` in the main project) that 2.x had dropped are brought back, on top
+of the 2.2.0 code base. Vault format and sync protocol are unchanged.
+`versionCode` 23 (above 2.2.0's 22), signed with the same `noteclean.keystore`
+as 1.3.1 and 2.2.0.
+
+**Design (switcher from our 1.3.0/1.3.1; Material palette retuned)**
+- Settings → Appearance → **Interface design** (`#st-design`, local device
+  setting, `localStorage nc.design`, not synced):
+  - **NoteClean 2 · Ink** — the original 2.x look (default, unchanged);
+  - **Material 3 · Pixel** — the baseline dark Material 3 (Material You)
+    scheme, seed `#6750A4`: lavender primary `#D0BCFF` with `#381E72`
+    on-primary, primary-container `#4F378B`, secondary-container `#4A4458`,
+    tertiary `#EFB8C8`, surfaces `#141218` → `#1D1B20` → `#211F26` →
+    `#2B2930` → `#36343B`, text `#E6E0E9` / `#CAC4D0` / `#938F99`, outline
+    `#49454F`, 12–28 px radii, pill buttons; on Android it also overrides the
+    Material 3 roles (`--md-*`). (The sage palette of our 1.3.1 was dropped —
+    the tone looked bad.)
+  - **Office · classic** — our design before 1.3.0: `#1F1F1F` background,
+    `#0F6CBD` / `#60CDFF` accents, `#C792EA` links, 4 px radii, Segoe UI.
+- New files `web/ui/theme.js` and `web/ui/design.css` (loaded after
+  `app.css` / `android.css`); `graph.js` re-reads the canvas palette on a
+  design change; `m3.js` keeps both alternative designs dark for the system
+  bars. Both are dark even when the theme setting is light.
+
+**Restored from our 1.3.1**
+- **Chains** (`#view-chains`, `web/ui/chains.js`, `web/core/store.js`): several
+  independent chains of steps with title, description, ordered steps, step
+  status (planned / lead / done), comments, links to notes/nodes, search
+  indexing, sync and `.ncdata`. The 2.0 `migrateChains()` (chains → checklist
+  notes) is removed: old chain records open as chains again.
+- **`.ncdata` export/import** (`web/ui/dataxfer.js`, `Store.exportData` /
+  `Store.importData`): Settings → «Export and import data (.ncdata)» with
+  checkboxes for notes (including archive), tables, chains and webs (nodes and
+  edges). Both directions use the same 64 MiB limit for plain UTF-8 JSON.
+  Import assigns new record IDs and remaps chain links and web edges.
+  Export waits for the native host to confirm the write.
+- **Haptic feedback (Android)** (`web/ui/haptics.js`, `VaultBridge.haptic`,
+  `VIBRATE` permission, Settings → «Haptic feedback» → «Vibrate on actions»):
+  short system vibrations for taps, toggles, drags, confirmations and errors;
+  local device setting (`localStorage nc.haptics`), respects the system
+  "touch vibration" switch.
+- **Custom spell-check dictionary** (`web/core/spell.js`, 312 Russian/English
+  youth and internet words): `App.applySpell` sends the list through
+  `NC.bridge.setSpellCheck` to Android's user dictionary
+  (`VaultBridge.setSpellCheck`).
+
+**Also**
+- Links stay offline: the built-in link viewer from our 1.3.1 is not
+  restored. `http:`, `https:` and `mailto:` links in notes open in the system
+  browser or mail app after the address confirmation, as in 2.2.0; the
+  Android manifest has no `INTERNET` permission and no cleartext traffic.
+- Version 2.3.0: `App.VERSION`, `package.json`, `desktop/Cargo.toml` /
+  `Cargo.lock`, `desktop/assets/app.rc` (2,3,0,0), Android `versionCode 23` /
+  `versionName "2.3.0"`.
+- Tests: `tests/core.test.js` now covers chains (creation, steps, statuses,
+  search, deletion), `.ncdata` export/import (new ids, links, validation,
+  size limits) and the spell dictionary. Browser tests cover locking with a
+  chain open, external links, large transfers and failed writes.
+- `AGENTS.md`: added the project principles and goals (privacy, encryption,
+  portability, compatibility, design, RU/EN, testing, versioning and signing
+  rules) distilled from the planning and dialogue journals, so AI agents and
+  new contributors follow them.
+- Screenshots of the result: `docs/screenshots/2.3-chains-ink.png`,
+  `2.3-design-m3-notes.png`, `2.3-design-m3-settings.png`,
+  `2.3-design-classic-notes.png`, `2.3-android-m3-chains.png`,
+  `2.3-android-m3-notes.png`, `2.3-android-classic-chains.png`,
+  `2.3-android-chains-detail-ink.png`.
+
 ## 2.2.0
 
 An Android redesign. The vault format and the sync protocol are unchanged,

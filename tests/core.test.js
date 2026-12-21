@@ -333,23 +333,28 @@ test('store: несколько паутин — независимые узлы
   assert.equal(s2.deleteWeb(w2.id), false); /* последнюю нельзя */
 });
 
-test('store: цепочки (до 2.0) мигрируют в заметки-чеклисты', async () => {
+test('store: цепочки — создание, шаги, статусы, поиск (возвращены в 2.3)', async () => {
   const v = await NC.vault.create('pw', null, FAST_KDF);
   const s = new NC.store(v, 'devA');
   const n = s.createNote({ title: 'Источник' });
-  v.put({ id: 'c1', t: 'chain', title: 'Расследование', desc: 'цель', created: 5, items: [
-    { ref: n.id, refType: 'note', comment: 'начало', status: 'done' },
-    { ref: '', refType: '', comment: 'второй шаг', status: 'lead' },
-  ] }, 'devA');
-  v.put({ id: 'c2', t: 'chain', title: 'Удалённая', items: [], del: 1 }, 'devA');
-  assert.equal(s.migrateChains(), 1);
-  const note = s.getNote('ch-c1');
-  assert.equal(note.title, 'Расследование');
-  assert.equal(note.folder, 'Цепочки');
-  assert.equal(note.body, 'цель\n\n- [x] Источник — начало\n- [ ] второй шаг (зацепка)');
-  assert.equal(v.get('c1').del, 1);
-  assert.equal(s.migrateChains(), 0, 'повторный вызов ничего не делает');
-  assert.equal(s.listNotes().length, 2);
+  const c = s.createChain({ title: 'Расследование', desc: 'цель' });
+  assert.equal(c.t, 'chain');
+  s.chainAddItem(c.id, { ref: n.id, refType: 'note', comment: 'начало' });
+  s.chainAddItem(c.id, { ref: '', refType: '', comment: 'второй шаг' });
+  s.chainUpdateItem(c.id, 0, { status: 'done' });
+  s.chainMoveItem(c.id, 1, 0);
+  const got = s.getChain(c.id);
+  assert.equal(got.items.length, 2);
+  assert.equal(got.items[0].comment, 'второй шаг');
+  assert.equal(got.items[1].status, 'done');
+  assert.equal(got.items[1].ref, n.id);
+  assert.equal(s.search('расследование').chains.length, 1, 'цепочка находится поиском');
+  s.chainRemoveItem(c.id, 0);
+  assert.equal(s.getChain(c.id).items.length, 1);
+  assert.equal(s.listChains().length, 1);
+  assert.equal(s.deleteChain(c.id), true);
+  assert.equal(s.listChains().length, 0);
+  assert.equal(s.getChain(c.id), null);
 });
 
 test('vault: профиль без пароля — пустой пароль, открытие, установка пароля', async () => {
@@ -589,4 +594,240 @@ test('sync: кадрирование — сообщение больше MTU с�
   assert.deepEqual(out.bytes, big);
   /* мусор в заголовке */
   assert.throws(() => d.push(new Uint8Array([2, 0, 0, 1, 9, 0, 1, 0])));
+});
+
+/* ===== .ncdata экспорт/импорт (возвращено в 2.3 из нашего 1.3.1) ===== */
+
+test('store: экспорт/импорт данных — заметки, таблицы, цепочки, паутины (новые id и ссылки)', async () => {
+  const v = await NC.vault.create('pw', null, FAST_KDF);
+  const s = new NC.store(v, 'devA');
+  /* заметки: активная с вложением, архивная, корзина и tombstone (не экспортируются) */
+  const n = s.createNote({ title: 'Активная', body: 'Текст `nc-att:pic1`', tags: ['важное'], folder: 'Дела', pinned: true });
+  s.updateNote(n.id, { att: { pic1: { n: 'p.png', m: 'image/png', d: 'QUJD' } } });
+  const nArch = s.createNote({ title: 'Архивная', body: 'из архива' });
+  s.archiveNote(nArch.id);
+  const nTrash = s.createNote({ title: 'В корзине', body: 'мусор' });
+  s.deleteNote(nTrash.id);
+  const nTomb = s.createNote({ title: 'Удалена навсегда', body: 'тоже' });
+  s.deleteNote(nTomb.id);
+  s.purgeNote(nTomb.id);
+
+  const sh = s.createSheet({ title: 'Бюджет', cols: 3, rows: 4, data: [['Статья', 'Сумма', 'Итог'], ['Еда', '1200', '=B2*2']] });
+  const w2 = s.addWeb('Проект X');
+  const a = s.addNode({ label: 'Узел A', kind: 'person' });
+  const b = s.addNode({ label: 'Узел B', web: w2.id, desc: 'описание B' });
+  const c = s.addNode({ label: 'Узел C', web: w2.id });
+  s.addNodeEdge(a.id, b.id, 'межпаутинная');
+  s.addNodeEdge(b.id, c.id, 'внутри', w2.id);
+  const ch = s.createChain({ title: 'Цепочка 1', desc: 'описание' });
+  s.chainAddItem(ch.id, { ref: n.id, refType: 'note', comment: 'шаг к заметке' });
+  s.chainAddItem(ch.id, { ref: a.id, refType: 'node', comment: 'шаг к узлу' });
+  s.chainAddItem(ch.id, { ref: 'нет-такого', refType: 'note', comment: 'битая ссылка' });
+  s.chainAddItem(ch.id, { ref: '', refType: '', comment: 'без ссылки', status: 'done' });
+
+  /* экспорт только заметок и таблиц */
+  const part = s.exportData({ notes: true, sheets: true });
+  assert.equal(part.app, 'NoteClean');
+  assert.equal(part.kind, 'dataxfer');
+  assert.equal(part.v, 1);
+  assert.equal(part.notes.length, 2, 'активная + архивная, без корзины и tombstone');
+  assert.equal(part.sheets.length, 1);
+  assert.equal(part.chains, undefined, 'невыбранные разделы не попадают в файл');
+  assert.equal(part.nodes, undefined);
+  assert.ok(part.notes.some((x) => x.arch === 1 && x.title === 'Архивная'));
+  const expNote = part.notes.find((x) => x.title === 'Активная');
+  assert.equal(expNote.pinned, 1);
+  assert.deepEqual(expNote.tags, ['важное']);
+  assert.equal(expNote.folder, 'Дела');
+  assert.equal(expNote.att.pic1.d, 'QUJD');
+
+  /* полный экспорт */
+  const full = s.exportData({ notes: true, sheets: true, chains: true, webs: true });
+  assert.equal(full.sheets[0].data[1][2], '=B2*2');
+  assert.equal(full.chains[0].items.length, 4);
+  assert.equal(full.webs.length, 2);
+  assert.equal(full.nodes.length, 3);
+  assert.equal(full.edges.length, 2);
+  assert.equal(full.nodes.find((x) => x.id === b.id).web, w2.id);
+  assert.equal(full.edges.find((x) => x.rel === 'внутри').web, w2.id);
+
+  /* импорт в чистый профиль: всё добавляется, id новые, ссылки переназначены */
+  const v2 = await NC.vault.create('pw2', null, FAST_KDF);
+  const t = new NC.store(v2, 'devB');
+  const res = t.importData(JSON.parse(JSON.stringify(full)));
+  assert.deepEqual(res, { notes: 2, sheets: 1, chains: 1, webs: 2, nodes: 3, edges: 2 });
+  const tn = t.listNotes().concat(t.listNotes({ arch: true }));
+  assert.equal(tn.length, 2);
+  assert.ok(tn.every((x) => x.id !== n.id && x.id !== nArch.id), 'импортированным выданы новые id');
+  const impActive = tn.find((x) => x.title === 'Активная');
+  assert.ok(impActive);
+  assert.equal(impActive.body, 'Текст `nc-att:pic1`');
+  assert.equal(impActive.folder, 'Дела');
+  assert.equal(impActive.pinned, 1);
+  assert.deepEqual(impActive.tags, ['важное']);
+  assert.equal(impActive.att.pic1.d, 'QUJD');
+  assert.ok(tn.find((x) => x.title === 'Архивная').arch === 1);
+  assert.equal(t.listTrash().length, 0);
+  const tsh = t.listSheets();
+  assert.equal(tsh.length, 1);
+  assert.equal(tsh[0].title, 'Бюджет');
+  assert.equal(tsh[0].cols, 3);
+  assert.equal(tsh[0].rows, 4);
+  assert.equal(tsh[0].data[1][2], '=B2*2');
+  assert.equal(tsh[0].data[3][0], '');
+  const tw = t.listWebs();
+  assert.equal(tw.length, 2, 'main переиспользована, вторая паутина создана');
+  assert.ok(tw.some((x) => x.id === 'main'));
+  assert.ok(tw.some((x) => x.id === w2.id && x.name === 'Проект X'));
+  assert.equal(t.listNodes('main').length, 1);
+  assert.equal(t.listNodes(w2.id).length, 2);
+  const impA = t.listNodes('main')[0];
+  const impB = t.listNodes(w2.id).find((x) => x.label === 'Узел B');
+  const impC = t.listNodes(w2.id).find((x) => x.label === 'Узел C');
+  assert.ok(impA && impB && impC);
+  assert.equal(impB.desc, 'описание B');
+  const tEdges = t.listEdges();
+  assert.equal(tEdges.length, 2);
+  const eMain = tEdges.find((e) => e.web === 'main');
+  const eW2 = tEdges.find((e) => e.web === w2.id);
+  assert.ok(eMain && eMain.from === impA.id && eMain.to === impB.id && eMain.rel === 'межпаутинная');
+  assert.ok(eW2 && eW2.from === impB.id && eW2.to === impC.id && eW2.rel === 'внутри');
+  const tch = t.listChains();
+  assert.equal(tch.length, 1);
+  assert.equal(tch[0].title, 'Цепочка 1');
+  assert.equal(tch[0].desc, 'описание');
+  assert.equal(tch[0].items.length, 4);
+  assert.equal(tch[0].items[0].ref, impActive.id, 'ссылка на заметку переназначена');
+  assert.equal(tch[0].items[0].refType, 'note');
+  assert.equal(tch[0].items[0].comment, 'шаг к заметке');
+  assert.equal(tch[0].items[1].ref, impA.id, 'ссылка на узел переназначена');
+  assert.equal(tch[0].items[1].refType, 'node');
+  assert.equal(tch[0].items[2].ref, '', 'битая ссылка очищена');
+  assert.equal(tch[0].items[2].comment, 'битая ссылка');
+  assert.equal(tch[0].items[3].status, 'done');
+  assert.equal(tch[0].items[3].ref, '');
+
+  /* импорт в тот же профиль — добавление копий, существующие не заменяются */
+  const res2 = s.importData(JSON.parse(JSON.stringify(full)));
+  assert.equal(res2.notes, 2);
+  assert.equal(s.listNotes().length, 2);
+  assert.equal(s.listNotes({ arch: true }).length, 2);
+  assert.equal(s.listSheets().length, 2);
+  assert.equal(s.listChains().length, 2);
+  assert.equal(s.listWebs().length, 2, 'существующая паутина w2 переиспользована');
+  assert.equal(s.listNodes().length, 6);
+  assert.equal(s.listEdges().length, 4);
+
+  /* импорт переживает сохранение/повторное открытие */
+  const bytes2 = await v2.serialize();
+  const v3 = await NC.vault.open(bytes2, 'pw2');
+  const t3 = new NC.store(v3, 'devC');
+  assert.equal(t3.listNotes().length, 1);
+  assert.equal(t3.listNotes({ arch: true }).length, 1);
+  assert.equal(t3.listSheets()[0].data[1][2], '=B2*2');
+  assert.equal(t3.listChains()[0].items[0].ref, impActive.id);
+});
+
+test('store: импорт данных — проверка формата, ограничения размеров, устойчивость к мусору', async () => {
+  const v = await NC.vault.create('pw', null, FAST_KDF);
+  const s = new NC.store(v, 'devA');
+  assert.throws(() => s.importData(null), /не похож/);
+  assert.throws(() => s.importData([]), /не похож/);
+  assert.throws(() => s.importData({ app: 'Other', kind: 'dataxfer', v: 1, notes: [] }), /Неподдерживаемый/);
+  assert.throws(() => s.importData({ app: 'NoteClean', kind: 'dataxfer', v: 2, notes: [] }), /Неподдерживаемый/);
+  assert.throws(() => s.importData({ app: 'NoteClean', kind: 'dataxfer', v: 1 }), /не содержит данных/);
+  assert.throws(() => s.importData({ app: 'NoteClean', kind: 'dataxfer', v: 1, notes: 'нет' }), /Неподдерживаемый/);
+
+  /* таблица выходит за лимиты 26 столбцов × 500 строк — обрезается, данные целы;
+   * лишние/битые поля игнорируются, прототипы не загрязняются */
+  const bigRow = [];
+  for (let i = 0; i < 30; i++) bigRow.push('c' + i);
+  const payload = {
+    app: 'NoteClean', kind: 'dataxfer', v: 1,
+    notes: [
+      { id: 'n1', title: '  Заголовок  ', body: 123, tags: ['a', '', 5, null], pinned: true, folder: 7, arch: true, att: { '__proto__': { d: 'x' }, ok: { n: 'f', m: 'image/png', d: 'QQ==' } } },
+      null, 42, { id: 'n2', title: 'Без тела' }
+    ],
+    sheets: [{ id: 's1', title: 'Широкая', cols: 999, rows: 999, data: [bigRow, ['x']] }],
+    webs: [{ id: 'main', name: 'Основная' }, { id: 'w-custom', name: 'Своя' }, { id: 'плохой id', name: 'skip' }],
+    nodes: [{ id: 'a', web: 'w-custom', label: 'A', x: 'bad', y: 12 }, { id: 'b', web: 'неизвестная', label: 'B' }],
+    edges: [{ from: 'a', to: 'b', rel: 'r', web: 'w-custom' }, { from: 'a', to: 'нет' }, { from: 'a', to: 'a' }],
+    chains: [{ id: 'c1', title: 'C', items: [{ ref: 'n1', refType: 'note', comment: 'k', status: 'чужой' }, { ref: 'a', refType: 'node', comment: 'u', status: 'lead' }] }]
+  };
+  const res = s.importData(payload);
+  assert.equal(res.notes, 2);
+  assert.equal(res.sheets, 1);
+  assert.equal(res.chains, 1);
+  assert.equal(res.nodes, 2);
+  assert.equal(res.edges, 1);
+  const nn = s.listNotes().concat(s.listNotes({ arch: true })).find((x) => x.title === '  Заголовок  ');
+  assert.ok(nn, 'строка заголовка сохранена как есть');
+  assert.equal(nn.body, '123');
+  assert.deepEqual(nn.tags, ['a', '5']);
+  assert.equal(nn.folder, '7');
+  assert.equal(nn.pinned, 1);
+  assert.equal(nn.arch, 1);
+  assert.equal(Object.prototype.hasOwnProperty.call(nn.att, 'ok'), true);
+  assert.equal(Object.prototype.hasOwnProperty.call(nn.att, '__proto__'), false, '__proto__ в вложения не попал');
+  assert.equal({}.polluted, undefined);
+  const sh = s.listSheets()[0];
+  assert.equal(sh.cols, 26, 'столбцов не больше 26');
+  assert.equal(sh.rows, 500, 'строк не больше 500');
+  assert.equal(sh.data[0][25], 'c25');
+  const webs = s.listWebs();
+  assert.equal(webs.length, 2);
+  const custom = webs.find((w) => w.id === 'w-custom');
+  assert.ok(custom && custom.name === 'Своя');
+  const nodes = s.listNodes();
+  assert.equal(nodes.length, 2);
+  const na = nodes.find((x) => x.label === 'A');
+  const nb = nodes.find((x) => x.label === 'B');
+  assert.equal(na.web, 'w-custom');
+  assert.equal(na.x, 0);
+  assert.equal(na.y, 12);
+  assert.ok(na.id !== 'a' && nb.id !== 'b', 'id узлов новые');
+  assert.equal(nb.web, 'main', 'некорректный id паутины кладётся в первую паутину профиля');
+  const edges = s.listEdges();
+  assert.equal(edges.length, 1);
+  assert.equal(edges[0].from, na.id);
+  assert.equal(edges[0].to, nb.id);
+  const ch = s.listChains()[0];
+  assert.equal(ch.items[0].ref, nn.id);
+  assert.equal(ch.items[0].status, 'todo');
+  assert.equal(ch.items[1].ref, na.id);
+  assert.equal(ch.items[1].status, 'lead');
+});
+
+/* ===== словарь орфографии (возвращён в 2.3 из нашего 1.3.1) ===== */
+
+test('spell: словарь EN + RU + молодёжные слова', () => {
+  const spell = require(path.join(__dirname, '..', 'web', 'core', 'spell.js'));
+  const w = spell.words;
+  assert.ok(Array.isArray(w) && w.length >= 100, 'минимум 100 слов');
+  assert.equal(new Set(w).size, w.length, 'без дублей');
+  for (const x of w) {
+    assert.equal(x, x.toLowerCase(), 'слово в нижнем регистре: ' + x);
+    assert.ok(/^[a-zа-яё0-9-]+$/.test(x), 'допустимые символы: ' + x);
+    assert.ok(x.length <= 32, 'разумная длина: ' + x);
+  }
+  /* контрольные слова из запроса: новые и молодёжные */
+  for (const x of ['краш', 'вайб', 'рилс', 'кринж', 'стрим', 'хайп', 'bruh', 'rizz', 'skibidi', 'delulu']) {
+    assert.ok(w.includes(x), 'есть слово: ' + x);
+  }
+  /* не должно попасться мусора/матов */
+  for (const x of w) assert.ok(!/^(да|нет|и|в|на)$/.test(x), 'не мешает базовому словарю: ' + x);
+});
+
+test('ncdata rejects excessive chain steps before exporting or changing the destination', async () => {
+  const v = await NC.vault.create('pw', null, FAST_KDF);
+  const s = new NC.store(v, 'devA');
+  const c = s.createChain({ title: 'Long chain' });
+  c.items = Array(5001).fill({ comment: 'Step' });
+  assert.throws(() => s.exportData({ chains: true }), /Слишком много/);
+  const payload = {
+    app: 'NoteClean', kind: 'dataxfer', v: 1,
+    notes: [{ title: 'Must not be added' }], chains: [c]
+  };
+  assert.throws(() => s.importData(payload), /Слишком много/);
+  assert.equal(s.listNotes().length, 0);
 });

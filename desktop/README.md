@@ -22,3 +22,6 @@ IPC messages are JSON `{id, cmd, a}`, and replies go back through
 `window.NC_HOST._reply`. Commands: `read`, `write`, `list`, `delete`,
 `saveExport`, `clipRead`, `clipWrite`, `monoNow`, `openExternal`, `btInfo`,
 `btStart`, `btSelect`, `btCancel`, `btSend`, `btClose`, `ready`.
+
+`openExternal` hands `http:`, `https:` and `mailto:` links to the system
+handler; the WebView itself never navigates away from `nc://localhost`.

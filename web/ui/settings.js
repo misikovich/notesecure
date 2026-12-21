@@ -222,10 +222,10 @@
   function exportVault() {
     App.save(true).then(function () {
       return NC.bridge.read(App.vaultFile());
-    }).then(function (bytes) {
+    }).then(async function (bytes) {
       var stamp = new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-');
       var name = 'NoteClean-backup-' + stamp + '.nce';
-      var where = download(name, bytes, 'application/octet-stream');
+      var where = await download(name, bytes, 'application/octet-stream');
       var place = where === 'android'
         ? 'Download/NoteClean/' + name + ' (приложение «Файлы» → Загрузки → NoteClean)'
         : 'data/exports/' + name;
@@ -302,14 +302,16 @@
     var last = getAutoBackupLast();
     /* ещё не прошёл период с прошлого автобэкапа — пропускаем */
     if (last && (now - last) < interval) return;
+    var store = App.store;
     autoBackupBusy = true;
     App.save(true).then(function () {
       return NC.bridge.read(App.vaultFile());
-    }).then(function (bytes) {
+    }).then(async function (bytes) {
       if (!bytes || !bytes.length) throw new Error('пустой файл хранилища');
       var stamp = autoBackupStamp(new Date());
       var name = 'NoteClean-auto-' + stamp + '.nce';
-      download(name, bytes, 'application/octet-stream');
+      await download(name, bytes, 'application/octet-stream');
+      if (App.store !== store) return;
       setAutoBackupLast(Date.now());
       App.logAction('Автоматический резервный экспорт vault.nce (' + stamp + ')');
       /* первая копия — сразу после создания хранилища: без лишнего тоста */
@@ -690,25 +692,14 @@
     return NC.docxCrypt(zip, password);
   }
 
-  /* Сохранение: Windows/браузер — blob-загрузка (main.js перенаправляет в
-   * <папка>/data/exports), Android — мост saveExport в публичную папку Download. */
-  function download(name, bytes, mime) {
-    if (NC.bridge.platform === 'android' && global.ncAndroid && global.ncAndroid.saveExport) {
-      global.ncAndroid.saveExport(name, U.b64encode(bytes));
-      return 'android';
-    }
-    /* Windows (Rust-хост, 1.2.15): пишем напрямую в data/exports через IPC —
-     * без браузерного download-механизма WebView2, который при нескольких
-     * сохранениях показывает запрос «Сайт http://nc.localhost хочет загрузить
-     * несколько файлов». Electron-версия 1.2.8 и dev — прежний blob-клик. */
-    if (NC.bridge.platform === 'win' && global.ncWin && typeof global.ncWin.saveExport === 'function') {
-      try {
-        var pr = global.ncWin.saveExport(name, U.b64encode(bytes));
-        if (pr && typeof pr.catch === 'function') {
-          pr.catch(function (e) { try { App.toast('Ошибка экспорта: ' + ((e && e.message) || e), 'err'); } catch (e2) { /* ignore */ } });
-        }
-        return 'exports';
-      } catch (e) { /* падение моста — уходим в blob ниже */ }
+  /* Ждём подтверждения записи от хоста. Загрузка через blob нужна только в dev. */
+  async function download(name, bytes, mime) {
+    var platform = NC.bridge.platform;
+    if (platform === 'android' || platform === 'win') {
+      var host = platform === 'android' ? global.ncAndroid : global.ncWin;
+      var encoded = bytes.toBase64 ? bytes.toBase64() : U.b64encode(bytes);
+      if (!await host.saveExport(name, encoded)) throw new Error('Не удалось записать файл.');
+      return platform === 'android' ? 'android' : 'exports';
     }
     var blob = new Blob([bytes], { type: mime });
     var a = document.createElement('a');
@@ -719,6 +710,8 @@
     setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 2000);
     return 'blob';
   }
+  /* 2.3: тем же путём сохраняет .ncdata-экспорт (dataxfer.js, порт из 1.3.1). */
+  App.downloadExport = download;
 
   /* Запрос №27: перед экспортом DOCX просим пароль профиля и проверяем
    * его через открытие vault.nce — чужой пароль файл не зашифрует. */
@@ -780,7 +773,7 @@
       ? (App.isPasswordless() ? ' (DOCX без пароля)' : ' (с паролем профиля)') : ''));
   }
 
-  function exportContent(fmt) {
+  async function exportContent(fmt) {
     if (!App.store) return;
     var groups = collectNotes();
     var count = groups.reduce(function (s, g) { return s + g.notes.length; }, 0);
@@ -789,17 +782,17 @@
     var base = 'NoteClean-notes-' + stamp;
     try {
       var where;
-      if (fmt === 'txt') where = download(base + '.txt', U.utf8(buildTxt(groups)), 'text/plain;charset=utf-8');
-      else if (fmt === 'md') where = download(base + '.md', U.utf8(buildMd(groups)), 'text/markdown;charset=utf-8');
-      else if (fmt === 'html') where = download(base + '.html', U.utf8(buildHtml(groups)), 'text/html;charset=utf-8');
+      if (fmt === 'txt') where = await download(base + '.txt', U.utf8(buildTxt(groups)), 'text/plain;charset=utf-8');
+      else if (fmt === 'md') where = await download(base + '.md', U.utf8(buildMd(groups)), 'text/markdown;charset=utf-8');
+      else if (fmt === 'html') where = await download(base + '.html', U.utf8(buildHtml(groups)), 'text/html;charset=utf-8');
       else if (fmt === 'docx') {
         /* Профиль без пароля: пароля, который знает человек, нет. Если
          * зашифровать случайным ключом из реестра, файл будет не открыть —
          * поэтому сохраняем обычный DOCX без шифрования. */
         if (App.isPasswordless()) {
           $('ex-msg').textContent = 'Профиль без пароля — DOCX сохраняется без шифрования (пароля у профиля нет).';
-          buildDocx(groups, null).then(function (bytes) {
-            var w0 = download(base + '.docx', bytes,
+          buildDocx(groups, null).then(async function (bytes) {
+            var w0 = await download(base + '.docx', bytes,
               'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
             reportExport('docx', count, w0);
           }).catch(function (e) {
@@ -810,8 +803,8 @@
         askDocxPassword().then(function (pw) {
           if (!pw) return;
           $('ex-msg').textContent = 'Шифруем DOCX паролем профиля…';
-          return buildDocx(groups, pw).then(function (bytes) {
-            var w = download(base + '.docx', bytes,
+          return buildDocx(groups, pw).then(async function (bytes) {
+            var w = await download(base + '.docx', bytes,
               'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
             reportExport('docx', count, w);
           });
@@ -898,6 +891,16 @@
 
     /* размер карточек заметок на Android */
     $('st-theme').onchange = function () { App.applyTheme(this.value); };
+    /* дизайн интерфейса (2.3, порт из нашего 1.3.0/1.3.1): Ink / Material 3 /
+     * Office — локальная настройка устройства, в профиль не пишется */
+    if ($('st-design')) {
+      $('st-design').onchange = function () {
+        var mode = NC.theme ? NC.theme.apply(this.value) : this.value;
+        if ($('st-design-note')) $('st-design-note').textContent = NC.theme ? NC.theme.note(mode) : '';
+        var label = this.options[this.selectedIndex] ? this.options[this.selectedIndex].text : mode;
+        App.toast('Дизайн интерфейса: ' + label, 'ok');
+      };
+    }
     $('st-palette').onchange = function () { if (NC.m3) NC.m3.setPalette(this.value); };
     $('st-card-size').onchange = function () {
       App.setCardSize(this.value);
@@ -1018,7 +1021,7 @@
       App.logAction(on ? 'Скриншоты разрешены' : 'Скриншоты запрещены');
     };
 
-    /* орфография: вкл/выкл проверки */
+    /* орфография: вкл/выкл проверки (словарь — core/spell.js, см. App.applySpell) */
     $('st-spell').onchange = function () {
       var on = this.checked;
       App.store.set('spellOn', on ? 1 : 0);
@@ -1030,6 +1033,18 @@
       App.toast(on ? 'Орфография включена' : 'Орфография выключена', 'ok');
       App.logAction(on ? 'Орфография включена' : 'Орфография выключена');
     };
+
+    /* тактильный отклик (2.3, порт из нашего 1.3.0, только Android):
+     * хранится локально на устройстве и не синхронизируется */
+    if ($('st-haptic')) {
+      $('st-haptic').onchange = function () {
+        var on = NC.haptics.setEnabled(this.checked);
+        $('st-haptic-note').textContent = on
+          ? 'Включено: нажатия, переключения и перетаскивание сопровождаются короткой вибрацией.'
+          : 'Выключено: приложение не вибрирует.';
+        App.toast(on ? 'Вибрация включена' : 'Вибрация выключена', 'ok');
+      };
+    }
     $('st-export').onclick = exportVault;
     /* автобэкап раз в месяц: переключатель + немедленная попытка при включении */
     $('st-auto-backup').onchange = function () {
@@ -1106,6 +1121,10 @@
       if (!isPreset) $('st-autolock-custom').value = Math.max(1, Math.round(sec / 60));
       if ($('st-card-size')) $('st-card-size').value = App.store.get('cardSize', 'medium');
       $('st-theme').value = document.body.getAttribute('data-theme') || '';
+      if ($('st-design') && NC.theme) {
+        $('st-design').value = NC.theme.current();
+        $('st-design-note').textContent = NC.theme.note();
+      }
       /* Material You: only where the system has a wallpaper palette (Android 12+) */
       var dyn = !!(NC.m3 && NC.m3.dynamicAvailable());
       $('st-palette-row').classList.toggle('hidden', !dyn);
@@ -1137,6 +1156,17 @@
         }
       }
       if ($('st-auto-backup')) renderAutoBackup();
+      if ($('st-haptic-panel')) {
+        var hap = !!(NC.haptics && NC.haptics.supported());
+        $('st-haptic-panel').classList.toggle('hidden', !hap);
+        if (hap) {
+          var hOn = NC.haptics.isEnabled();
+          $('st-haptic').checked = hOn;
+          $('st-haptic-note').textContent = hOn
+            ? 'Включено: нажатия, переключения и перетаскивание сопровождаются короткой вибрацией.'
+            : 'Выключено: приложение не вибрирует.';
+        }
+      }
       if ($('st-spell')) {
         var sp = !!App.store.get('spellOn', 1);
         $('st-spell').checked = sp;

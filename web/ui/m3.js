@@ -61,7 +61,7 @@
       dock.id = 'fab-dock';
       doc.body.appendChild(dock);
     }
-    ['btn-new-note', 'btn-new-sheet', 'g-add'].forEach(function (id) {
+    ['btn-new-note', 'btn-new-sheet', 'btn-new-chain', 'g-add'].forEach(function (id) {
       var b = doc.getElementById(id);
       if (b && b.parentNode !== dock) dock.appendChild(b);
     });
@@ -117,6 +117,9 @@
 
   /* ============ theme: system bars and Material You ============ */
   function isLight() {
+    /* 2.3: наши дизайны (Material 3 · Pixel и Office классический) — тёмные */
+    var d = doc.documentElement.getAttribute('data-design') || (doc.body && doc.body.getAttribute('data-design'));
+    if (d === 'm3' || d === 'classic') return false;
     var t = doc.body.getAttribute('data-theme');
     if (t === 'light') return true;
     if (t === 'dark') return false;

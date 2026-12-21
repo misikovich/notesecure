@@ -44,7 +44,9 @@ something by accident, press Undo.
   password guessing is made deliberately slow. If you forget the password,
   nobody can recover the notes, including us.
 - **Nothing leaves the device.** There's no account, no server, no telemetry
-  and no ads. The app doesn't use the network at all.
+  and no ads. The app doesn't use the network at all: the Android app has no
+  `INTERNET` permission, and links in notes open in your system browser only
+  after you confirm the address.
 - **Two devices, no cloud.** Sync a laptop and a phone directly over
   Bluetooth. The first time, you check that both screens show the same code.
 
@@ -67,23 +69,37 @@ Your notes live in a `data` folder next to the exe, so moving that folder
 moves your notes.
 
 **Android 8 or newer:** download the `.apk` and open it. Allow installs from
-your browser if Android asks. Starting with 2.2.0, NoteClean uses the original
-Android signing key again. If you have a 1.x release signed with that key or
-version 2.2.0 or later, install the newer APK over your existing app.
+your browser if Android asks. 2.3.0 installs in place over 1.3.1 and 2.2.0
+(same signing key; `versionCode` 23).
 
-> **Upgrading from 2.0.0 or 2.1.0 on Android?** These two releases used a
-> different signing key, so Android requires a one-time reinstall.
-> **Uninstalling erases local data.** Back up every vault first.
+> **Coming from 2.0.0 or 2.1.0 on Android?** Those two builds were signed with
+> a debug key, so 2.3.0 can't install over them. Export a `vault.nce` backup
+> first, uninstall the old app, install 2.3.0 and use "Restore from backup".
+> Uninstalling deletes the app's local data.
 >
-> 1. In each profile, open Settings → Backup → Export vault.nce. Check that
->    each backup is saved in Downloads → NoteClean under a distinct name.
-> 2. Uninstall the old app, then install the new one.
-> 3. On the start screen, tap Restore from backup, pick the file in
->    Downloads → NoteClean and enter your old password. Repeat for each vault.
+> **Coming from 1.0–1.3.1?** The signing key is the original one again, so
+> 2.3.0 installs over 1.3.1 as a regular update. (If a very old 1.x build
+> refuses, export `vault.nce` in Settings → Backup and restore it after a
+> clean install.)
+
+## Restored from our 1.3.1 in 2.3.0
+
+- **Interface design** (Settings → Appearance → Interface design): the
+  original 2.x **Ink** look (default), **Material 3 · Pixel** (baseline dark
+  Material 3 palette: lavender `#D0BCFF` accent on `#141218`–`#36343B`
+  surfaces, 12–28 px radii, pill buttons) and our pre-1.3.0 **Office ·
+  classic** (`#1F1F1F`, `#0F6CBD` / `#60CDFF`, 4 px radii, Segoe UI). The
+  choice is local to the device and not synced.
+- **Chains** — several independent chains of steps with statuses, comments
+  and links to notes/nodes.
+- **`.ncdata` export/import** of selected sections (notes, tables, chains,
+  webs) as plain JSON. Both export and import accept up to 64 MiB per file.
+- **Haptic feedback** on Android (Settings → Haptic feedback).
+- **Custom spell-check dictionary** (Russian/English youth and internet words).
 
 ## More
 
-- [What changed in 2.0](CHANGELOG.md)
+- [What changed in 2.3](CHANGELOG.md)
 - [How your data is protected](SECURITY.md)
 - [Building from source](AGENTS.md)
 - [Contributing](CONTRIBUTING.md)
