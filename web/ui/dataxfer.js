@@ -1,13 +1,13 @@
-/* NoteClean UI — dataxfer.js (1.2.16): экспорт и импорт выбранных данных
+/* NoteClean UI — dataxfer.js: экспорт и импорт выбранных данных
  *
- * Настройки → «Экспорт и импорт данных»: можно выгрузить в один файл
- * .ncdata (обычный JSON, UTF-8) заметки (включая архив), таблицы, цепочки
- * и паутины (список паутин, узлы, связи). Формат и проверка — в
- * Store.exportData / Store.importData (shared/core/store.js).
+ * Настройки → «Экспорт и импорт данных»: в файл .ncdata (обычный JSON,
+ * UTF-8) можно выгрузить как всё сразу, так и отдельные заметки (включая
+ * архив), таблицы, цепочки и паутины (список паутин, узлы, связи). Формат
+ * и проверка — в Store.exportData / Store.importData (web/core/store.js).
  *
  * Файл сохраняется тем же путём, что и остальные экспорты: на Windows —
  * напрямую в data/exports (App.downloadExport → Rust saveExport, без
- * диалога WebView2), на Android — в Download/NoteClean, в Electron/dev —
+ * диалога WebView2), на Android — в Download/NoteClean, в dev —
  * blob-загрузкой. Импорт ДОБАВЛЯЕТ данные в текущий профиль (не заменяет
  * существующие) и переназначает ссылки цепочек/связи паутин на новые id.
  * Старые форматы (vault.nce, TXT/Markdown/HTML/DOCX, импорт заметок
@@ -22,7 +22,13 @@
   // JSON, импорт в память и base64 в нативном мосте требуют нескольких копий файла.
   var MAX_FILE = 64 * 1024 * 1024;
   var TOO_LARGE = 'Размер файла превышает 64 МБ. Экспортируйте разделы по отдельности.';
-  var TYPES = [['dx-notes', 'notes'], ['dx-sheets', 'sheets'], ['dx-chains', 'chains'], ['dx-webs', 'webs']];
+  var KINDS = [
+    { key: 'notes', title: 'Заметки (включая архив)' },
+    { key: 'sheets', title: 'Таблицы' },
+    { key: 'chains', title: 'Цепочки' },
+    { key: 'webs', title: 'Паутины (узлы и связи)' }
+  ];
+  var busy = false;
 
   function pad2(n) { return (n < 10 ? '0' : '') + n; }
   function stamp() {
@@ -34,13 +40,27 @@
     var el = $('dx-msg');
     if (el) el.textContent = s;
   }
+  function setPickMsg(el, s) {
+    if (!el) return;
+    el.textContent = s || '';
+    el.classList.toggle('hidden', !s);
+  }
+  /* Совместимость со старым API: если в разметке остались переключатели
+   * разделов (#dx-notes и т.п.), читаем их; иначе выбраны все разделы. */
   function selected() {
     var sel = {};
-    TYPES.forEach(function (t) {
-      var el = $(t[0]);
-      sel[t[1]] = !el || !!el.checked;
+    KINDS.forEach(function (k) {
+      var el = $('dx-' + k.key);
+      sel[k.key] = !el || !!el.checked;
     });
     return sel;
+  }
+  function hasAny(sel) {
+    if (!sel) return false;
+    return KINDS.some(function (k) {
+      var v = sel[k.key];
+      return v === true || (Array.isArray(v) && v.length > 0);
+    });
   }
   function counts(data) {
     return {
@@ -61,26 +81,28 @@
       ', паутины=' + c.webs + ', узлы=' + c.nodes + ', связи=' + c.edges;
   }
 
-  async function exportSelected() {
+  /* Общий экспорт для выбора из окна и для App.exportDataSelected().
+   * sel — {notes, sheets, chains, webs}, где значение true (весь раздел)
+   * или массив id. msgEl — необязательное поле ошибки в открытом окне. */
+  async function exportSelection(sel, msgEl) {
     var store = App.store;
-    if (!App.store) return;
-    var sel = selected();
-    if (!sel.notes && !sel.sheets && !sel.chains && !sel.webs) {
+    if (!store) return false;
+    if (!hasAny(sel)) {
       setMsg('Отметьте хотя бы один раздел для экспорта.');
       App.toast('Нечего экспортировать', 'err');
-      return;
+      return false;
     }
-    var button = $('dx-export');
-    if (button.disabled) return;
-    button.disabled = true;
+    if (busy) return false;
+    busy = true;
     setMsg('');
+    setPickMsg(msgEl, '');
     try {
       var data = store.exportData(sel);
       var c = counts(data);
-      if (!c.notes && !c.sheets && !c.chains && !c.nodes && !c.webs) {
+      if (!c.notes && !c.sheets && !c.chains && !c.nodes && !c.edges && !c.webs) {
         setMsg('Нет данных для экспорта.');
         App.toast('Нечего экспортировать', 'err');
-        return;
+        return false;
       }
       data.appVersion = App.VERSION || '';
       data.profile = App.profileName ? App.profileName() : '';
@@ -90,17 +112,264 @@
       var bytes = U.utf8(json);
       if (bytes.length > MAX_FILE) throw new Error(TOO_LARGE);
       var where = await App.downloadExport(name, bytes, 'application/json;charset=utf-8');
-      if (App.store !== store) return;
+      if (App.store !== store) return false;
       var place = where === 'android' ? 'в папку Download/NoteClean.' : 'в папку data/exports.';
       setMsg('Экспортировано (' + countsText(c) + ') ' + place);
       App.toast('Экспорт данных выполнен', 'ok');
       App.logAction('Экспорт данных: ' + countsLog(c));
+      return true;
     } catch (e) {
-      if (App.store !== store) return;
-      setMsg('Ошибка экспорта: ' + ((e && e.message) || e));
-      App.toast('Ошибка экспорта: ' + ((e && e.message) || e), 'err');
+      if (App.store !== store) return false;
+      var err = 'Ошибка экспорта: ' + ((e && e.message) || e);
+      setMsg(err);
+      if (msgEl) setPickMsg(msgEl, err);
+      App.toast(err, 'err');
+      return false;
     } finally {
-      button.disabled = false;
+      busy = false;
+    }
+  }
+
+  /* Прямой экспорт всего (для старого API и e2e-проверок). */
+  function exportSelected() {
+    return exportSelection(selected(), null);
+  }
+
+  /* ============ окно выбора записей ============ */
+  function noteTitle(n) {
+    var t = String(n.title || '').trim();
+    if (t) return t;
+    var lines = String(n.body || '').split(/\r?\n/);
+    for (var i = 0; i < lines.length; i++) {
+      var s = lines[i].replace(/^\s*(#{1,6}\s+|>\s*|[-*+]\s+(\[[ xX]\]\s+)?|\d+[.)]\s+)/, '').trim();
+      if (s) return s.slice(0, 80);
+    }
+    return '(без заголовка)';
+  }
+
+  function collect(store) {
+    var notes = store.listNotes().concat(store.listArchive());
+    return {
+      notes: notes.map(function (n) {
+        return { id: n.id, label: noteTitle(n), folder: n.folder || '', arch: !!n.arch };
+      }),
+      sheets: store.listSheets().map(function (s) {
+        return { id: s.id, label: String(s.title || '').trim() || '(без названия)' };
+      }),
+      chains: store.listChains().map(function (c) {
+        return { id: c.id, label: String(c.title || '').trim() || 'Цепочка',
+          hint: (c.items || []).length + ' шагов' };
+      }),
+      webs: store.listWebs().map(function (w) {
+        return { id: w.id, label: String(w.name || '').trim() || 'Паутина',
+          hint: 'узлов: ' + store.listNodes(w.id).length };
+      })
+    };
+  }
+
+  function pickHint(it) {
+    var hint = document.createElement('span');
+    hint.className = 'dx-pick-hint';
+    if (it.folder) {
+      var f = document.createElement('span');
+      f.setAttribute('data-nc-notr', '');
+      f.textContent = it.folder;
+      hint.appendChild(f);
+    }
+    if (it.arch) {
+      if (hint.firstChild) hint.appendChild(document.createTextNode(' · '));
+      var a = document.createElement('span');
+      a.textContent = 'архив';
+      hint.appendChild(a);
+    }
+    if (it.hint) {
+      if (hint.firstChild) hint.appendChild(document.createTextNode(' · '));
+      hint.appendChild(document.createTextNode(it.hint));
+    }
+    return hint;
+  }
+
+  function pickRow(kind, it) {
+    var row = document.createElement('label');
+    row.className = 'check dx-pick-row';
+    var inp = document.createElement('input');
+    inp.type = 'checkbox';
+    inp.checked = true;
+    inp.setAttribute('data-kind', kind);
+    inp.setAttribute('data-id', it.id);
+    var text = document.createElement('span');
+    text.className = 'dx-pick-text';
+    var name = document.createElement('span');
+    name.className = 'dx-pick-name';
+    name.setAttribute('data-nc-notr', '');
+    name.textContent = it.label;
+    text.appendChild(name);
+    var hint = pickHint(it);
+    if (hint.firstChild) text.appendChild(hint);
+    row.appendChild(inp);
+    row.appendChild(text);
+    return { row: row, input: inp };
+  }
+
+  function openPicker() {
+    var store = App.store;
+    if (!store) return;
+    var data = collect(store);
+    var total = 0;
+    KINDS.forEach(function (k) { total += data[k.key].length; });
+    if (!total) {
+      setMsg('Нет данных для экспорта.');
+      App.toast('Нечего экспортировать', 'err');
+      return;
+    }
+
+    var body = document.createElement('div');
+    body.className = 'dx-pick';
+    var intro = document.createElement('p');
+    intro.className = 'muted small dx-pick-intro';
+    intro.textContent = 'Отметьте записи, которые нужно включить в файл .ncdata.';
+    body.appendChild(intro);
+
+    var tools = document.createElement('div');
+    tools.className = 'dx-pick-tools';
+    var allBtn = document.createElement('button');
+    allBtn.type = 'button';
+    allBtn.className = 'ghost';
+    allBtn.textContent = 'Выбрать всё';
+    var noneBtn = document.createElement('button');
+    noneBtn.type = 'button';
+    noneBtn.className = 'ghost';
+    noneBtn.textContent = 'Снять всё';
+    var totalEl = document.createElement('span');
+    totalEl.className = 'dx-pick-total';
+    tools.appendChild(allBtn);
+    tools.appendChild(noneBtn);
+    tools.appendChild(totalEl);
+    body.appendChild(tools);
+
+    var list = document.createElement('div');
+    list.className = 'dx-pick-list';
+    var byKind = {};
+    var secs = {};
+    KINDS.forEach(function (k) {
+      var items = data[k.key];
+      if (!items.length) return;
+      var sec = document.createElement('div');
+      sec.className = 'dx-pick-sec';
+      sec.setAttribute('data-kind', k.key);
+      var head = document.createElement('label');
+      head.className = 'check dx-pick-head';
+      var hInp = document.createElement('input');
+      hInp.type = 'checkbox';
+      hInp.checked = true;
+      hInp.className = 'dx-pick-secbox';
+      hInp.setAttribute('data-kind', k.key);
+      var hText = document.createElement('span');
+      hText.className = 'dx-pick-text';
+      var hTitle = document.createElement('span');
+      hTitle.className = 'dx-pick-title';
+      hTitle.textContent = k.title;
+      var hCnt = document.createElement('span');
+      hCnt.className = 'dx-pick-hint dx-pick-cnt';
+      hText.appendChild(hTitle);
+      hText.appendChild(hCnt);
+      head.appendChild(hInp);
+      head.appendChild(hText);
+      sec.appendChild(head);
+
+      var itemsBox = document.createElement('div');
+      itemsBox.className = 'dx-pick-items';
+      byKind[k.key] = [];
+      items.forEach(function (it) {
+        var r = pickRow(k.key, it);
+        itemsBox.appendChild(r.row);
+        byKind[k.key].push({ it: it, input: r.input });
+      });
+      sec.appendChild(itemsBox);
+      list.appendChild(sec);
+      secs[k.key] = { input: hInp, count: hCnt, items: items };
+    });
+    body.appendChild(list);
+
+    var msg = document.createElement('div');
+    msg.id = 'dx-pick-msg';
+    msg.className = 'err small hidden';
+    msg.setAttribute('role', 'alert');
+    body.appendChild(msg);
+
+    function sync() {
+      var totalSel = 0, totalAll = 0;
+      KINDS.forEach(function (k) {
+        var rows = byKind[k.key];
+        if (!rows) return;
+        var sel = 0;
+        rows.forEach(function (x) { if (x.input.checked) sel++; });
+        var head = secs[k.key].input;
+        head.checked = sel === rows.length;
+        head.indeterminate = sel > 0 && sel < rows.length;
+        secs[k.key].count.textContent = 'Выбрано: ' + sel + ' из ' + rows.length;
+        totalSel += sel;
+        totalAll += rows.length;
+      });
+      totalEl.textContent = 'Выбрано: ' + totalSel + ' из ' + totalAll;
+    }
+
+    function currentSel() {
+      var sel = {};
+      KINDS.forEach(function (k) {
+        var rows = byKind[k.key];
+        if (!rows || !rows.length) return;
+        sel[k.key] = rows.filter(function (x) { return x.input.checked; })
+          .map(function (x) { return x.it.id; });
+      });
+      return sel;
+    }
+
+    list.addEventListener('change', function (e) {
+      var t = e.target;
+      if (!t || t.type !== 'checkbox') return;
+      var kind = t.getAttribute('data-kind');
+      if (t.classList.contains('dx-pick-secbox') && byKind[kind]) {
+        byKind[kind].forEach(function (x) { x.input.checked = t.checked; });
+      }
+      setPickMsg(msg, '');
+      sync();
+    });
+    allBtn.onclick = function () {
+      list.querySelectorAll('input[type="checkbox"]').forEach(function (el) {
+        if (el.classList.contains('dx-pick-secbox')) return;
+        el.checked = true;
+      });
+      setPickMsg(msg, '');
+      sync();
+    };
+    noneBtn.onclick = function () {
+      list.querySelectorAll('input[type="checkbox"]').forEach(function (el) { el.checked = false; });
+      setPickMsg(msg, '');
+      sync();
+    };
+
+    App.modal({
+      title: 'Экспорт данных (.ncdata)',
+      body: body,
+      wide: true,
+      actions: [
+        { label: 'Отмена' },
+        {
+          label: 'Экспортировать', primary: true, onClick: function () {
+            var sel = currentSel();
+            if (!hasAny(sel)) {
+              setPickMsg(msg, 'Отметьте хотя бы одну запись для экспорта.');
+              return false;
+            }
+            return exportSelection(sel, msg);
+          }
+        }
+      ]
+    });
+    sync();
+    if (NC.i18n && NC.i18n.lang === 'en') {
+      try { NC.i18n.apply('en'); } catch (e) { /* ignore */ }
     }
   }
 
@@ -136,7 +405,7 @@
   function init() {
     var exp = $('dx-export');
     if (!exp) return;
-    exp.onclick = exportSelected;
+    exp.onclick = openPicker;
     var imp = $('dx-import'), inp = $('dx-import-file');
     if (imp && inp) {
       imp.onclick = function () { inp.value = ''; inp.click(); };
@@ -157,9 +426,11 @@
   NC.dataxfer = {
     selected: selected,
     exportSelected: exportSelected,
+    openPicker: openPicker,
     importFile: importFile
   };
   App.exportDataSelected = exportSelected;
+  App.exportDataPicker = openPicker;
   App.importDataFile = importFile;
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);

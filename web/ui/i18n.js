@@ -206,6 +206,7 @@
     'Запись будет уничтожена безвозвратно.': 'The record will be destroyed permanently.',
     'Заметка удалена навсегда': 'Note deleted forever',
     '· копия при конфликте': '· conflict copy',
+    'Символов:': 'Characters:',
     'Не удалось прочитать изображение': 'Could not read the image',
     'Не удалось прочитать файл': 'Could not read the file',
     'Создана заметка': 'Note created',
@@ -760,8 +761,16 @@
     'Цепочка': 'Chain',
 
     'Экспорт и импорт данных (.ncdata)': 'Export and import data (.ncdata)',
-    'Перенос заметок, таблиц, цепочек и паутин целиком (с папками, тегами, архивом, вложениями и формулами). Файл .ncdata — обычный JSON, он не шифруется: храните его как обычный текст.':
-      'Transfer notes, tables, chains and webs in one go (with folders, tags, archive, attachments and formulas). The .ncdata file is plain JSON and is not encrypted: keep it like any plain text.',
+    'Перенос заметок, таблиц, цепочек и паутин: можно выбрать отдельные записи или всё сразу (с папками, тегами, архивом, вложениями и формулами). Файл .ncdata — обычный JSON, он не шифруется: храните его как обычный текст.':
+      'Transfer notes, tables, chains and webs: pick individual records or everything at once (with folders, tags, archive, attachments and formulas). The .ncdata file is plain JSON and is not encrypted: keep it like any plain text.',
+    'Экспорт данных (.ncdata)': 'Export data (.ncdata)',
+    'Отметьте записи, которые нужно включить в файл .ncdata.': 'Tick the records to include in the .ncdata file.',
+    'Выбрать всё': 'Select all',
+    'Снять всё': 'Clear all',
+    'Выбрано:': 'Selected:',
+    'Отметьте хотя бы одну запись для экспорта.': 'Select at least one record to export.',
+    'Экспортировать': 'Export',
+    'архив': 'archived',
     'Заметки (включая архив)': 'Notes (including archive)',
     'Паутины (узлы и связи)': 'Webs (nodes and links)',
     'Экспортировать данные': 'Export data',
@@ -979,6 +988,8 @@
     [/^Цепочка · (.*)$/, function (m) { return 'Chain · ' + m[1]; }],
 
     /* .ncdata: счётчики, итоги, журнал */
+    [/^Выбрано: (\d+) из (\d+)$/, function (m) { return 'Selected: ' + m[1] + ' of ' + m[2]; }],
+    [/^узлов: (\d+)$/, function (m) { return 'nodes: ' + m[1]; }],
     [/^заметки: (\d+), таблицы: (\d+), цепочки: (\d+), паутины: (\d+), узлы: (\d+), связи: (\d+)$/,
       function (m) {
         return 'notes: ' + m[1] + ', tables: ' + m[2] + ', chains: ' + m[3] +
