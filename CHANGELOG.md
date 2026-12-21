@@ -1,5 +1,24 @@
 # Changelog
 
+## 2.1.0
+
+A sign-in and polish release. The vault format and the sync protocol are
+unchanged.
+
+**Changed**
+- Creating a vault is a welcome step, then one password field. Options
+  (profile name, passwordless vault) sit under "Options".
+- Unlocking is a profile menu and one password field with a go button. A new
+  profile can be created from the profile menu.
+- Icons come from one consistent set, checkboxes are switches, and menus,
+  sheets, toasts and screen changes animate (less with reduced motion).
+- Markdown preview renders checklists as boxes.
+- Note previews skip checklist and list markers and a heading that repeats
+  the title.
+- The web view's mode hint floats over the canvas, so the graph no longer
+  jumps.
+- "Tables" instead of "Tbl." in the English phone tab bar.
+
 ## 2.0.0
 
 A cleanup release: about half of the code is gone, and the interface was
