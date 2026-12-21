@@ -20,6 +20,7 @@
    * GATT notify/write несёт не больше MTU-3 байт. Windows при подключении сам
    * поднимает MTU (обычно 247/517) и присылает {t:'mtu'}; пока MTU неизвестен,
    * считаем его минимальным (23) — 12 байт payload, чтобы кадр прошёл всегда. */
+  var nextSend = 0;
   var FRAME_HDR = 8;
   var MAX_GATT_FRAME = 512;
   function chunkForMtu(mtu) {
@@ -33,17 +34,35 @@
   function adapt(handle, onLog) {
     var handlers = [];
     var pendingFrames = [];
+    if (NC.bridge.platform === 'win' && handle.frames) {
+      pendingFrames = handle.frames.splice(0).map(function (d) { return U.b64decode(d); });
+    }
+    var pending;
     var closed = false;
+    var closeError, onClose;
+    function dispose() {
+      closed = true;
+      if (pending) pending.finish(false);
+      pendingFrames = [];
+      handlers = [];
+      unsub();
+    }
     var initialMtu = (handle && handle.mtu) || NC.bridge._btMtu || 23;
     var api = {
       maxChunk: chunkForMtu(initialMtu),
       send: null,
       onFrame: null,
       close: null,
+      onClose: function (cb) {
+        onClose = cb;
+        if (closeError) cb(closeError);
+      },
       isClosed: function () { return closed; }
     };
     var unsub = NC.bridge.onBtEvent(function (ev) {
-      if (ev.t === 'frame') {
+      if (ev.t === 'notifyDone' && pending && ev.id === pending.id) {
+        pending.finish(ev.ok);
+      } else if (ev.t === 'frame') {
         var bytes = U.b64decode(ev.d);
         if (handlers.length) handlers.forEach(function (h) { h(bytes); });
         else if (!closed && pendingFrames.length < 256) pendingFrames.push(bytes);
@@ -52,18 +71,34 @@
         if (onLog) onLog('MTU: ' + ev.mtu + ' → полезная часть кадра ' + api.maxChunk + ' Б');
       } else if (ev.t === 'state') {
         if (onLog) onLog(ev.s + (ev.msg ? ': ' + ev.msg : ''));
-      } else if (ev.t === 'error') {
-        if (onLog) onLog('ошибка: ' + (ev.msg || 'неизвестная'));
-      } else if (ev.t === 'closed') {
-        closed = true;
+      } else if (ev.t === 'error' || ev.t === 'closed') {
+        closeError = new Error(ev.msg || 'Соединение закрыто');
+        dispose();
+        if (onClose) onClose(closeError);
       }
     });
     api.send = function (bytes) {
       if (closed) return Promise.reject(new Error('Соединение закрыто'));
+      if (NC.bridge.platform === 'android') {
+        return new Promise(function (resolve, reject) {
+          var failure = new Error('Не удалось отправить BLE-пакет');
+          if (pending) return reject(failure);
+          var id = ++nextSend;
+          var timer = setTimeout(function () { finish(false); }, 8000);
+          function finish(ok) {
+            clearTimeout(timer);
+            pending = null;
+            if (ok) resolve(true);
+            else reject(failure);
+          }
+          pending = { id: id, finish: finish };
+          try { if (!handle.send(U.b64encode(bytes), id)) finish(false); }
+          catch (e) { finish(false); }
+        });
+      }
       var res;
       try { res = handle.send(U.b64encode(bytes)); }
       catch (e) { return Promise.reject(e); }
-      /* Android BleHandle.send возвращает boolean; false = пакет не ушёл */
       if (res === false) return Promise.reject(new Error('Не удалось отправить BLE-пакет'));
       return Promise.resolve(res);
     };
@@ -77,11 +112,8 @@
     };
     api.close = function () {
       if (closed) return;
-      closed = true;
-      pendingFrames = [];
-      handlers = [];
+      dispose();
       try { handle.close(); } catch (e) { /* ignore */ }
-      if (unsub) { try { unsub(); } catch (e) { /* ignore */ } }
     };
     return api;
   }

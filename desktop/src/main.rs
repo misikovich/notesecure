@@ -217,7 +217,8 @@ fn handle_ipc(
         "btInfo" => spawn_reply(proxy, id, || Ok(json!({ "available": bt::adapter_available() }))),
         "btStart" => {
             let all = a.get("all").and_then(Value::as_bool).unwrap_or(false);
-            let _ = bt_tx.send(bt::BtIn::Start { all });
+            let attempt = a.get("attempt").and_then(Value::as_u64).unwrap_or(0);
+            let _ = bt_tx.send(bt::BtIn::Start { all, attempt });
             ok(json!(true));
         }
         "btSelect" => {

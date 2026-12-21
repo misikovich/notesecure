@@ -1,10 +1,14 @@
 # Changelog
 
-## Unreleased
+## 2.3.0
 
 - Android: moved Sync from the bottom navigation bar to Settings.
-
-## 2.3.0
+- Sync now stops on a transport error or disconnect, dismisses pending pairing
+  prompts and allows cancellation. Android waits for the NoteClean subscription
+  and ignores disconnects from unrelated Bluetooth devices.
+- Windows now queries both Bluetooth characteristics directly on each connection.
+  An empty Windows cache could make a compatible phone appear unsupported.
+- The Bluetooth device picker follows the current NoteClean theme and design.
 
 Our own follow-up to 2.2.0: the features and designs from our local 1.3.1
 (`shared/` in the main project) that 2.x had dropped are brought back, on top

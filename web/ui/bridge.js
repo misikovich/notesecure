@@ -282,6 +282,7 @@
    * Транспорт Engine: { send(Uint8Array)->Promise, onFrame(cb), close(), maxChunk }
    * Примечание: в Android JS-колбэки в Java не передаются — логи/фреймы
    * приходят через NC.bridge._btEvent(...) из Java (evaluateJavascript). */
+  var cancelPeripheral;
   B.bt = {
     available: function () {
       if (B.platform === 'win') return Promise.resolve(!!(global.ncWin && global.ncWin.btAvailable));
@@ -304,26 +305,28 @@
     startPeripheral: function () {
       if (B.platform !== 'android') return Promise.reject(new Error('Роль периферии — на Android'));
       return new Promise(function (resolve, reject) {
+        if (cancelPeripheral) return reject(new Error('Соединение Bluetooth уже запущено или выполняется поиск устройств'));
         var handle;
         try {
           if (!global.ncAndroid || !global.ncAndroid.btStart) throw new Error('Bluetooth-мост Android недоступен');
           handle = global.ncAndroid.btStart();
         } catch (e) { reject(e); return; }
+        function finish(error) {
+          unsub();
+          cancelPeripheral = null;
+          if (error) reject(error);
+          else resolve(handle);
+        }
         var unsub = B.onBtEvent(function (ev) {
-          if (ev.t === 'state' && ev.s === 'connected') {
-            if (unsub) unsub();
-            unsub = null;
-            resolve(handle);
-          } else if (ev.t === 'error') {
-            if (unsub) unsub();
-            unsub = null;
-            reject(new Error(ev.msg || 'Bluetooth: ошибка запуска'));
-          }
+          if (ev.t === 'state' && ev.s === 'connected') finish();
+          else if (ev.t === 'error' || ev.t === 'closed') finish(new Error(ev.msg || 'Соединение закрыто'));
         });
+        cancelPeripheral = function () { finish(new Error('Синхронизация отменена')); };
       });
     },
     /* остановка/закрытие с любой стороны */
     stop: function () {
+      if (cancelPeripheral) cancelPeripheral();
       try {
         if (B.platform === 'win' && global.ncWin && global.ncWin.btStop) global.ncWin.btStop();
         if (B.platform === 'android' && global.ncAndroid && global.ncAndroid.btStop) global.ncAndroid.btStop();

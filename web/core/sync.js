@@ -341,6 +341,7 @@
     this._recsExpected = 0;      /* сколько ответов recs ждём (по числу want) */
     this._recsGot = 0;
     this._pushesSent = false;
+    this._sendingDone = false;
     this._sentDone = false;
     this._peerDone = false;
     this._wantHashes = null;     /* id -> h из digest пира (для проверки want-recs) */
@@ -421,7 +422,7 @@
 
   Engine.prototype._establish = function () {
     var self = this;
-    if (this.session) return null;
+    if (this.state === 'error' || this.session) return null;
     this.session = new Session(this.hs.k, this.hs.side);
     this._setState('established');
     /* сначала свой digest (первое сообщение каждой стороны), затем — буфер */
@@ -542,6 +543,7 @@
     var self = this;
     var v = this.o.vault;
     var store = this.o.store;
+    if (this.state === 'error') return null;
     var local = v.get(obj.id);
     if (!local) {
       if (v.applyRemote(obj)) this.stats.pulled++;
@@ -556,7 +558,7 @@
     }
     if (rv < lv) return null;
     return Promise.all([v.hashOf(local), v.hashOf(obj)]).then(function (hs) {
-      if (hs[0] === hs[1]) return null;
+      if (self.state === 'error' || hs[0] === hs[1]) return null;
       self.stats.conflicts++;
       /* без «победителя»: обе версии → конфликтные копии, исходная запись
        * удаляется на обеих сторонах (набор записей сходится полностью) */
@@ -578,8 +580,10 @@
     if (this._recsGot < this._recsExpected) return;
     var self = this;
     if (!this._sentDone) {
-      this._sentDone = true;
+      if (this._sendingDone) return;
+      this._sendingDone = true;
       this._send(TYPE_APP, { k: 'done', stats: this.stats }).then(function () {
+        self._sentDone = true;
         if (self._peerDone) self._finish();
       }).catch(function (e) { self._fail(e); });
       return;
@@ -588,7 +592,7 @@
   };
 
   Engine.prototype._finish = function () {
-    if (this.state === 'done') return;
+    if (this.state === 'done' || this.state === 'error') return;
     this._clearTimer();
     this._setState('done');
     if (this.o.transport.close) this.o.transport.close();
@@ -600,6 +604,7 @@
     this._clearTimer();
     this._setState('error');
     this.error = e;
+    if (this.hs) this.hs.userReject();
     if (this.o.transport.close) this.o.transport.close();
     if (this._done) { this._done.reject(e); this._done = null; }
     if (this.o.onError) this.o.onError(e);
@@ -629,19 +634,28 @@
       name: this.o.name,
       trusted: this.o.trusted,
       onNeedConfirm: function (info) {
+        if (self.state === 'error') return self.hs.userReject();
         self._setState('needConfirm');
         if (self.o.onNeedConfirm) self.o.onNeedConfirm(info);
       },
       onTrust: function (id, name) { if (self.o.onTrust) self.o.onTrust(id, name); }
     });
     this._setState('handshake');
-    this._armTimeout(180000);
-    if (this.o.side === 'A') {
-      return this.hs.start().then(function (h1json) {
+    // No reply to the initial hello usually means the other GATT server has gone away.
+    this._armTimeout(this.o.side === 'A' ? 15000 : 180000);
+    if (this.o.transport.onClose) {
+      this.o.transport.onClose(function (err) { self._fail(err); });
+    }
+    if (this._done && this.o.side === 'A') {
+      this.hs.start().then(function (h1json) {
         return self._send(TYPE_HS, h1json);
-      }).then(function () { return p; });
+      }).catch(function (e) { self._fail(e); });
     }
     return p;
+  };
+
+  Engine.prototype.cancel = function () {
+    this._fail(C.err('CANCELLED', 'Синхронизация отменена'));
   };
 
   Engine.prototype.userConfirm = function () {

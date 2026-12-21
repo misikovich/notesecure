@@ -61,10 +61,11 @@
     busy = true;
     if (btn) btn.disabled = true;
     App.logAction('Передача профиля: старт');
-    var stopped = false;
+    var stopped = false, sender;
 
     withTimeout(connectRole(function (m) { App.toast(m); }, all), (App.syncConnectMs || 45000),
       'Не удалось подключиться за ' + Math.round((App.syncConnectMs || 45000) / 1000) + ' с').then(function (t) {
+      sender = t;
       return NC.bridge.read(App.vaultFile()).then(function (bytes) {
         if (!bytes || !bytes.length) throw new Error('Файл хранилища не найден');
         if (bytes.length > MAX_VAULT) throw new Error('Хранилище больше 16 МБ — передача недоступна');
@@ -99,7 +100,8 @@
           var chain = Promise.resolve();
           frames.forEach(function (f) { chain = chain.then(function () { return t.send(f); }); });
           return chain.then(function () {
-            return withTimeout(ack, 30000, 'Принимающее устройство не подтвердило приём');
+            var closed = new Promise(function (_, reject) { t.onClose(reject); });
+            return withTimeout(Promise.race([ack, closed]), 30000, 'Принимающее устройство не подтвердило приём');
           });
         });
       }).then(function (ack) {
@@ -112,6 +114,7 @@
       App.logAction('Передача профиля: ошибка — ' + friendlyBtError(e), 1);
     }).then(function () {
       busy = false;
+      if (sender) sender.close();
       if (btn) btn.disabled = false;
       stopBt();
     });
@@ -137,9 +140,20 @@
     var cancelled = false, done = false, attemptNo = 0;
     var def = new NC.sync.Deframer();
     var meta = null;
+    var receiver, idle;
+    function stopReceiver() {
+      clearTimeout(idle);
+      if (receiver) receiver.close();
+      receiver = null;
+    }
+    function armIdle() {
+      clearTimeout(idle);
+      idle = setTimeout(function () { finish('Устройство не отвечает', true); }, 30000);
+    }
 
     function finish(msg, err) {
       if (done) return;
+      stopReceiver();
       if (!err) done = true;
       status.textContent = msg;
       status.className = 'pxfer-status ' + (err ? 'err' : 'ok');
@@ -157,6 +171,7 @@
       body: body,
       closable: true,
       onClose: function () {
+        stopReceiver();
         if (!done) { cancelled = true; stopBt(); busy = false; }
       },
       actions: [{ label: 'Отмена', onClick: function () {
@@ -183,9 +198,16 @@
         'Никто не подключился за ' + Math.round((App.syncConnectMs || 60000) / 1000) +
           ' с — включите передачу на втором устройстве').then(function (t) {
         if (no !== attemptNo || cancelled) { try { t.close(); } catch (e) { /* ignore */ } return; }
+        receiver = t;
+        armIdle();
+        t.onClose(function (err) {
+          if (!cancelled && no === attemptNo && receiver === t) finish(friendlyBtError(err), true);
+        });
+        if (!receiver) return;
         status.textContent = 'Подключено, ждём данные…';
         t.onFrame(function (f) {
-          if (cancelled || no !== attemptNo) return;
+          if (cancelled || no !== attemptNo || receiver !== t) return;
+          armIdle();
           var m;
           try { m = def.push(f); } catch (e) { finish('Ошибка кадра: ' + e.message, true); return; }
           if (!m) return;
@@ -206,6 +228,8 @@
           } else if (m.type === TYPE_DATA) {
             if (!meta) { finish('Данные без заголовка', true); return; }
             if (m.bytes.length !== meta.size) { finish('Размер не совпал', true); return; }
+            clearTimeout(idle);
+            t.onClose(function () {}); // The complete payload is local. Finish the atomic import.
             U.sha256(m.bytes).then(function (hash) {
               if (U.b64encode(hash) !== meta.sha) throw new Error('Контрольная сумма не совпала');
               return NC.bridge.read(App.vaultFile()).then(function (exists) {

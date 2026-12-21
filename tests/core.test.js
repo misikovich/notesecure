@@ -831,3 +831,22 @@ test('ncdata rejects excessive chain steps before exporting or changing the dest
   assert.throws(() => s.importData(payload), /Слишком много/);
   assert.equal(s.listNotes().length, 0);
 });
+
+test('sync: disconnect aborts a pending first send and settles run only once', async () => {
+  const { idA } = await makePair();
+  let disconnect, started, closes = 0;
+  const sending = new Promise(resolve => { started = resolve; });
+  const transport = {
+    onFrame() {}, onClose(cb) { disconnect = cb; },
+    send() { started(); return new Promise(() => {}); },
+    close() { closes++; }
+  };
+  const { eng, run } = runEngines({ side: 'A', ident: idA, name: 'A', trusted: {}, transport });
+  await sending;
+  disconnect(new Error('offline'));
+  await assert.rejects(run, /offline/);
+  eng.cancel();
+  assert.equal(eng.state, 'error');
+  assert.equal(closes, 1);
+  assert.equal(eng._timer, null);
+});

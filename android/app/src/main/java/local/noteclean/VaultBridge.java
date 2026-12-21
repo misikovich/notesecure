@@ -190,7 +190,7 @@ public class VaultBridge {
 
     @android.webkit.JavascriptInterface
     public void btStop() {
-        activity.ble().stop();
+        activity.stopBleFromJs();
     }
 
     /** Скриншоты и запись экрана: true — разрешить (снять FLAG_SECURE). */

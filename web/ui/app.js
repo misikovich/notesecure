@@ -510,6 +510,7 @@
 
   App.lock = function (auto, skipSave) {
     if (!App.vault) return Promise.resolve();
+    if (App.cancelSync) App.cancelSync();
     /* журнал — до обнуления store (иначе писать некуда) */
     App.logAction(auto ? 'Автоблокировка' : 'Блокировка вручную');
     /* skipSave: не перезаписывать файл — нужно после импорта, когда на диске

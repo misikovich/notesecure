@@ -16,8 +16,8 @@
   function withTimeout(p, ms, msg) {
     return new Promise(function (res, rej) {
       var t = setTimeout(function () {
-        try { NC.bridge.bt.stop(); } catch (e) { /* ignore */ }
         rej(new Error(msg));
+        if (engine) engine.cancel();
       }, ms);
       p.then(function (v) { clearTimeout(t); res(v); },
              function (e) { clearTimeout(t); rej(e); });
@@ -71,6 +71,7 @@
   /* ============ общий запуск Engine ============ */
   function runEngine(opts) {
     /* opts: {side, transport, name, onLog, onDone} */
+    var dismissSAS;
     var e = new NC.sync.Engine({
       side: opts.side,
       ident: App.ident,
@@ -83,7 +84,7 @@
       onState: function (s) { opts.onLog('состояние: ' + s); },
       onNeedConfirm: function (info) {
         opts.onLog('требуется подтверждение, SAS = ' + info.sas);
-        showSAS(info, function (ok) {
+        dismissSAS = showSAS(info, function (ok) {
           if (ok) { e.userConfirm(); opts.onLog('сопряжение подтверждено'); }
           else { e.userReject(); opts.onLog('сопряжение отклонено'); }
         });
@@ -101,13 +102,13 @@
     });
     engine = e;
     return e.run().then(function (stats) {
-      App.save(true);
       opts.onLog('готово. отправлено: ' + stats.pushed + ', получено: ' + stats.pulled +
         ', конфликтов: ' + stats.conflicts);
       return stats;
     }).finally(function () {
+      if (dismissSAS) dismissSAS();
       if (engine === e) engine = null;
-      NC.bridge.bt.stop();
+      if (App.vault === e.o.vault && (e.state === 'done' || e.stats.pulled || e.stats.conflicts)) return App.save(true);
     });
   }
 
@@ -120,7 +121,8 @@
     body.querySelector('.sas-box').textContent = info.sas;
     body.querySelector('.peer').textContent = info.peer.name;
     var done = false;
-    App.modal({
+    var modal = App.modal({
+      onClose: function () { if (!done) cb(false); },
       title: 'Подтверждение сопряжения',
       body: body,
       closable: false,
@@ -137,21 +139,13 @@
         }
       ]
     });
-    /* если модалку закрыли иным способом (Esc) — считаем отклонением */
-    setTimeout(function () {
-      var check = setInterval(function () {
-        if (done) { clearInterval(check); return; }
-        if (!document.querySelector('.modal-back:not(.closing)')) {
-          clearInterval(check);
-          done = true; cb(false);
-        }
-      }, 400);
-    }, 1000);
+    return function () { done = true; modal.close(); };
   }
 
   /* ============ кнопка «Синхронизировать» ============ */
   function btErrorText(e) {
     var m = String((e && e.message) || e || '');
+    if (m === 'Синхронизация отменена') return m;
     if (/cancelled|canceled|chooser|отмен/i.test(m)) {
       return 'Устройство не выбрано. Включите синхронизацию на телефоне и повторите — ' +
         'или нажмите «Показать все Bluetooth-устройства».';
@@ -177,8 +171,10 @@
       log('sync-log', 'platform=dev: Bluetooth недоступен');
       running = false;
       $('sync-go').disabled = false;
+      $('sync-all').disabled = false;
       return;
     }
+    $('sync-cancel').classList.remove('hidden');
     if (isCentral) {
       log('sync-log', all ? 'скан всех Bluetooth-устройств…' : 'скан устройств NoteClean…');
       connectP = withTimeout(NC.transport.connectCentral(function (m) { log('sync-log', m); }, { all: !!all }),
@@ -201,9 +197,11 @@
         (stats.conflicts ? ', конфликтов: ' + stats.conflicts : ''), 'ok');
     }).catch(function (e) {
       var msg = btErrorText(e);
-      setStatus('Ошибка: ' + msg, 'err');
+      if (msg === 'Синхронизация отменена') setStatus(msg);
+      else setStatus('Ошибка: ' + msg, 'err');
       log('sync-log', 'прервано: ' + msg);
-    }).then(function () {
+    }).finally(function () {
+      $('sync-cancel').classList.add('hidden');
       running = false;
       $('sync-go').disabled = false;
       if ($('sync-all')) $('sync-all').disabled = false;
@@ -213,6 +211,11 @@
 
   /* ============ инициализация ============ */
   function init() {
+    App.cancelSync = function () {
+      if (engine) engine.cancel();
+      NC.bridge.bt.stop();
+    };
+    $('sync-cancel').onclick = App.cancelSync;
     var go = $('sync-go');
     if (go) go.onclick = function () { startSync(false); };
     var all = $('sync-all');
