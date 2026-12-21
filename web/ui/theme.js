@@ -7,15 +7,17 @@
  *   m3      — Material 3 · Pixel: базовая тёмная схема Material 3 (Material You,
  *             seed #6750A4) — лавандовый акцент #D0BCFF с #381E72 на нём,
  *             поверхности #141218–#36343B, скругления 12–28 px, кнопки-пилюли;
- *   classic — Office · классический (наш дизайн до 1.3.0): тёмная тема
- *             Fluent/Office — фон #1F1F1F, акцент #0F6CBD и #60CDFF,
- *             скругления 4 px, Segoe UI.
+ *   classic — Office · классический: оформление как в 1.3 (полный скин в
+ *             classic.css: тёмная тема Fluent/Office — фон #1F1F1F, меню
+ *             #252525, панели #2B2B2B, карточки/поля #333333, акцент #0F6CBD
+ *             и #60CDFF, скругления 4 px, Segoe UI, левое меню как в Outlook).
  *
- * Сами переопределения цветов/радиусов — в design.css (подключается после
- * app.css и android.css). Настройка ЛОКАЛЬНАЯ (localStorage nc.design):
- * в профиль не пишется и не синхронизируется.
- * Скрипт подключён в <head> до body: сохранённый дизайн ставится атрибутом
- * data-design на <html> до первой отрисовки, без мигания. */
+ * Переключение: m3/ink — design.css (только токены M3); classic — отдельный
+ * файл classic.css (включается ссылкой #design-css-classic, на время classic
+ * отключается android.css, чтобы телефонная раскладка была как в 1.3.1).
+ * Настройка ЛОКАЛЬНАЯ (localStorage nc.design): в профиль не пишется и не
+ * синхронизируется. Скрипт подключён в <head> после таблиц стилей и до body:
+ * сохранённый дизайн применяется до первой отрисовки, без мигания. */
 
 (function (global) {
   'use strict';
@@ -38,7 +40,7 @@
     },
     classic: {
       short: 'Office · классический',
-      note: 'Office (классический), дизайн до 1.3.0: тёмная тема Fluent/Office, фон #1F1F1F, акцент #0F6CBD и #60CDFF, скругления 4 px.'
+      note: 'Office (классический): оформление как в 1.3 — тёмная тема Fluent/Office, панели #2B2B2B, акцент #0F6CBD и #60CDFF, скругления 4 px, Segoe UI.'
     }
   };
 
@@ -60,6 +62,13 @@
     if (!doc) return current;
     if (doc.documentElement) doc.documentElement.setAttribute('data-design', current);
     if (doc.body) doc.body.setAttribute('data-design', current);
+    /* Office classic — отдельный полный скин (classic.css); на это время
+     * android.css (M3-раскладка телефона) отключается — classic.css несёт
+     * собственную телефонную раскладку 1.3.1. Ink и Material 3 не меняются. */
+    var lc = doc.getElementById('design-css-classic');
+    if (lc) lc.disabled = current !== 'classic';
+    var la = doc.getElementById('android-css');
+    if (la) la.disabled = current === 'classic';
     var sel = doc.getElementById('st-design');
     if (sel) sel.value = current;
     var note = doc.getElementById('st-design-note');

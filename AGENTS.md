@@ -80,9 +80,11 @@ dialogue journals; they are requirements, not suggestions.
   and layout metrics intact unless the task explicitly asks to change them.
 - **Designs are a user choice.** The design switcher is local and instant
   (`nc.design`: Ink / Material 3 · Pixel / Office · classic). Material 3 is
-  the baseline dark Material 3 scheme (lavender `#D0BCFF`), Office classic
-  is the pre-1.3.0 look; graph colours come from `--graph-*` tokens. Do not
-  hard-code colours outside `design.css` / `app.css` tokens.
+  the baseline dark Material 3 scheme (lavender `#D0BCFF`); Office classic is
+  the full 1.3 look in `classic.css` (enabled only for classic; `android.css`
+  is off in that mode and `classic.css` has its own 1.3 phone layout). Graph
+  colours come from `--graph-*` tokens. Do not hard-code colours outside
+  `design.css` / `classic.css` / `app.css` tokens.
 - **Both languages, always.** Source strings are Russian; every new string,
   placeholder, title, aria-label and `data-short` needs an English entry in
   `web/ui/i18n.js` (plus a regex rule for composed strings) and
@@ -101,7 +103,7 @@ dialogue journals; they are requirements, not suggestions.
 - **Version discipline.** The next version follows the upstream GitHub
   repository (`misikovich/notesecure`): check its latest release, tag,
   `package.json` and `android/app/build.gradle` first. The next version after
-  upstream 2.2.0 is 2.3.0 (`versionCode` 23). Bump together: `VERSION` in
+  upstream 2.3.0 is 2.4.0 (`versionCode` 24). Bump together: `VERSION` in
   `web/ui/app.js`, `package.json` + lock, `desktop/Cargo.toml` + lock,
   `desktop/assets/app.rc`, Android `versionCode` / `versionName`, and
   `tests/smoke-pack.js` where present. `versionCode` only goes up.
@@ -173,8 +175,8 @@ and Android that works without a server and does not lose data.
 - GitHub publishing is local: the work environment has no git/gh auth, so
   the agent prepares `гитхабрелиз_*` and the owner uploads it.
 - Android 2.0.0 and 2.1.0 were signed with the debug key; users on them need
-  export → uninstall → install 2.3.0 → restore. 2.3.0 restores the original
-  certificate (`87772d32…3d7d`).
+  export → uninstall → install 2.3.0+ → restore. 2.3.0 restored the original
+  certificate (`87772d32…3d7d`); 2.4.0 keeps it (`versionCode` 24).
 
 **Definition of done for a task**
 - Behaviour implemented in the shared `web/` layer where possible, both
@@ -194,8 +196,9 @@ and Android that works without a server and does not lose data.
 web/
   core/        crypto, vault file format, store, BLE sync protocol (no DOM), spell.js (2.3)
   ui/          index.html, app.css, one script per area (notes, graph, sheets, chains, sync, settings);
-               android.css + m3.js are the Material 3 phone skin; design.css + theme.js
-               add the 2.3 design switcher (Ink / Material 3 · Pixel / Office · classic)
+               android.css + m3.js are the Material 3 phone skin; design.css holds the
+               Material 3 · Pixel tokens; classic.css is the full 1.3 Office skin (with its
+               own phone layout); theme.js switches between Ink / Material 3 / Office classic
   vendor/      argon2 (WASM), IBM Plex fonts (OFL)
 desktop/       Windows host: Rust, tao + wry (WebView2), BLE central via WinRT
   host/        init script that exposes window.ncWin to the UI
@@ -281,7 +284,7 @@ npm run build:android
   build is signed with the debug key. That APK installs, but it can't update
   an install signed with the real key. Since 2.2.0 the original keystore is
   used again (same certificate SHA-256 `87772d32…3d7d` as 1.3.1 and 2.2.0;
-  `versionCode` 23 installs over them). 2.0.0 and 2.1.0 were signed with the
+  `versionCode` 24 installs over them). 2.0.0 and 2.1.0 were signed with the
   debug key (`adf38494…96e9`) and need export → uninstall → install →
   restore. Back up the keystore: losing it breaks updates.
 - `./gradlew assembleDebug` builds `local.noteclean.debug`, which installs
@@ -315,14 +318,17 @@ signing caveats in the notes.
   `body[data-theme=light]`, or `prefers-color-scheme` when no theme is set.
   Android maps the same tokens onto Material 3 roles (`--md-*` in
   `android.css`), follows the theme too, and can take Material You colours
-  from the wallpaper on Android 12+. The 2.3 design switcher overrides the
-  tokens in `design.css` under `html[data-design="m3"]` (baseline dark
-  Material 3, lavender `#D0BCFF`) and `html[data-design="classic"]` (Office
-  `#1F1F1F` / `#0F6CBD`); `ink` is the untouched default. Use one accent
-  (`--accent`, coral in Ink) for selection,
-  the current item and the primary signal. Node kinds use `--kind-*`, which
-  `graph.js` reads at draw time. Spacing is on a 4px grid. Fonts are
-  IBM Plex Sans and Mono, bundled.
+  from the wallpaper on Android 12+. The design switcher: `design.css` holds
+  only the Material 3 · Pixel overrides under `html[data-design="m3"]`
+  (baseline dark Material 3, lavender `#D0BCFF`); `classic.css` is a separate
+  full Office skin (our 1.3 look) enabled by `theme.js` via `#design-css-classic`
+  only when `classic` is chosen — in that mode `#android-css` is disabled and
+  `classic.css` carries its own 1.3 phone layout; `ink` is the untouched
+  default. Never let a classic rule leak into Ink or Material 3. Use one
+  accent (`--accent`, coral in Ink) for selection, the current item and the
+  primary signal. Node kinds use `--kind-*`, which `graph.js` reads at draw
+  time. Spacing is on a 4px grid. Fonts are IBM Plex Sans and Mono, bundled
+  (Segoe UI in Office classic).
 - **Icons.** One SVG sprite at the top of `index.html`: 24px grid, 1.75
   stroke from `app.css`, round caps and joins. Use `<svg class="btn-ico"><use
   href="#ico-…"/></svg>`; no text glyphs (✕, ?, −) or emoji as icons.

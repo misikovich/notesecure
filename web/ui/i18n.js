@@ -726,6 +726,8 @@
       'Material 3 (Google Pixel): the baseline dark Material You palette — lavender accent #D0BCFF, dark surfaces #141218–#36343B, 12–28 px radii, pill buttons.',
     'Office (классический), дизайн до 1.3.0: тёмная тема Fluent/Office, фон #1F1F1F, акцент #0F6CBD и #60CDFF, скругления 4 px.':
       'Office (classic), the design before 1.3.0: dark Fluent/Office theme, #1F1F1F background, #0F6CBD and #60CDFF accents, 4 px radii.',
+    'Office (классический): оформление как в 1.3 — тёмная тема Fluent/Office, панели #2B2B2B, акцент #0F6CBD и #60CDFF, скругления 4 px, Segoe UI.':
+      'Office (classic): the 1.3 look — dark Fluent/Office theme, #2B2B2B panels, #0F6CBD and #60CDFF accents, 4 px radii, Segoe UI.',
 
     'Цепочки': 'Chains',
     'Новая цепочка': 'New chain',
