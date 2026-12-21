@@ -39,9 +39,9 @@
     });
   }
 
-  /* Любое нажатие по ссылке в заметке не должно уводить WebView приложения. */
+  /* Любое нажатие по внешней ссылке не должно уводить WebView приложения. */
   function onClick(e) {
-    var a = e.target && e.target.closest ? e.target.closest('#note-md a[href]') : null;
+    var a = e.target && e.target.closest ? e.target.closest('#note-md a[href], #st-feedback a[href]') : null;
     if (!a) return;
     var href = a.getAttribute('href') || '';
     if (href.charAt(0) === '#') return;
