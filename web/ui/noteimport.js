@@ -74,11 +74,16 @@
       fixedLit = build(ll);
       fixedDist = build(dl);
     }
+    var MAX_INFLATE_BYTES = 64 * 1024 * 1024;
     var out = [];
     function block(lit, dist) {
       for (;;) {
         var sym = decode(lit);
-        if (sym < 256) { out.push(sym); continue; }
+        if (sym < 256) {
+          if (out.length >= MAX_INFLATE_BYTES) throw new Error('deflate: output too large');
+          out.push(sym);
+          continue;
+        }
         if (sym === 256) return;
         sym -= 257;
         if (sym >= LEN_BASE.length) throw new Error('deflate: bad length');
@@ -88,6 +93,7 @@
         var d = DIST_BASE[ds] + bits(DIST_EXTRA[ds]);
         var start = out.length - d;
         if (start < 0) throw new Error('deflate: bad back-reference');
+        if (out.length + len > MAX_INFLATE_BYTES) throw new Error('deflate: output too large');
         for (var k = 0; k < len; k++) out.push(out[start + k]);
       }
     }
@@ -101,6 +107,7 @@
         var slen = data[pos] | (data[pos + 1] << 8);
         pos += 4;
         if (pos + slen > data.length) throw new Error('deflate: stored data');
+        if (out.length + slen > MAX_INFLATE_BYTES) throw new Error('deflate: output too large');
         for (var i = 0; i < slen; i++) out.push(data[pos++]);
       } else if (type === 1) {
         fixed();
@@ -153,6 +160,14 @@
   function u16(b, o) { return b[o] | (b[o + 1] << 8); }
   function u32(b, o) { return (b[o] | (b[o + 1] << 8) | (b[o + 2] << 16) | (b[o + 3] << 24)) >>> 0; }
 
+  function u64(b, o) {
+    return u32(b, o) + u32(b, o + 4) * 4294967296;
+  }
+
+  function normZipPath(name) {
+    return String(name || '').replace(/\\/g, '/').replace(/^(?:\.\/|\/)+/, '');
+  }
+
   function findEocd(b) {
     var min = Math.max(0, b.length - 22 - 65535);
     for (var i = b.length - 22; i >= min; i--) {
@@ -166,20 +181,50 @@
     if (e < 0) throw new Error('bad zip');
     var count = u16(b, e + 10);
     var cdOff = u32(b, e + 16);
+    if (count === 0xFFFF || cdOff === 0xFFFFFFFF) {
+      var loc = e - 20;
+      if (loc >= 0 && u32(b, loc) === 0x07064b50) {
+        var z64Off = u64(b, loc + 8);
+        if (z64Off + 56 <= b.length && u32(b, z64Off) === 0x06064b50) {
+          count = u64(b, z64Off + 32);
+          cdOff = u64(b, z64Off + 48);
+        }
+      }
+    }
     var entries = {};
     var p = cdOff, i;
     for (i = 0; i < count; i++) {
       if (p + 46 > b.length || u32(b, p) !== 0x02014b50) break;
       var method = u16(b, p + 10);
       var compSize = u32(b, p + 20);
+      var uncompSize = u32(b, p + 24);
       var nameLen = u16(b, p + 28);
       var extraLen = u16(b, p + 30);
       var commentLen = u16(b, p + 32);
       var localOff = u32(b, p + 42);
+      if (p + 46 + nameLen + extraLen > b.length) break;
       var nameBytes = b.subarray(p + 46, p + 46 + nameLen);
       var name = '';
       try { name = new global.TextDecoder('utf-8').decode(nameBytes); } catch (err) { name = String.fromCharCode.apply(null, nameBytes); }
-      name = name.replace(/\\/g, '/');
+      name = normZipPath(name);
+      if (uncompSize === 0xFFFFFFFF || compSize === 0xFFFFFFFF || localOff === 0xFFFFFFFF) {
+        var ep = p + 46 + nameLen;
+        var eEnd = ep + extraLen;
+        while (ep + 4 <= eEnd) {
+          var eid = u16(b, ep);
+          var esz = u16(b, ep + 2);
+          var ed = ep + 4;
+          if (ed + esz > eEnd) break;
+          if (eid === 0x0001) {
+            var zp = ed;
+            if (uncompSize === 0xFFFFFFFF && zp + 8 <= ed + esz) { uncompSize = u64(b, zp); zp += 8; }
+            if (compSize === 0xFFFFFFFF && zp + 8 <= ed + esz) { compSize = u64(b, zp); zp += 8; }
+            if (localOff === 0xFFFFFFFF && zp + 8 <= ed + esz) { localOff = u64(b, zp); zp += 8; }
+            break;
+          }
+          ep = ed + esz;
+        }
+      }
       entries[name] = { method: method, compSize: compSize, localOff: localOff };
       p += 46 + nameLen + extraLen + commentLen;
     }
@@ -373,6 +418,10 @@
     importFiles: importFiles,
     errorText: errorText,
     jsInflateRaw: jsInflateRaw,
+    inflateRaw: inflateRaw,
+    zipEntries: zipEntries,
+    zipRead: zipRead,
+    decodeXmlEntities: decodeXmlEntities,
     docxXmlToText: docxXmlToText,
     decodeText: decodeText
   };

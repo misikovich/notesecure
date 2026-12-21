@@ -274,12 +274,18 @@
       <div class="panel sheets-list">
         <div class="list-head">
           <span class="panel-title">Таблицы <span id="sheets-count" class="muted"></span></span>
+          <button id="btn-import-sheets" class="icon-btn" type="button" title="Импорт таблиц из Excel или CSV" aria-label="Импорт таблиц"><svg class="btn-ico"><use href="#ico-download"/></svg></button>
           <button id="btn-new-sheet" class="primary fab" title="Новая таблица"><svg class="btn-ico"><use href="#ico-plus"/></svg><span class="fab-label">Новая</span></button>
         </div>
+        <input type="file" id="sheet-import-file" class="file-hidden" tabindex="-1" aria-hidden="true" multiple
+               accept=".xlsx,.xlsm,.xls,.csv,.tsv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel,application/vnd.ms-excel.sheet.macroEnabled.12,text/csv,text/tab-separated-values">
         <div id="sheet-cards" class="cards"></div>
         <div id="sheets-empty" class="empty hidden">
           <div>Таблиц пока нет</div>
-          <button id="btn-new-sheet-empty" class="primary" type="button"><svg class="btn-ico"><use href="#ico-plus"/></svg>Создать таблицу</button>
+          <div class="empty-actions">
+            <button id="btn-new-sheet-empty" class="primary" type="button"><svg class="btn-ico"><use href="#ico-plus"/></svg>Создать таблицу</button>
+            <button id="btn-import-sheets-empty" class="ghost" type="button"><svg class="btn-ico"><use href="#ico-download"/></svg>Импорт из Excel</button>
+          </div>
         </div>
       </div>
       <div class="splitter" data-split="sheets-list" title="Тяните для изменения ширины"></div>
@@ -556,6 +562,7 @@
 <script src="noteimport.js"></script>
 <script src="links.js"></script>
 <script src="graph.js"></script>
+<script src="sheetimport.js"></script>
 <script src="sheets.js"></script>
 <script src="syncui.js"></script>
 <script src="profilexfer.js"></script>

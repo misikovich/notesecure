@@ -136,3 +136,89 @@ test('start: passwordless vault opens with one button', async ({ page }) => {
   await page.click('#lk-nopw');
   await expect(page.locator('#app')).toBeVisible({ timeout: 30_000 });
 });
+
+/* Helper to build a minimal stored ZIP (.xlsx) for E2E tests. */
+function makeZip(files) {
+  const locals = [], cds = [];
+  let off = 0;
+  const u16 = (n) => { const b = Buffer.alloc(2); b.writeUInt16LE(n & 0xFFFF, 0); return b; };
+  const u32 = (n) => { const b = Buffer.alloc(4); b.writeUInt32LE(n >>> 0, 0); return b; };
+  for (const [name, content] of Object.entries(files)) {
+    const nb = Buffer.from(name, 'utf8');
+    const data = Buffer.from(content, 'utf8');
+    const local = Buffer.concat([u32(0x04034b50), u16(20), u16(0), u16(0), u16(0), u16(0), u32(0), u32(data.length), u32(data.length), u16(nb.length), u16(0), nb, data]);
+    locals.push(local);
+    cds.push(Buffer.concat([u32(0x02014b50), u16(20), u16(20), u16(0), u16(0), u16(0), u16(0), u32(0), u32(data.length), u32(data.length), u16(nb.length), u16(0), u16(0), u16(0), u16(0), u32(0), u32(off), nb]));
+    off += local.length;
+  }
+  const cd = Buffer.concat(cds);
+  const eocd = Buffer.concat([u32(0x06054b50), u16(0), u16(0), u16(cds.length), u16(cds.length), u32(cd.length), u32(off), u16(0)]);
+  return Buffer.concat([...locals, cd, eocd]);
+}
+
+test('sheets: import xlsx with date, formula and cached fallback, persists across lock/unlock', async ({ page }) => {
+  const errors = await openVault(page);
+  await page.click('nav button[data-view=sheets]');
+  await expect(page.locator('#btn-import-sheets')).toBeVisible();
+  await expect(page.locator('#btn-import-sheets-empty')).toBeVisible();
+
+  const xlsx = makeZip({
+    '_rels/.rels': '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>',
+    'xl/workbook.xml': '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Смета" sheetId="1" r:id="rId1"/></sheets></workbook>',
+    'xl/_rels/workbook.xml.rels': '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>',
+    'xl/styles.xml': '<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><cellXfs count="2"><xf numFmtId="0"/><xf numFmtId="14"/></cellXfs></styleSheet>',
+    'xl/worksheets/sheet1.xml': '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>' +
+      '<row r="1"><c r="A1" t="inlineStr"><is><t>Сумма</t></is></c><c r="B1" t="inlineStr"><is><t>Дата</t></is></c><c r="C1" t="inlineStr"><is><t>Заметка</t></is></c></row>' +
+      '<row r="2"><c r="A2"><v>120</v></c><c r="B2" s="1"><v>45658</v></c><c r="C2"><f>VLOOKUP(A2,A2:B3,2,FALSE)</f><v>ок-кэш</v></c></row>' +
+      '<row r="3"><c r="A3"><v>80</v></c><c r="B3" s="1"><v>45659</v></c></row>' +
+      '<row r="4"><c r="A4"><f>SUM($A$2:$A$3)</f><v>200</v></c></row>' +
+      '</sheetData></worksheet>'
+  });
+
+  await page.setInputFiles('#sheet-import-file', {
+    name: 'expenses.xlsx',
+    mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    buffer: xlsx
+  });
+
+  await expect(page.locator('#sheet-view')).toBeVisible();
+  await expect(page.locator('#sheet-title')).toHaveValue('expenses — Смета');
+  await expect(page.locator('#sheet-grid input[data-rc="1,1"]')).toHaveValue('2025-01-01');
+  await expect(page.locator('#sheet-grid input[data-rc="1,2"]')).toHaveValue('ок-кэш');
+  await expect(page.locator('#sheet-grid input[data-rc="3,0"]')).toHaveValue('200');
+
+  await page.click('#btn-lock');
+  await page.fill('#lk-pw', PW);
+  await page.click('#lk-go');
+  await expect(page.locator('#app')).toBeVisible({ timeout: 30_000 });
+  await page.click('nav button[data-view=sheets]');
+  await expect(page.locator('#sheet-cards .note-card', { hasText: 'expenses — Смета' })).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test('sheets: import multi-sheet xlsx and semicolon csv, English UI translates import controls', async ({ page }) => {
+  await openVault(page);
+  await page.click('nav button[data-view=sheets]');
+
+  const multi = makeZip({
+    'xl/workbook.xml': '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Янв" sheetId="1" r:id="rId1"/><sheet name="Фев" sheetId="2" r:id="rId2"/></sheets></workbook>',
+    'xl/_rels/workbook.xml.rels': '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet2.xml"/></Relationships>',
+    'xl/worksheets/sheet1.xml': '<worksheet><sheetData><row r="1"><c r="A1"><v>1</v></c></row></sheetData></worksheet>',
+    'xl/worksheets/sheet2.xml': '<worksheet><sheetData><row r="1"><c r="A1"><v>2</v></c></row></sheetData></worksheet>'
+  });
+  const csv = Buffer.from('\uFEFFИмя;Балл\nАлиса;95\n', 'utf8');
+
+  await page.setInputFiles('#sheet-import-file', [
+    { name: 'report.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer: multi },
+    { name: 'scores.csv', mimeType: 'text/csv', buffer: csv }
+  ]);
+
+  await expect(page.locator('#sheet-cards .note-card', { hasText: 'report — Янв' })).toBeVisible();
+  await expect(page.locator('#sheet-cards .note-card', { hasText: 'report — Фев' })).toBeVisible();
+  await expect(page.locator('#sheet-cards .note-card', { hasText: 'scores' })).toBeVisible();
+
+  await page.click('nav button[data-view=settings]');
+  await page.selectOption('#st-lang', 'en');
+  await page.click('nav button[data-view=sheets]');
+  await expect(page.locator('#btn-import-sheets')).toHaveAttribute('title', 'Import tables from Excel or CSV');
+});

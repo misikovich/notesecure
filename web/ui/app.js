@@ -1253,8 +1253,8 @@
       ctx.classList.add('hidden');
       return true;
     }
-    var notes = NC.ui && NC.ui.mods && NC.ui.mods.notes;
-    if (notes && typeof notes.handleBack === 'function' && notes.handleBack()) return true;
+    var cur = NC.ui && NC.ui.mods && NC.ui.mods[App.view];
+    if (cur && typeof cur.handleBack === 'function' && cur.handleBack()) return true;
     if (App.view !== 'notes') {
       App.navigate('notes');
       return true;

@@ -180,12 +180,19 @@ public class MainActivity extends Activity {
                 filePathCallback = callback;
                 try {
                     String[] accept = params != null ? params.getAcceptTypes() : null;
-                    boolean wantImage = false, wantAny = false;
+                    boolean wantImage = false, wantAny = false, wantNce = false, wantSheet = false;
                     if (accept != null) {
                         for (String a : accept) {
                             if (a == null) continue;
-                            String l = a.trim().toLowerCase();
+                            String l = a.trim().toLowerCase(Locale.ROOT);
                             if (l.equals("image/*") || l.startsWith("image/")) wantImage = true;
+                            if (l.contains("nce")) wantNce = true;
+                            if (l.contains("spreadsheet") || l.contains("excel")
+                                    || l.equals(".xlsx") || l.equals(".xlsm") || l.equals(".xls")
+                                    || l.equals(".csv") || l.equals(".tsv")
+                                    || l.equals("text/csv") || l.equals("text/tab-separated-values")) {
+                                wantSheet = true;
+                            }
                             if (l.equals("*/*") || l.equals("*") || l.endsWith("/*")
                                     || l.equals("application/octet-stream") || l.contains("nce")) wantAny = true;
                         }
@@ -198,8 +205,11 @@ public class MainActivity extends Activity {
                     if (params != null && params.getMode() == FileChooserParams.MODE_OPEN_MULTIPLE) {
                         intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
                     }
-                    startActivityForResult(Intent.createChooser(intent,
-                            openFiles ? "Выберите файл (vault.nce)" : "Выберите изображение"),
+                    String chooserTitle = !openFiles ? "Выберите изображение"
+                            : wantSheet ? "Выберите таблицу"
+                            : wantNce ? "Выберите файл (vault.nce)"
+                            : "Выберите файл";
+                    startActivityForResult(Intent.createChooser(intent, chooserTitle),
                             REQ_FILE_CHOOSER);
                     return true;
                 } catch (Exception e) {

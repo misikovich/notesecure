@@ -123,3 +123,62 @@ test('dialogs: entrance leaves no transform behind', async ({ page }) => {
   // a held transform skews accessibility bounds in Android WebView
   await expect.poll(() => modal.evaluate((el) => getComputedStyle(el).transform)).toBe('none');
 });
+
+function makeStoredXlsx() {
+  const files = {
+    'xl/worksheets/sheet1.xml': '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>' +
+      '<row r="1"><c r="A1" t="inlineStr"><is><t>Позиция</t></is></c><c r="B1" t="inlineStr"><is><t>Кол-во</t></is></c></row>' +
+      '<row r="2"><c r="A2" t="inlineStr"><is><t>Болт</t></is></c><c r="B2"><v>4</v></c></row>' +
+      '<row r="3"><c r="A3" t="inlineStr"><is><t>Гайка</t></is></c><c r="B3"><v>6</v></c></row>' +
+      '<row r="4"><c r="A4" t="inlineStr"><is><t>Всего</t></is></c><c r="B4"><f>SUM($B$2:$B$3)</f><v>10</v></c></row>' +
+      '</sheetData></worksheet>'
+  };
+  const locals = [], cds = [];
+  let off = 0;
+  const u16 = (n) => { const b = Buffer.alloc(2); b.writeUInt16LE(n & 0xFFFF, 0); return b; };
+  const u32 = (n) => { const b = Buffer.alloc(4); b.writeUInt32LE(n >>> 0, 0); return b; };
+  for (const [name, content] of Object.entries(files)) {
+    const nb = Buffer.from(name, 'utf8');
+    const data = Buffer.from(content, 'utf8');
+    locals.push(Buffer.concat([u32(0x04034b50), u16(20), u16(0), u16(0), u16(0), u16(0), u32(0), u32(data.length), u32(data.length), u16(nb.length), u16(0), nb, data]));
+    cds.push(Buffer.concat([u32(0x02014b50), u16(20), u16(20), u16(0), u16(0), u16(0), u16(0), u32(0), u32(data.length), u32(data.length), u16(nb.length), u16(0), u16(0), u16(0), u16(0), u32(0), u32(off), nb]));
+    off += locals[locals.length - 1].length;
+  }
+  const cd = Buffer.concat(cds);
+  const eocd = Buffer.concat([u32(0x06054b50), u16(0), u16(0), u16(cds.length), u16(cds.length), u32(cd.length), u32(off), u16(0)]);
+  return Buffer.concat([...locals, cd, eocd]);
+}
+
+test('tables: import button layout and xlsx import flow', async ({ page }) => {
+  const errors = await openVault(page);
+  await page.click('#sidebar nav button[data-view=sheets]');
+  const impBtn = page.locator('#btn-import-sheets');
+  const impEmpty = page.locator('#btn-import-sheets-empty');
+  const lockBtn = page.locator('#btn-lock');
+  await expect(impBtn).toBeVisible();
+  await expect(impEmpty).toBeVisible();
+
+  const ir = await box(impBtn);
+  const lr = await box(lockBtn);
+  expect(ir.right).toBeLessThanOrEqual(lr.left + 1);
+
+  await page.setInputFiles('#sheet-import-file', {
+    name: 'stock.xlsx',
+    mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    buffer: makeStoredXlsx()
+  });
+
+  await expect(page.locator('body')).toHaveClass(/\bediting\b/);
+  await expect(page.locator('#sheet-view')).toBeVisible();
+  await expect(page.locator('#sheet-grid input[data-rc="3,1"]')).toHaveValue('10');
+
+  const head = await box(page.locator('#sheet-grid .tbl-row').first());
+  const cell = await box(page.locator('#sheet-grid .tbl-cell').first());
+  expect(Math.abs(head.top - cell.top)).toBeLessThan(1);
+  expect(Math.abs(head.height - cell.height)).toBeLessThan(1);
+
+  await page.click('#sh-back');
+  await expect(page.locator('body')).not.toHaveClass(/\bediting\b/);
+  await expect(page.locator('#sheet-cards .note-card', { hasText: 'stock' })).toBeVisible();
+  expect(errors).toEqual([]);
+});

@@ -458,6 +458,17 @@
     /* ---------- таблицы как в Excel — отдельный раздел (1.2.15) ---------- */
     'Таблицы': 'Tables',
     'Табл.': 'Tables',
+    'Импорт таблиц из Excel или CSV': 'Import tables from Excel or CSV',
+    'Импорт таблиц': 'Import tables',
+    'Импорт из Excel': 'Import from Excel',
+    'Импортирована таблица': 'Table imported',
+    'Часть таблицы обрезана до 500 строк × 26 столбцов': 'Part of the table was trimmed to 500 rows × 26 columns',
+    'Файл защищён паролем': 'The file is password-protected',
+    'Не удалось разобрать файл Excel': 'Could not parse the Excel file',
+    'В файле нет листов Excel': 'The file contains no Excel sheets',
+    'Не удалось распаковать файл Excel': 'Could not unpack the Excel file',
+    'В таблице нет данных': 'The spreadsheet has no data',
+    'Формат Excel 95 (.xls) не поддерживается — сохраните файл как .xlsx': 'Excel 95 (.xls) format is not supported — save the file as .xlsx',
     'Новая таблица': 'New table',
     'Название таблицы': 'Table name',
     'Таблиц нет. Создайте первую — как лист в Excel.': 'No tables yet. Create the first one — like a sheet in Excel.',
@@ -784,6 +795,8 @@
       function () { return 'Password/key file updated; biometrics disabled'; }],
     [/^Импортировано заметок: (\d+)$/, function (m) { return 'Notes imported: ' + m[1]; }],
     [/^Импорт заметок: (\d+)$/, function (m) { return 'Notes import: ' + m[1]; }],
+    [/^Импортировано таблиц: (\d+)$/, function (m) { return 'Tables imported: ' + m[1]; }],
+    [/^Импорт таблиц: (\d+)$/, function (m) { return 'Tables import: ' + m[1]; }],
     [/^Встроенная проверка орфографии: русский и английский, словари из системы, интернет не используется\. Список молодёжных слов \((\d+) слов: краш, вайб, рилс, кринж, bruh, rizz…\) хранится локально в приложении\.(.*)$/,
       function (m) {
         return 'Built-in spell check: Russian and English, system dictionaries, no internet is used. The youth-slang list (' +
