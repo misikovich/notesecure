@@ -125,6 +125,17 @@ signing caveats in the notes.
   the current item and the primary signal. Node kinds use `--kind-*`, which
   `graph.js` reads at draw time. Spacing is on a 4px grid. Fonts are
   IBM Plex Sans and Mono, bundled.
+- **Icons.** One SVG sprite at the top of `index.html`: 24px grid, 1.75
+  stroke from `app.css`, round caps and joins. Use `<svg class="btn-ico"><use
+  href="#ico-…"/></svg>`; no text glyphs (✕, ?, −) or emoji as icons.
+- **Controls.** Checkboxes render as switches (`label.check`, switch on the
+  right). File inputs go in a `label.file-pick` that shows the chosen name.
+- **Motion.** Short and springy (`--ease`, `--spring`). Animate arrivals,
+  moves and errors (`App.shake`), and respect `prefers-reduced-motion`.
+- **Start screen.** `#start` holds the logo and two panes: `#scr-create`
+  (welcome, then password; options under "Параметры") and `#scr-lock`
+  (profile menu, password field with an inline go button). Keep both to one
+  field and one button. Explanations go in options or Settings, not here.
 - **Destructive actions.** Prefer an Undo toast
   (`App.toast(msg, kind, {label, onClick})`) over a confirm dialog when the
   action is reversible.

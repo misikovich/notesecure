@@ -141,7 +141,7 @@
     setTimeout(function () {
       var check = setInterval(function () {
         if (done) { clearInterval(check); return; }
-        if (!document.querySelector('.modal-back')) {
+        if (!document.querySelector('.modal-back:not(.closing)')) {
           clearInterval(check);
           done = true; cb(false);
         }

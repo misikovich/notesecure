@@ -31,11 +31,12 @@
     items.forEach(function (it) {
       var el = document.createElement('div');
       el.className = 'folder-item' + (state.folder === it.v && !state.tag ? ' active' : '');
-      el.innerHTML = '<span></span><span class="muted small"></span>';
-      el.children[0].textContent = it.label;
+      var icon = it.v === undefined ? 'tray' : 'folder';
+      el.innerHTML = '<svg class="btn-ico"><use href="#ico-' + icon + '"/></svg><span></span><span class="muted small"></span>';
+      el.children[1].textContent = it.label;
       /* название папки — данные пользователя (не переводится) */
-      if (it.user) el.children[0].setAttribute('data-nc-notr', '');
-      el.children[1].textContent = it.n;
+      if (it.user) el.children[1].setAttribute('data-nc-notr', '');
+      el.children[2].textContent = it.n;
       el.onclick = function () {
         state.folder = it.v; state.tag = null; state.openId = null;
         App.renderView();
@@ -48,7 +49,8 @@
     store.listTags().forEach(function (t) {
       var el = document.createElement('div');
       el.className = 'tag-item' + (state.tag === t ? ' active' : '');
-      el.textContent = '# ' + t;
+      el.innerHTML = '<svg class="btn-ico"><use href="#ico-tag"/></svg><span data-nc-notr></span>';
+      el.children[1].textContent = t;
       el.onclick = function () {
         state.tag = state.tag === t ? null : t;
         state.folder = undefined;

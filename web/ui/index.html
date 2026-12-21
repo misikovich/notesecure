@@ -12,86 +12,112 @@
 </head>
 <body>
 
-<!-- ================= ЛИНЕЙНЫЕ ИКОНКИ (вместо эмодзи) ================= -->
+<!-- ================= ИКОНКИ =================
+     One set: 24px grid, 1.75 stroke (set in app.css), round caps and joins,
+     about 17px of live area. Use <svg class="ico"> or <svg class="btn-ico">. -->
 <svg id="svg-sprite" width="0" height="0" aria-hidden="true">
   <defs>
-    <symbol id="ico-notes" viewBox="0 0 24 24"><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4"/><path d="M9 12h6M9 16h6"/></symbol>
-    <symbol id="ico-web" viewBox="0 0 24 24"><circle cx="5.5" cy="7" r="2.5"/><circle cx="18.5" cy="5.5" r="2.5"/><circle cx="12" cy="17.5" r="2.5"/><path d="M7.8 8.2l8.4-1.7M6.9 9.2l3.8 6.3M16.9 7.6l-3.6 7.7"/></symbol>
-    <symbol id="ico-sync" viewBox="0 0 24 24"><path d="M4 12a8 8 0 0113.6-5.7L20 8.5"/><path d="M20 4.5v4h-4"/><path d="M20 12a8 8 0 01-13.6 5.7L4 15.5"/><path d="M4 19.5v-4h4"/></symbol>
-    <symbol id="ico-settings" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v3M12 18.2v3M2.8 12h3M18.2 12h3M5.5 5.5l2.1 2.1M16.4 16.4l2.1 2.1M18.5 5.5l-2.1 2.1M7.6 16.4l-2.1 2.1"/></symbol>
-    <symbol id="ico-lock" viewBox="0 0 24 24"><rect x="5.5" y="10.5" width="13" height="9.5" rx="1.5"/><path d="M8.5 10.5V8a3.5 3.5 0 017 0v2.5"/></symbol>
-    <symbol id="ico-trash" viewBox="0 0 24 24"><path d="M5.5 7h13M10 4.5h4M8 7l.9 12.5h6.2L16 7"/><path d="M10.5 10.5v6M13.5 10.5v6"/></symbol>
-    <symbol id="ico-pin" viewBox="0 0 24 24"><path d="M9.5 4h5l-.8 5.5 3 3.5H7.3l3-3.5z"/><path d="M12 13v6.5"/></symbol>
-    <symbol id="ico-eye" viewBox="0 0 24 24"><path d="M2.5 12S6 6.5 12 6.5 21.5 12 21.5 12 18 17.5 12 17.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="2.6"/></symbol>
-    <symbol id="ico-download" viewBox="0 0 24 24"><path d="M12 4v11M7.5 10.5L12 15l4.5-4.5"/><path d="M5 19.5h14"/></symbol>
-    <symbol id="ico-upload" viewBox="0 0 24 24"><path d="M12 15V4M7.5 8.5L12 4l4.5 4.5"/><path d="M5 19.5h14"/></symbol>
-    <symbol id="ico-link" viewBox="0 0 24 24"><path d="M9.5 14.5l5-5"/><path d="M7.5 10.5L5.6 12.4a3.4 3.4 0 004.8 4.8l1.9-1.9"/><path d="M16.5 13.5l1.9-1.9a3.4 3.4 0 00-4.8-4.8l-1.9 1.9"/></symbol>
-    <symbol id="ico-image" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="M5.5 17l4.5-4.5 3 3 2.5-2.5 3 3"/></symbol>
-    <symbol id="ico-table" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="14" rx="2"/><path d="M3.5 10h17M3.5 15h17M9.5 5v14M15 5v14"/></symbol>
-    <symbol id="ico-plus" viewBox="0 0 24 24"><path d="M12 6v12M6 12h12"/></symbol>
-    <symbol id="ico-minus" viewBox="0 0 24 24"><path d="M6 12h12"/></symbol>
-    <symbol id="ico-fit" viewBox="0 0 24 24"><path d="M4 9V4.5h4.5M20 9V4.5h-4.5M4 15v4.5h4.5M20 15v4.5h-4.5"/></symbol>
+    <symbol id="ico-notes" viewBox="0 0 24 24"><path d="M14 3.5H7.5A1.5 1.5 0 006 5v14a1.5 1.5 0 001.5 1.5h9A1.5 1.5 0 0018 19V7.5z"/><path d="M14 3.5v4h4"/><path d="M9.5 12.5h5M9.5 16h3.5"/></symbol>
+    <symbol id="ico-table" viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><path d="M3.5 9.5h17M3.5 14.5h17M9.5 9.5v10"/></symbol>
+    <symbol id="ico-web" viewBox="0 0 24 24"><circle cx="6" cy="7" r="2.5"/><circle cx="18" cy="6" r="2.5"/><circle cx="12" cy="18" r="2.5"/><path d="M8.5 6.8l7-.6M7.3 9.2l3.5 6.6M16.9 8.3l-3.7 7.4"/></symbol>
+    <symbol id="ico-sync" viewBox="0 0 24 24"><path d="M19.5 12a7.5 7.5 0 01-13 5.1"/><path d="M4.5 12a7.5 7.5 0 0113-5.1"/><path d="M17.5 3.5v3.4h-3.4"/><path d="M6.5 20.5v-3.4h3.4"/></symbol>
+    <symbol id="ico-settings" viewBox="0 0 24 24"><path d="M17.96 9.67L20.48 10.59L20.48 13.41L17.96 14.33L17.86 14.56L19 17L17 19L14.56 17.86L14.33 17.96L13.41 20.48L10.59 20.48L9.67 17.96L9.44 17.86L7 19L5 17L6.14 14.56L6.04 14.33L3.52 13.41L3.52 10.59L6.04 9.67L6.14 9.44L5 7L7 5L9.44 6.14L9.67 6.04L10.59 3.52L13.41 3.52L14.33 6.04L14.56 6.14L17 5L19 7L17.86 9.44Z"/><circle cx="12" cy="12" r="2.8"/></symbol>
+    <symbol id="ico-lock" viewBox="0 0 24 24"><rect x="5" y="10.5" width="14" height="10" rx="2.5"/><path d="M8.5 10.5V7.5a3.5 3.5 0 017 0v3"/></symbol>
+    <symbol id="ico-trash" viewBox="0 0 24 24"><path d="M4.5 7h15"/><path d="M9.5 7V5.5A1.5 1.5 0 0111 4h2a1.5 1.5 0 011.5 1.5V7"/><path d="M6.5 7l.8 11.6a2 2 0 002 1.9h5.4a2 2 0 002-1.9L17.5 7"/><path d="M10 11v5.5M14 11v5.5"/></symbol>
+    <symbol id="ico-pin" viewBox="0 0 24 24"><path d="M8.5 3.5h7"/><path d="M10 3.5v5L7 12v1.5h10V12l-3-3.5v-5"/><path d="M12 13.5v7"/></symbol>
+    <symbol id="ico-eye" viewBox="0 0 24 24"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/></symbol>
+    <symbol id="ico-archive" viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="4" rx="1.5"/><path d="M5 8.5V18a2 2 0 002 2h10a2 2 0 002-2V8.5"/><path d="M10 12.5h4"/></symbol>
+    <symbol id="ico-download" viewBox="0 0 24 24"><path d="M12 4v11"/><path d="M7.5 10.5L12 15l4.5-4.5"/><path d="M4.5 15.5V18a2 2 0 002 2h11a2 2 0 002-2v-2.5"/></symbol>
+    <symbol id="ico-upload" viewBox="0 0 24 24"><path d="M12 15V4"/><path d="M7.5 8.5L12 4l4.5 4.5"/><path d="M4.5 15.5V18a2 2 0 002 2h11a2 2 0 002-2v-2.5"/></symbol>
+    <symbol id="ico-restore" viewBox="0 0 24 24"><path d="M4.5 12A7.5 7.5 0 1012 4.5a7.6 7.6 0 00-5.6 2.5"/><path d="M6 3.5V7h3.5"/><path d="M12 8v4.5l3 1.8"/></symbol>
+    <symbol id="ico-devices" viewBox="0 0 24 24"><path d="M14.5 15.5h-11a1 1 0 01-1-1V6a1.5 1.5 0 011.5-1.5h11A1.5 1.5 0 0116.5 6v1"/><path d="M1.5 18.5h13"/><rect x="16.5" y="9.5" width="6" height="11" rx="1.5"/></symbol>
+    <symbol id="ico-link" viewBox="0 0 24 24"><path d="M9.5 14.5l5-5"/><path d="M7.5 10.5l-1.9 1.9a3.4 3.4 0 004.8 4.8l1.9-1.9"/><path d="M16.5 13.5l1.9-1.9a3.4 3.4 0 00-4.8-4.8l-1.9 1.9"/></symbol>
+    <symbol id="ico-image" viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><circle cx="9" cy="9.5" r="1.5"/><path d="M20.5 15.5L16 11l-8.5 8.5"/></symbol>
+    <symbol id="ico-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="ico-minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
+    <symbol id="ico-close" viewBox="0 0 24 24"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></symbol>
+    <symbol id="ico-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></symbol>
+    <symbol id="ico-chevron-left" viewBox="0 0 24 24"><path d="M14.5 5.5L8 12l6.5 6.5"/></symbol>
+    <symbol id="ico-chevron-right" viewBox="0 0 24 24"><path d="M9.5 5.5L16 12l-6.5 6.5"/></symbol>
+    <symbol id="ico-chevron-down" viewBox="0 0 24 24"><path d="M6 9.5l6 6 6-6"/></symbol>
+    <symbol id="ico-arrow" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></symbol>
+    <symbol id="ico-fit" viewBox="0 0 24 24"><path d="M4 9V5.5A1.5 1.5 0 015.5 4H9M20 9V5.5A1.5 1.5 0 0018.5 4H15M4 15v3.5A1.5 1.5 0 005.5 20H9M20 15v3.5a1.5 1.5 0 01-1.5 1.5H15"/></symbol>
     <symbol id="ico-target" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7.5"/><circle cx="12" cy="12" r="3"/><path d="M12 2v3.5M12 18.5V22M2 12h3.5M18.5 12H22"/></symbol>
-    <symbol id="ico-pencil" viewBox="0 0 24 24"><path d="M14.5 5.5l4 4M4.5 19.5l1-4.5L16 4.5l3.5 3.5L9 18.5z"/></symbol>
-    <symbol id="ico-arrow" viewBox="0 0 24 24"><path d="M5 12h13M12.5 6.5L18 12l-5.5 5.5"/></symbol>
+    <symbol id="ico-pencil" viewBox="0 0 24 24"><path d="M14.5 6l3.5 3.5"/><path d="M4.5 19.5l.9-4.1L16.2 4.6a1.6 1.6 0 012.2 0l1 1a1.6 1.6 0 010 2.2L8.6 18.6z"/></symbol>
+    <symbol id="ico-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M9.6 9.5a2.5 2.5 0 014.8 1c0 1.7-2.4 2-2.4 3.5"/><path d="M12 17h.01"/></symbol>
+    <symbol id="ico-key" viewBox="0 0 24 24"><circle cx="8" cy="15.5" r="4"/><path d="M11 12.5l8.5-8.5M16.5 7l2.5 2.5M14 9.5l2 2"/></symbol>
+    <symbol id="ico-fingerprint" viewBox="0 0 24 24"><path d="M7.5 5.2A8 8 0 0120 12v1.5"/><path d="M4.8 8.5A8 8 0 004 12v2"/><path d="M7.5 19.5c.9-1.4 1.5-3.2 1.5-5.5v-2a3 3 0 016 0v1.5"/><path d="M12 12v2c0 2.8-.7 5-1.8 6.7"/><path d="M15 16.5c-.2 1.3-.6 2.6-1.1 3.6"/><path d="M18.7 17.5c.2-1 .3-2 .3-3"/></symbol>
+    <symbol id="ico-search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6"/><path d="M15 15l5 5"/></symbol>
+    <symbol id="ico-folder" viewBox="0 0 24 24"><path d="M3.5 7a2 2 0 012-2h3.6l2 2.5h7.4a2 2 0 012 2V17a2 2 0 01-2 2h-13a2 2 0 01-2-2z"/></symbol>
+    <symbol id="ico-tray" viewBox="0 0 24 24"><path d="M3.5 13.5l2.3-7.4a2 2 0 011.9-1.4h8.6a2 2 0 011.9 1.4l2.3 7.4V18a2 2 0 01-2 2h-13a2 2 0 01-2-2z"/><path d="M3.5 13.5h5l1 2h5l1-2h5"/></symbol>
+    <symbol id="ico-tag" viewBox="0 0 24 24"><path d="M3.5 11.6V5.5a2 2 0 012-2h6.1a2 2 0 011.4.6l7 7a2 2 0 010 2.8l-6.1 6.1a2 2 0 01-2.8 0l-7-7a2 2 0 01-.6-1.4z"/><circle cx="8.5" cy="8.5" r="1.5"/></symbol>
+    <symbol id="ico-tree" viewBox="0 0 24 24"><rect x="9" y="3.5" width="6" height="4.5" rx="1.2"/><rect x="3.5" y="16" width="6" height="4.5" rx="1.2"/><rect x="14.5" y="16" width="6" height="4.5" rx="1.2"/><path d="M12 8v4M6.5 16v-2a2 2 0 012-2h7a2 2 0 012 2v2"/></symbol>
+    <symbol id="ico-bold" viewBox="0 0 24 24"><path d="M7.5 5h5.5a3.5 3.5 0 010 7H7.5zM7.5 12h6.5a3.5 3.5 0 010 7H7.5z"/></symbol>
+    <symbol id="ico-italic" viewBox="0 0 24 24"><path d="M10.5 5h7M6.5 19h7M14 5l-4 14"/></symbol>
+    <symbol id="ico-underline" viewBox="0 0 24 24"><path d="M7.5 4.5v6.5a4.5 4.5 0 009 0V4.5M5.5 20h13"/></symbol>
+    <symbol id="ico-strike" viewBox="0 0 24 24"><path d="M5 12h14"/><path d="M16 7.5C15.4 5.9 13.9 5 12 5c-2.4 0-4 1.3-4 3.1 0 1.2.7 2.1 2 2.6"/><path d="M8 16.5c.6 1.6 2.1 2.5 4 2.5 2.4 0 4-1.3 4-3.1 0-.6-.2-1.1-.5-1.6"/></symbol>
+    <symbol id="ico-heading" viewBox="0 0 24 24"><path d="M6.5 5v14M17.5 5v14M6.5 12h11"/></symbol>
+    <symbol id="ico-highlight" viewBox="0 0 24 24"><path d="M14.5 4.5l5 5-8 8H6.5v-5z"/><path d="M12 7l5 5"/><path d="M4 20.5h8"/></symbol>
+    <symbol id="ico-case" viewBox="0 0 24 24"><path d="M2.5 18L7 6l4.5 12M4.2 14h5.6"/><circle cx="17.5" cy="15.5" r="2.5"/><path d="M20 12.5V18"/></symbol>
+    <symbol id="ico-clear" viewBox="0 0 24 24"><path d="M4.5 7V5h11v2M10 5l-3 14M7.5 19h-2"/><path d="M14.5 14l5 5M19.5 14l-5 5"/></symbol>
   </defs>
 </svg>
 
-<!-- ================= ЭКРАН СОЗДАНИЯ ХРАНИЛИЩА ================= -->
-<div id="scr-create" class="screen hidden">
-  <div class="card">
-    <div class="logo-row"><img src="logo.svg" alt="" class="logo"><h1>NoteClean</h1></div>
-    <div class="prof-row">
-      <select id="cr-profile" title="Текущий профиль"></select>
-      <button id="cr-newprof" class="ghost" type="button" title="Создать новый профиль (отдельное хранилище)"><svg class="btn-ico"><use href="#ico-plus"/></svg>Новый</button>
-    </div>
-    <p class="muted">Создайте хранилище. Пароль не покидает устройство. В режиме «без пароля» пароль не задаётся и не хранится — вход без пароля.</p>
-    <label class="check" id="cr-nopw-row"><input type="checkbox" id="cr-nopw"> Без пароля — вход без пароля (менее безопасно)</label>
-    <p class="muted small hidden" id="cr-nopw-hint">Профиль без пароля: пароль не задаётся и не хранится. Заметки открываются без пароля у любого, у кого есть доступ к папке data/ (включая резервную копию и перенос на другое устройство). DOCX экспортируется без пароля. Пароль можно задать позже в настройках.</p>
-    <label id="cr-pw1-row">Пароль <span class="muted">(минимум 8 символов)</span>
-      <input type="password" id="cr-pw1" autocomplete="new-password" spellcheck="false" autocapitalize="off" autocorrect="off">
-    </label>
-    <label id="cr-pw2-row">Повторите пароль
-      <input type="password" id="cr-pw2" autocomplete="new-password" spellcheck="false" autocapitalize="off" autocorrect="off">
-    </label>
-    <div id="cr-pw-strength" class="muted small"></div>
-    <label class="check" id="cr-kf-use-row"><input type="checkbox" id="cr-kf-use"> Дополнительный файл-ключ (второй фактор)</label>
-    <div id="cr-kf-row" class="hidden">
-      <label>Файл-ключ
-        <input type="file" id="cr-kf" accept="*/*">
-      </label>
-    </div>
-    <div id="cr-err" class="err hidden"></div>
-    <button id="cr-go" class="primary big">Создать хранилище</button>
-    <button id="cr-sync" class="ghost big" type="button"><svg class="btn-ico"><use href="#ico-sync"/></svg>Войти по синхронизации</button>
-    <button id="cr-import" class="ghost big" type="button" title="Импортировать резервную копию vault.nce"><svg class="btn-ico"><use href="#ico-download"/></svg>Войти по импорту</button>
-    <p class="muted small" id="cr-sync-hint">Профиль уже есть на другом устройстве? Его можно передать по Bluetooth</p>
-    <p class="muted small" id="cr-import-hint">Есть резервная копия vault.nce? Хранилище восстановится из неё</p>
-    <p class="muted small">AES-256-GCM, ключ из пароля через Argon2id. Без сети и телеметрии</p>
-  </div>
-</div>
+<!-- ================= СТАРТ: создание и вход =================
+     One screen with a shared mark; #scr-create and #scr-lock are its panes. -->
+<div id="start" class="start hidden">
+  <div class="start-inner">
+    <svg class="start-logo" viewBox="0 0 512 512" aria-hidden="true"><rect class="lg-tile" width="512" height="512" rx="115.2"/><g transform="translate(256.0,256.0)" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><line pathLength="1" class="lg-spoke" x1="0.00" y1="0.00" x2="0.00" y2="-222.21" stroke-width="15.87"/><line pathLength="1" class="lg-spoke" x1="0.00" y1="0.00" x2="146.61" y2="-84.65" stroke-width="15.87"/><line pathLength="1" class="lg-spoke" x1="0.00" y1="0.00" x2="146.61" y2="84.65" stroke-width="15.87"/><line pathLength="1" class="lg-spoke" x1="0.00" y1="0.00" x2="0.00" y2="169.30" stroke-width="15.87"/><line pathLength="1" class="lg-spoke" x1="0.00" y1="0.00" x2="-146.61" y2="84.65" stroke-width="15.87"/><line pathLength="1" class="lg-spoke" x1="0.00" y1="0.00" x2="-146.61" y2="-84.65" stroke-width="15.87"/><path pathLength="1" class="lg-ring" stroke-width="11.90" d="M0.00,-169.30 L5.29,-164.35 L10.65,-159.53 L16.08,-154.83 L21.59,-150.25 L27.16,-145.80 L32.81,-141.47 L38.52,-137.27 L44.31,-133.18 L50.17,-129.22 L56.10,-125.39 L62.10,-121.68 L68.18,-118.09 L74.32,-114.62 L80.54,-111.28 L86.83,-108.06 L93.18,-104.97 L99.61,-102.00 L106.12,-99.15 L112.69,-96.42 L119.33,-93.82 L126.05,-91.34 L132.83,-88.99 L139.69,-86.76 L146.62,-84.65 L146.62,-84.65 L144.98,-77.60 L143.48,-70.54 L142.13,-63.49 L140.92,-56.43 L139.85,-49.38 L138.92,-42.33 L138.14,-35.27 L137.50,-28.22 L137.00,-21.16 L136.64,-14.11 L136.43,-7.05 L136.36,0.00 L136.43,7.05 L136.64,14.11 L137.00,21.16 L137.50,28.22 L138.14,35.27 L138.92,42.33 L139.85,49.38 L140.92,56.43 L142.13,63.49 L143.48,70.54 L144.98,77.60 L146.62,84.65 L146.62,84.65 L139.69,86.76 L132.83,88.99 L126.05,91.34 L119.33,93.82 L112.69,96.42 L106.12,99.15 L99.61,102.00 L93.18,104.97 L86.83,108.06 L80.54,111.28 L74.32,114.62 L68.18,118.09 L62.10,121.68 L56.10,125.39 L50.17,129.22 L44.31,133.18 L38.52,137.27 L32.81,141.47 L27.16,145.80 L21.59,150.25 L16.08,154.83 L10.65,159.53 L5.29,164.35 L0.00,169.30 L0.00,169.30 L-5.29,164.35 L-10.65,159.53 L-16.08,154.83 L-21.59,150.25 L-27.16,145.80 L-32.81,141.47 L-38.52,137.27 L-44.31,133.18 L-50.17,129.22 L-56.10,125.39 L-62.10,121.68 L-68.18,118.09 L-74.32,114.62 L-80.54,111.28 L-86.83,108.06 L-93.18,104.97 L-99.61,102.00 L-106.12,99.15 L-112.69,96.42 L-119.33,93.82 L-126.05,91.34 L-132.83,88.99 L-139.69,86.76 L-146.62,84.65 L-146.62,84.65 L-144.98,77.60 L-143.48,70.54 L-142.13,63.49 L-140.92,56.43 L-139.85,49.38 L-138.92,42.33 L-138.14,35.27 L-137.50,28.22 L-137.00,21.16 L-136.64,14.11 L-136.43,7.05 L-136.36,-0.00 L-136.43,-7.05 L-136.64,-14.11 L-137.00,-21.16 L-137.50,-28.22 L-138.14,-35.27 L-138.92,-42.33 L-139.85,-49.38 L-140.92,-56.43 L-142.13,-63.49 L-143.48,-70.54 L-144.98,-77.60 L-146.62,-84.65 L-146.62,-84.65 L-139.69,-86.76 L-132.83,-88.99 L-126.05,-91.34 L-119.33,-93.82 L-112.69,-96.42 L-106.12,-99.15 L-99.61,-102.00 L-93.18,-104.97 L-86.83,-108.06 L-80.54,-111.28 L-74.32,-114.62 L-68.18,-118.09 L-62.10,-121.68 L-56.10,-125.39 L-50.17,-129.22 L-44.31,-133.18 L-38.52,-137.27 L-32.81,-141.47 L-27.16,-145.80 L-21.59,-150.25 L-16.08,-154.83 L-10.65,-159.53 L-5.29,-164.35 L0.00,-169.30 Z"/><path pathLength="1" class="lg-ring" stroke-width="11.90" d="M0.00,-111.10 L3.47,-107.86 L6.99,-104.69 L10.55,-101.61 L14.17,-98.60 L17.82,-95.68 L21.53,-92.84 L25.28,-90.08 L29.08,-87.40 L32.92,-84.80 L36.82,-82.29 L40.76,-79.85 L44.74,-77.50 L48.77,-75.22 L52.85,-73.03 L56.98,-70.92 L61.15,-68.88 L65.37,-66.93 L69.64,-65.07 L73.95,-63.28 L78.31,-61.57 L82.72,-59.94 L87.17,-58.40 L91.67,-56.94 L96.22,-55.55 L96.22,-55.55 L95.14,-50.92 L94.16,-46.29 L93.27,-41.66 L92.48,-37.03 L91.78,-32.41 L91.17,-27.78 L90.65,-23.15 L90.23,-18.52 L89.90,-13.89 L89.67,-9.26 L89.53,-4.63 L89.48,0.00 L89.53,4.63 L89.67,9.26 L89.90,13.89 L90.23,18.52 L90.65,23.15 L91.17,27.78 L91.78,32.41 L92.48,37.03 L93.27,41.66 L94.16,46.29 L95.14,50.92 L96.22,55.55 L96.22,55.55 L91.67,56.94 L87.17,58.40 L82.72,59.94 L78.31,61.57 L73.95,63.28 L69.64,65.07 L65.37,66.93 L61.15,68.88 L56.98,70.92 L52.85,73.03 L48.77,75.22 L44.74,77.50 L40.76,79.85 L36.82,82.29 L32.92,84.80 L29.08,87.40 L25.28,90.08 L21.53,92.84 L17.82,95.68 L14.17,98.60 L10.55,101.61 L6.99,104.69 L3.47,107.86 L0.00,111.10 L0.00,111.10 L-3.47,107.86 L-6.99,104.69 L-10.55,101.61 L-14.17,98.60 L-17.82,95.68 L-21.53,92.84 L-25.28,90.08 L-29.08,87.40 L-32.92,84.80 L-36.82,82.29 L-40.76,79.85 L-44.74,77.50 L-48.77,75.22 L-52.85,73.03 L-56.98,70.92 L-61.15,68.88 L-65.37,66.93 L-69.64,65.07 L-73.95,63.28 L-78.31,61.57 L-82.72,59.94 L-87.17,58.40 L-91.67,56.94 L-96.22,55.55 L-96.22,55.55 L-95.14,50.92 L-94.16,46.29 L-93.27,41.66 L-92.48,37.03 L-91.78,32.41 L-91.17,27.78 L-90.65,23.15 L-90.23,18.52 L-89.90,13.89 L-89.67,9.26 L-89.53,4.63 L-89.48,-0.00 L-89.53,-4.63 L-89.67,-9.26 L-89.90,-13.89 L-90.23,-18.52 L-90.65,-23.15 L-91.17,-27.78 L-91.78,-32.41 L-92.48,-37.03 L-93.27,-41.66 L-94.16,-46.29 L-95.14,-50.92 L-96.22,-55.55 L-96.22,-55.55 L-91.67,-56.94 L-87.17,-58.40 L-82.72,-59.94 L-78.31,-61.57 L-73.95,-63.28 L-69.64,-65.07 L-65.37,-66.93 L-61.15,-68.88 L-56.98,-70.92 L-52.85,-73.03 L-48.77,-75.22 L-44.74,-77.50 L-40.76,-79.85 L-36.82,-82.29 L-32.92,-84.80 L-29.08,-87.40 L-25.28,-90.08 L-21.53,-92.84 L-17.82,-95.68 L-14.17,-98.60 L-10.55,-101.61 L-6.99,-104.69 L-3.47,-107.86 L0.00,-111.10 Z"/><path pathLength="1" class="lg-ring" stroke-width="11.90" d="M0.00,-52.91 L1.65,-51.36 L3.33,-49.85 L5.03,-48.38 L6.75,-46.95 L8.49,-45.56 L10.25,-44.21 L12.04,-42.90 L13.85,-41.62 L15.68,-40.38 L17.53,-39.18 L19.41,-38.02 L21.31,-36.90 L23.23,-35.82 L25.17,-34.78 L27.13,-33.77 L29.12,-32.80 L31.13,-31.87 L33.16,-30.98 L35.22,-30.13 L37.29,-29.32 L39.39,-28.54 L41.51,-27.81 L43.65,-27.11 L45.82,-26.45 L45.82,-26.45 L45.31,-24.25 L44.84,-22.04 L44.42,-19.84 L44.04,-17.64 L43.70,-15.43 L43.41,-13.23 L43.17,-11.02 L42.97,-8.82 L42.81,-6.61 L42.70,-4.41 L42.63,-2.20 L42.61,0.00 L42.63,2.20 L42.70,4.41 L42.81,6.61 L42.97,8.82 L43.17,11.02 L43.41,13.23 L43.70,15.43 L44.04,17.64 L44.42,19.84 L44.84,22.04 L45.31,24.25 L45.82,26.45 L45.82,26.45 L43.65,27.11 L41.51,27.81 L39.39,28.54 L37.29,29.32 L35.22,30.13 L33.16,30.98 L31.13,31.87 L29.12,32.80 L27.13,33.77 L25.17,34.78 L23.23,35.82 L21.31,36.90 L19.41,38.02 L17.53,39.18 L15.68,40.38 L13.85,41.62 L12.04,42.90 L10.25,44.21 L8.49,45.56 L6.75,46.95 L5.03,48.38 L3.33,49.85 L1.65,51.36 L0.00,52.91 L0.00,52.91 L-1.65,51.36 L-3.33,49.85 L-5.03,48.38 L-6.75,46.95 L-8.49,45.56 L-10.25,44.21 L-12.04,42.90 L-13.85,41.62 L-15.68,40.38 L-17.53,39.18 L-19.41,38.02 L-21.31,36.90 L-23.23,35.82 L-25.17,34.78 L-27.13,33.77 L-29.12,32.80 L-31.13,31.87 L-33.16,30.98 L-35.22,30.13 L-37.29,29.32 L-39.39,28.54 L-41.51,27.81 L-43.65,27.11 L-45.82,26.45 L-45.82,26.45 L-45.31,24.25 L-44.84,22.04 L-44.42,19.84 L-44.04,17.64 L-43.70,15.43 L-43.41,13.23 L-43.17,11.02 L-42.97,8.82 L-42.81,6.61 L-42.70,4.41 L-42.63,2.20 L-42.61,-0.00 L-42.63,-2.20 L-42.70,-4.41 L-42.81,-6.61 L-42.97,-8.82 L-43.17,-11.02 L-43.41,-13.23 L-43.70,-15.43 L-44.04,-17.64 L-44.42,-19.84 L-44.84,-22.04 L-45.31,-24.25 L-45.82,-26.45 L-45.82,-26.45 L-43.65,-27.11 L-41.51,-27.81 L-39.39,-28.54 L-37.29,-29.32 L-35.22,-30.13 L-33.16,-30.98 L-31.13,-31.87 L-29.12,-32.80 L-27.13,-33.77 L-25.17,-34.78 L-23.23,-35.82 L-21.31,-36.90 L-19.41,-38.02 L-17.53,-39.18 L-15.68,-40.38 L-13.85,-41.62 L-12.04,-42.90 L-10.25,-44.21 L-8.49,-45.56 L-6.75,-46.95 L-5.03,-48.38 L-3.33,-49.85 L-1.65,-51.36 L0.00,-52.91 Z"/><circle class="lg-dot" cx="96.29" cy="-55.55" r="23.81" fill="#F26B4F" stroke="none"/></g></svg>
 
-<!-- ================= ЭКРАН БЛОКИРОВКИ ================= -->
-<div id="scr-lock" class="screen hidden">
-  <div class="card">
-    <div class="logo-row"><img src="logo.svg" alt="" class="logo"><h1>NoteClean</h1></div>
-    <div class="prof-row">
-      <select id="lk-profile" title="Текущий профиль"></select>
-      <button id="lk-newprof" class="ghost" type="button" title="Создать новый профиль (отдельное хранилище)"><svg class="btn-ico"><use href="#ico-plus"/></svg>Новый</button>
+    <!-- создание хранилища: приветствие → пароль -->
+    <div id="scr-create" class="screen hidden">
+      <button id="cr-who" class="who hidden" type="button" aria-haspopup="menu" title="Профиль"><span class="who-name" data-nc-notr></span><svg class="btn-ico"><use href="#ico-chevron-down"/></svg></button>
+
+      <div id="cr-step-welcome" class="step">
+        <h1>NoteClean</h1>
+        <p class="lede">Заметки, которые не покидают устройство</p>
+        <button id="cr-start" class="primary big" type="button" data-enter>Начать</button>
+        <div class="start-alt">
+          <button id="cr-import" class="link" type="button"><svg class="btn-ico"><use href="#ico-restore"/></svg>Восстановить из копии</button>
+          <button id="cr-sync" class="link" type="button"><svg class="btn-ico"><use href="#ico-devices"/></svg>Перенести с устройства</button>
+        </div>
+      </div>
+
+      <div id="cr-step-pw" class="step hidden">
+        <h1 id="cr-pw-title">Придумайте пароль</h1>
+        <p class="lede" id="cr-pw-lede">Он шифрует заметки. Восстановить его нельзя.</p>
+        <div id="cr-pw-group" class="field-group">
+          <input type="password" id="cr-pw1" placeholder="Пароль" aria-label="Пароль" autocomplete="new-password" spellcheck="false" autocapitalize="off" autocorrect="off">
+          <input type="password" id="cr-pw2" placeholder="Ещё раз" aria-label="Повторите пароль" autocomplete="new-password" spellcheck="false" autocapitalize="off" autocorrect="off">
+        </div>
+        <div id="cr-meter" class="meter" aria-hidden="true"><i></i></div>
+        <div id="cr-pw-strength" class="field-note"></div>
+        <label id="cr-kf-row" class="file-pick hidden"><input type="file" id="cr-kf" class="file-hidden" accept="*/*"><svg class="btn-ico"><use href="#ico-key"/></svg><span class="fp-name">Выбрать файл-ключ</span></label>
+        <div id="cr-err" class="err hidden"></div>
+        <button id="cr-go" class="primary big" type="button" data-enter>Создать хранилище</button>
+        <div class="step-foot">
+          <button id="cr-back" class="link" type="button"><svg class="btn-ico"><use href="#ico-chevron-left"/></svg>Назад</button>
+          <button id="cr-more" class="link" type="button" aria-expanded="false">Параметры</button>
+        </div>
+        <div id="cr-options" class="options hidden">
+          <label class="check" id="cr-kf-use-row"><input type="checkbox" id="cr-kf-use"> Файл-ключ как второй фактор</label>
+          <label class="check" id="cr-nopw-row"><input type="checkbox" id="cr-nopw"> Без пароля</label>
+        </div>
+      </div>
     </div>
-    <label id="lk-pw-row">Пароль
-      <input type="password" id="lk-pw" autocomplete="current-password" spellcheck="false" autocapitalize="off" autocorrect="off">
-    </label>
-    <div id="lk-kf-row" class="hidden">
-      <label>Файл-ключ
-        <input type="file" id="lk-kf" accept="*/*">
-      </label>
+
+    <!-- вход -->
+    <div id="scr-lock" class="screen hidden">
+      <button id="lk-who" class="who" type="button" aria-haspopup="menu" title="Профиль"><span class="who-name" data-nc-notr></span><svg class="btn-ico"><use href="#ico-chevron-down"/></svg></button>
+      <div id="lk-pw-row" class="pw-pill">
+        <input type="password" id="lk-pw" placeholder="Пароль" aria-label="Пароль" autocomplete="current-password" spellcheck="false" autocapitalize="off" autocorrect="off">
+        <button id="lk-go" class="pw-go" type="button" title="Войти" aria-label="Войти" data-enter><svg class="btn-ico"><use href="#ico-arrow"/></svg></button>
+      </div>
+      <label id="lk-kf-row" class="file-pick hidden"><input type="file" id="lk-kf" class="file-hidden" accept="*/*"><svg class="btn-ico"><use href="#ico-key"/></svg><span class="fp-name">Выбрать файл-ключ</span></label>
+      <button id="lk-nopw" class="primary big hidden" type="button" data-enter>Открыть</button>
+      <div id="lk-err" class="field-note err-note hidden" role="alert"></div>
+      <button id="lk-bio" class="link hidden" type="button"><svg class="btn-ico"><use href="#ico-fingerprint"/></svg>Вход по биометрии</button>
     </div>
-    <div id="lk-err" class="err hidden"></div>
-    <button id="lk-go" class="primary big">Войти</button>
-    <button id="lk-nopw" class="primary big hidden" type="button">Войти без пароля</button>
-    <button id="lk-bio" class="ghost big hidden" type="button">Вход по биометрии</button>
-    <p class="muted small" id="lk-hint">Хранилище зашифровано. Автоблокировка — через 1 час бездействия.</p>
   </div>
 </div>
 <input type="file" id="start-import-file" class="hidden" accept=".nce,*/*">
@@ -101,6 +127,7 @@
   <aside id="sidebar">
     <div class="logo-row"><img src="logo.svg" alt="" class="logo"><span class="brand nav-label">NoteClean</span></div>
     <nav>
+      <span class="nav-pill" aria-hidden="true"></span>
       <button data-view="notes" class="active" title="Заметки"><svg class="ico"><use href="#ico-notes"/></svg><span class="nav-label" data-short="Заметки">Заметки</span></button>
       <button data-view="sheets" title="Таблицы"><svg class="ico"><use href="#ico-table"/></svg><span class="nav-label" data-short="Табл.">Таблицы</span></button>
       <button data-view="graph" title="Паутина"><svg class="ico"><use href="#ico-web"/></svg><span class="nav-label" data-short="Паутина">Паутина</span></button>
@@ -121,46 +148,46 @@
         <div id="folder-list"></div>
         <div class="panel-title">Теги</div>
         <div id="tag-list"></div>
-        <button id="folder-archive" class="ghost"><svg class="btn-ico"><use href="#ico-download"/></svg>Архив <span id="archive-count" class="muted"></span></button>
+        <button id="folder-archive" class="ghost"><svg class="btn-ico"><use href="#ico-archive"/></svg>Архив <span id="archive-count" class="muted"></span></button>
         <button id="folder-trash" class="ghost"><svg class="btn-ico"><use href="#ico-trash"/></svg>Корзина <span id="trash-count" class="muted"></span></button>
       </div>
       <div class="splitter" data-split="notes-folders" title="Тяните для изменения ширины"></div>
       <div class="notes-list panel">
         <div class="list-head">
-          <input id="notes-search" type="search" placeholder="Поиск…">
-          <button id="btn-import-notes" class="ghost" title="Импорт заметок из TXT или DOCX">Импорт</button>
+          <span class="search"><svg class="btn-ico"><use href="#ico-search"/></svg><input id="notes-search" type="search" placeholder="Поиск"></span>
+          <button id="btn-import-notes" class="icon-btn" title="Импорт заметок из TXT или DOCX" aria-label="Импорт заметок"><svg class="btn-ico"><use href="#ico-download"/></svg></button>
           <button id="btn-new-note" class="primary"><svg class="btn-ico"><use href="#ico-plus"/></svg>Новая</button>
         </div>
         <input type="file" id="note-import-file" class="file-hidden" tabindex="-1" aria-hidden="true" multiple
                accept=".txt,.md,.docx,text/plain,text/markdown,application/vnd.openxmlformats-officedocument.wordprocessingml.document">
         <div id="note-cards" class="cards"></div>
-        <div id="notes-empty" class="empty hidden">Пока пусто. Создайте первую заметку.</div>
+        <div id="notes-empty" class="empty hidden">Заметок пока нет</div>
       </div>
       <div class="splitter" data-split="notes-list" title="Тяните для изменения ширины"></div>
       <div class="notes-editor panel">
         <div id="editor-empty" class="empty">Выберите заметку слева</div>
         <div id="editor" class="hidden">
-          <button id="ed-back" class="ghost ed-back">← К списку</button>
+          <button id="ed-back" class="link ed-back"><svg class="btn-ico"><use href="#ico-chevron-left"/></svg>Заметки</button>
           <input id="note-title" class="title-input" placeholder="Заголовок">
           <div class="ed-row">
             <button id="note-pin" class="icon-btn" title="Закрепить"><svg class="btn-ico"><use href="#ico-pin"/></svg></button>
             <button id="note-preview" class="icon-btn" title="Предпросмотр Markdown"><svg class="btn-ico"><use href="#ico-eye"/></svg></button>
-            <button id="note-arch" class="icon-btn" title="В архив"><svg class="btn-ico"><use href="#ico-download"/></svg></button>
+            <button id="note-arch" class="icon-btn" title="В архив"><svg class="btn-ico"><use href="#ico-archive"/></svg></button>
             <button id="note-del" class="icon-btn danger" title="В корзину"><svg class="btn-ico"><use href="#ico-trash"/></svg></button>
           </div>
           <!-- тулбар форматирования -->
           <div id="note-fmt" class="fmt-bar" role="toolbar" aria-label="Форматирование текста">
-            <button class="icon-btn" data-fmt="bold" title="Жирный (Ctrl+B)"><b>Ж</b></button>
-            <button class="icon-btn" data-fmt="italic" title="Курсив (Ctrl+I)"><i>К</i></button>
-            <button class="icon-btn" data-fmt="underline" title="Подчёркнутый (Ctrl+U)"><u>Ч</u></button>
-            <button class="icon-btn" data-fmt="strike" title="Зачёркнутый"><s>З</s></button>
+            <button class="icon-btn" data-fmt="bold" title="Жирный (Ctrl+B)" aria-label="Жирный (Ctrl+B)"><svg class="btn-ico"><use href="#ico-bold"/></svg></button>
+            <button class="icon-btn" data-fmt="italic" title="Курсив (Ctrl+I)" aria-label="Курсив (Ctrl+I)"><svg class="btn-ico"><use href="#ico-italic"/></svg></button>
+            <button class="icon-btn" data-fmt="underline" title="Подчёркнутый (Ctrl+U)" aria-label="Подчёркнутый (Ctrl+U)"><svg class="btn-ico"><use href="#ico-underline"/></svg></button>
+            <button class="icon-btn" data-fmt="strike" title="Зачёркнутый" aria-label="Зачёркнутый"><svg class="btn-ico"><use href="#ico-strike"/></svg></button>
             <span class="fmt-sep" aria-hidden="true"></span>
-            <button class="icon-btn" data-fmt="heading" title="Заголовок">H</button>
-            <button class="icon-btn" data-fmt="highlight" title="Выделение цветом (==текст==)">==</button>
-            <button class="icon-btn" data-fmt="case" title="Регистр: ПРОПИСНЫЕ ↔ строчные (aA)">aA</button>
+            <button class="icon-btn" data-fmt="heading" title="Заголовок" aria-label="Заголовок"><svg class="btn-ico"><use href="#ico-heading"/></svg></button>
+            <button class="icon-btn" data-fmt="highlight" title="Выделение цветом (==текст==)" aria-label="Выделение цветом (==текст==)"><svg class="btn-ico"><use href="#ico-highlight"/></svg></button>
+            <button class="icon-btn" data-fmt="case" title="Регистр: ПРОПИСНЫЕ ↔ строчные (aA)" aria-label="Регистр: ПРОПИСНЫЕ ↔ строчные (aA)"><svg class="btn-ico"><use href="#ico-case"/></svg></button>
             <button class="icon-btn" data-fmt="link" title="Ссылка [текст](адрес)"><svg class="btn-ico"><use href="#ico-link"/></svg></button>
             <button class="icon-btn" data-fmt="image" title="Вставить изображение…"><svg class="btn-ico"><use href="#ico-image"/></svg></button>
-            <button class="icon-btn" data-fmt="clear" title="Очистить форматирование">Tx</button>
+            <button class="icon-btn" data-fmt="clear" title="Очистить форматирование" aria-label="Очистить форматирование"><svg class="btn-ico"><use href="#ico-clear"/></svg></button>
           </div>
           <textarea id="note-body" placeholder="Текст заметки. Поддерживается Markdown: # заголовок, **жирный**, `код`, - список."></textarea>
           <input type="file" id="note-img-file" accept="image/*" class="file-hidden" tabindex="-1" aria-hidden="true">
@@ -183,14 +210,14 @@
         </div>
         <div class="graph-toolbar">
           <div class="graph-search-wrap">
-            <input id="graph-search" type="search" placeholder="Найти узел…" autocomplete="off">
+            <span class="search"><svg class="btn-ico"><use href="#ico-search"/></svg><input id="graph-search" type="search" placeholder="Найти узел" autocomplete="off"></span>
             <div id="g-results" class="graph-results hidden"></div>
           </div>
           <button id="g-add" class="primary" title="Новый узел (N)"><svg class="btn-ico"><use href="#ico-plus"/></svg>Узел</button>
           <button id="g-link" class="ghost" title="Связь от выбранного узла (L)"><svg class="btn-ico"><use href="#ico-link"/></svg><span class="lbl">Соединить</span></button>
           <button id="g-fit" class="ghost" title="Вписать целиком (0)" aria-label="Вписать целиком"><svg class="btn-ico"><use href="#ico-fit"/></svg></button>
-          <button id="g-layout" class="ghost" title="Вид паутины: дерево / карта (T)">Дерево</button>
-          <button id="g-help" class="ghost" title="Горячие клавиши (?)">?</button>
+          <button id="g-layout" class="ghost" title="Вид паутины: дерево / карта (T)"><svg class="btn-ico"><use href="#ico-tree"/></svg><span class="lbl">Дерево</span></button>
+          <button id="g-help" class="ghost" title="Горячие клавиши (?)" aria-label="Горячие клавиши"><svg class="btn-ico"><use href="#ico-help"/></svg></button>
           <span id="g-mode" class="muted small"></span>
         </div>
         </div>
@@ -214,7 +241,7 @@
       <div id="g-inspector" class="graph-inspector panel hidden">
         <div id="gi-head">
           <span id="gi-pill" class="pill">Узел</span>
-          <button id="gi-close" class="icon-btn" title="Закрыть">✕</button>
+          <button id="gi-close" class="icon-btn" title="Закрыть" aria-label="Закрыть"><svg class="btn-ico"><use href="#ico-close"/></svg></button>
         </div>
         <label>Название <input id="gi-label"></label>
         <label>Тип
@@ -247,7 +274,7 @@
         </div>
         <div id="sheet-cards" class="cards"></div>
         <div id="sheets-empty" class="empty hidden">
-          <div>Таблиц нет. Создайте первую — как лист в Excel.</div>
+          <div>Таблиц пока нет</div>
           <button id="btn-new-sheet-empty" class="primary" type="button"><svg class="btn-ico"><use href="#ico-plus"/></svg>Создать таблицу</button>
         </div>
       </div>
@@ -255,19 +282,19 @@
       <div class="panel sheets-detail">
         <div id="sheet-empty" class="empty">Выберите таблицу слева</div>
         <div id="sheet-view" class="hidden">
-          <button id="sh-back" class="ghost ed-back">← К списку</button>
+          <button id="sh-back" class="link ed-back"><svg class="btn-ico"><use href="#ico-chevron-left"/></svg>Таблицы</button>
           <div class="sheet-head">
             <input id="sheet-title" class="title-input" placeholder="Название таблицы">
-            <button id="sheet-del" class="icon-btn danger" type="button" title="Удалить таблицу">✕</button>
+            <button id="sheet-del" class="icon-btn danger" type="button" title="Удалить таблицу" aria-label="Удалить таблицу"><svg class="btn-ico"><use href="#ico-trash"/></svg></button>
           </div>
           <div class="sheet-tools">
             <button id="sheet-add-row" class="ghost" type="button" title="Добавить строку внизу"><svg class="btn-ico"><use href="#ico-plus"/></svg>Строка</button>
             <button id="sheet-add-col" class="ghost" type="button" title="Добавить столбец справа"><svg class="btn-ico"><use href="#ico-plus"/></svg>Столбец</button>
-            <button id="sheet-del-row" class="ghost" type="button" title="Удалить последнюю строку">− Строка</button>
-            <button id="sheet-del-col" class="ghost" type="button" title="Удалить последний столбец">− Столбец</button>
+            <button id="sheet-del-row" class="ghost" type="button" title="Удалить последнюю строку"><svg class="btn-ico"><use href="#ico-minus"/></svg>Строка</button>
+            <button id="sheet-del-col" class="ghost" type="button" title="Удалить последний столбец"><svg class="btn-ico"><use href="#ico-minus"/></svg>Столбец</button>
           </div>
           <div class="tbl-wrap sheet-wrap"><div class="tbl-grid" id="sheet-grid"></div></div>
-          <p class="muted small" id="sheet-formula-hint">Формулы: =A1+B1, =SUM(A1:A5), =AVERAGE(A1:A5), =MIN(A1:A5), =MAX(A1:A5), =COUNT(A1:A5), =PRODUCT(A1:A5), =ROUND(A1;2), =ABS(A1), =SQRT(A1), =IF(A1>10;1;0). В ячейке виден результат, формула — при нажатии на ячейку.</p>
+          <p class="muted small" id="sheet-formula-hint" title="=A1+B1, =SUM, =AVERAGE, =MIN, =MAX, =COUNT, =PRODUCT, =ROUND, =ABS, =SQRT, =IF">Формулы как в Excel: =SUM(A1:A5)</p>
         </div>
       </div>
     </section>
@@ -277,7 +304,7 @@
       <div class="sync-col">
         <div class="panel sync-card">
           <div class="panel-title">Синхронизация по Bluetooth</div>
-          <p class="muted">Только по кнопке — никаких фоновых режимов. Первое сопряжение требует сверки кода на обоих устройствах, дальше — без вопросов.</p>
+          <p class="muted">Только по кнопке. При первом сопряжении сверьте код на обоих устройствах.</p>
           <button id="sync-go" class="primary big"><svg class="btn-ico"><use href="#ico-sync"/></svg>Синхронизировать</button>
           <button id="sync-all" class="ghost small">Показать все Bluetooth-устройства</button>
           <div id="sync-status" class="sync-status"></div>
@@ -286,11 +313,11 @@
         <div class="panel">
           <div class="panel-title">Доверенные устройства</div>
           <div id="trusted-list"></div>
-          <div id="trusted-empty" class="muted small">Пока нет. Появятся после первого подтверждённого сопряжения.</div>
+          <div id="trusted-empty" class="muted small">Пока нет</div>
         </div>
         <div class="panel">
           <div class="panel-title">Передать профиль</div>
-          <p class="muted small">Отправить зашифрованное хранилище на другое устройство — чтобы войти в этот профиль на новом устройстве. Пароль не передаётся: его вводят на принимающей стороне.</p>
+          <p class="muted small">Зашифрованное хранилище уходит на другое устройство. Пароль не передаётся.</p>
           <button id="sync-send" class="ghost"><svg class="btn-ico"><use href="#ico-upload"/></svg>Передать профиль</button>
           <button id="sync-send-all" class="ghost small">Показать все Bluetooth-устройства</button>
         </div>
@@ -309,28 +336,23 @@
 
         <div class="panel">
           <div class="panel-title">Смена пароля</div>
-          <p class="muted small">
-            Введите текущий пароль и дважды новый. Данные перешифровываются новым ключом
-            (AES-256-GCM, ключ из пароля через Argon2id) — старый пароль перестанет работать.
-            Заметки, паутины, таблицы и журнал сохранятся.
-          </p>
           <p class="muted small" id="st-kf-state"></p>
           <label id="st-old-pw-row">Текущий пароль <input type="password" id="st-old-pw" autocomplete="current-password" spellcheck="false" autocapitalize="off" autocorrect="off"></label>
           <div id="st-old-kf-row" class="hidden">
-            <label>Текущий файл-ключ <input type="file" id="st-old-kf"></label>
+            <label class="file-pick"><input type="file" id="st-old-kf" class="file-hidden"><svg class="btn-ico"><use href="#ico-key"/></svg><span class="fp-name">Текущий файл-ключ</span></label>
           </div>
           <label>Новый пароль <span class="muted">(минимум 8 символов)</span>
             <input type="password" id="st-new-pw" autocomplete="new-password" spellcheck="false" autocapitalize="off" autocorrect="off"></label>
           <label>Повторите новый пароль <input type="password" id="st-new-pw2" autocomplete="new-password" spellcheck="false" autocapitalize="off" autocorrect="off"></label>
           <div id="st-pw-strength" class="muted small"></div>
-          <label>Ключ-файл (второй фактор)
+          <label>Файл-ключ (второй фактор)
             <select id="st-kf-choice">
               <option value="keep">Оставить как есть</option>
               <option value="off">Выключить</option>
               <option value="new">Выбрать новый файл</option>
             </select>
           </label>
-          <div id="st-new-kf-row" class="hidden"><label>Новый файл-ключ <input type="file" id="st-new-kf"></label></div>
+          <div id="st-new-kf-row" class="hidden"><label class="file-pick"><input type="file" id="st-new-kf" class="file-hidden"><svg class="btn-ico"><use href="#ico-key"/></svg><span class="fp-name">Новый файл-ключ</span></label></div>
           <div id="st-err" class="err hidden"></div>
           <button id="st-apply-sec" class="primary">Сменить пароль</button>
         </div>
@@ -354,7 +376,7 @@
             </label>
             <div id="st-autolock-err" class="err hidden"></div>
           </div>
-          <p class="muted small" id="st-autolock-note">На Android это же значение применяется после бездействия и после сворачивания приложения.</p>
+          <p class="muted small" id="st-autolock-note">На Android — и после сворачивания приложения.</p>
         </div>
 
         <div class="panel">
@@ -373,8 +395,7 @@
               <option value="large">Крупные — удобнее читать</option>
             </select>
           </label>
-          <p class="muted small">На Windows карточки идут списком; на телефоне — сеткой.</p>
-        </div>
+                  </div>
 
         <div class="panel">
           <div class="panel-title">Язык интерфейса</div>
@@ -384,29 +405,23 @@
               <option value="en">English</option>
             </select>
           </label>
-          <p class="muted small">Выбор сохраняется и применяется при следующем запуске. Заметки не переводятся.</p>
-        </div>
+                  </div>
 
         <div class="panel" id="st-links-panel">
           <div class="panel-title">Ссылки</div>
-          <p class="muted small">Ссылки из заметок открываются в системном браузере. Перед открытием показывается адрес ссылки.</p>
-          <label class="check"><input type="checkbox" id="st-link-confirm"> Спрашивать перед открытием ссылок</label>
+                    <label class="check"><input type="checkbox" id="st-link-confirm"> Спрашивать перед открытием ссылок</label>
           <div id="st-link-note" class="muted small"></div>
         </div>
 
         <div class="panel hidden" id="st-bio-panel">
           <div class="panel-title">Вход по биометрии</div>
-          <p class="muted small">Отпечаток/лицо разблокирует профиль без ввода пароля. Пароль хранится
-            в зашифрованном виде в Android Keystore и защищён биометрией устройства.</p>
-          <label class="check"><input type="checkbox" id="st-bio"> Включить вход по биометрии</label>
+                    <label class="check"><input type="checkbox" id="st-bio"> Включить вход по биометрии</label>
           <div id="st-bio-note" class="muted small"></div>
         </div>
 
         <div class="panel hidden" id="st-capture-panel">
           <div class="panel-title">Скриншоты и запись экрана</div>
-          <p class="muted small">По умолчанию запрещены: содержимое нельзя снять скриншотом и увидеть
-            в списке недавних приложений. Включите, чтобы показать, как работает приложение.</p>
-          <label class="check"><input type="checkbox" id="st-capture"> Разрешить скриншоты и запись экрана</label>
+                    <label class="check"><input type="checkbox" id="st-capture"> Разрешить скриншоты и запись экрана</label>
           <div id="st-capture-note" class="muted small"></div>
         </div>
 
@@ -419,8 +434,7 @@
         <div class="panel">
           <div class="panel-title">Журнал действий</div>
           <label class="check"><input type="checkbox" id="st-log-on"> Записывать действия в профиле</label>
-          <p class="muted small">Только типы действий и время — без текста заметок. Хранится в профиле,
-            синхронизируется и шифруется вместе с ним.</p>
+          <p class="muted small">Только типы действий и время, без текста заметок.</p>
           <div id="st-log-list" class="log"></div>
           <div class="ed-row">
             <button id="st-log-clear" class="ghost">Очистить журнал</button>
@@ -430,7 +444,7 @@
 
         <div class="panel">
           <div class="panel-title">Резервная копия</div>
-          <p class="muted small" id="st-backup-note">Файл копии полностью зашифрован — открывается только вашим паролем. На Android сохраняется в Download/NoteClean (приложение «Файлы» → Загрузки → NoteClean), на Windows — в data/exports рядом с exe.</p>
+          <p class="muted small" id="st-backup-note">Копия зашифрована и открывается только вашим паролем.</p>
           <div class="ed-row">
             <button id="st-export" class="ghost"><svg class="btn-ico"><use href="#ico-upload"/></svg>Экспорт vault.nce</button>
             <button id="st-import" class="ghost"><svg class="btn-ico"><use href="#ico-download"/></svg>Импорт vault.nce</button>
@@ -451,10 +465,7 @@
 
         <div class="panel">
           <div class="panel-title">Экспорт данных (читаемые форматы)</div>
-          <p class="muted small">
-            Заметки выгружаются обычными файлами — можно открыть в Блокноте, Word или любом редакторе.
-            <span class="mono" id="ex-path-hint"></span>
-          </p>
+          <p class="muted small"><span class="mono" id="ex-path-hint"></span></p>
           <div class="ed-row">
             <button id="ex-txt" class="ghost">TXT</button>
             <button id="ex-md" class="ghost">Markdown</button>
@@ -471,9 +482,7 @@
 
         <div class="panel">
           <div class="panel-title">О приложении</div>
-          <p class="muted small">
-            NoteClean работает без сети и не собирает телеметрию. Шифрование AES-256-GCM, ключ из пароля — Argon2id (64 МиБ, t=3), при нехватке памяти — PBKDF2-SHA512 (600 000 итераций). Синхронизация только вручную, по Bluetooth LE; первое сопряжение подтверждается 8-символьным кодом.
-          </p>
+          <p class="muted small">Без сети и телеметрии. AES-256-GCM, ключ из пароля через Argon2id.</p>
           <p class="muted small">Версия приложения: <span id="st-appver" class="mono"></span> · версия данных: NoteCleanVault v1. Идентичность устройства: <span id="st-devid" class="mono"></span></p>
           <p class="muted small" id="st-feedback">Обратная связь: через Issues репозитория.</p>
           <p class="muted credit">
@@ -483,10 +492,7 @@
 
         <div class="panel">
           <div class="panel-title">Профили</div>
-          <p class="muted small">
-            Текущий профиль «<b id="st-prof-name"></b>». Удалить — стирает хранилище
-            профиля насовсем (с подтверждением паролем). Остальные профили не затрагиваются.
-          </p>
+          <p class="muted small">Текущий профиль «<b id="st-prof-name"></b>». Удаление стирает его хранилище насовсем.</p>
           <div class="ed-row">
             <button id="st-del-profile" class="danger">Удалить профиль…</button>
           </div>

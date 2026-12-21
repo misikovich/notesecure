@@ -353,7 +353,9 @@
       close: function () {
         if (closed) return;
         closed = true;
-        back.remove();
+        back.classList.add('closing');
+        back.style.pointerEvents = 'none';
+        setTimeout(function () { back.remove(); }, 160);
         document.removeEventListener('keydown', onKey);
         if (opts.onClose) opts.onClose();
       },
@@ -363,7 +365,8 @@
     /* Esc закрывает верхнюю модалку (клавиатура должна работать везде) */
     function onKey(e) {
       if (e.key !== 'Escape' || opts.closable === false) return;
-      if ($('modals').lastElementChild !== back) return;
+      var open = $('modals').querySelectorAll('.modal-back:not(.closing)');
+      if (open[open.length - 1] !== back) return;
       e.preventDefault();
       api.close();
     }
@@ -525,23 +528,61 @@
   };
 
   /* ============ Экраны ============ */
+  /* Экраны: старт (#start с панелями create/lock) и приложение.
+   * Вход: старт растворяется поверх приложения, приложение «подъезжает»;
+   * панели старта прячутся только после анимации. */
+  var showTimer = null;
+  function reducedMotion() {
+    try { return global.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) { return false; }
+  }
   function show(name) {
+    var start = $('start'), app = $('app');
+    clearTimeout(showTimer);
+    start.classList.remove('leaving');
+    app.classList.remove('arriving');
+    if (name === 'app') {
+      var fromStart = !start.classList.contains('hidden');
+      app.classList.remove('hidden');
+      var done = function () {
+        start.classList.add('hidden');
+        start.classList.remove('leaving');
+        app.classList.remove('arriving');
+        $('scr-create').classList.add('hidden');
+        $('scr-lock').classList.add('hidden');
+      };
+      if (fromStart && !reducedMotion()) {
+        start.classList.add('leaving');
+        app.classList.add('arriving');
+        showTimer = setTimeout(done, 460);
+      } else done();
+      requestAnimationFrame(App.moveNavPill);
+      return;
+    }
+    var wasHidden = start.classList.contains('hidden');
     $('scr-create').classList.toggle('hidden', name !== 'create');
     $('scr-lock').classList.toggle('hidden', name !== 'lock');
-    $('app').classList.toggle('hidden', name !== 'app');
+    app.classList.add('hidden');
+    start.classList.remove('hidden');
+    if (wasHidden) {
+      start.classList.remove('entering');
+      void start.offsetWidth;
+      start.classList.add('entering');
+    }
   }
 
-  function fmtDur(sec) {
-    if (sec % 3600 === 0 && sec >= 3600) return sec / 3600 + ' ч';
-    if (sec % 60 === 0 && sec >= 60) return sec / 60 + ' мин';
-    return sec + ' сек';
+  /* короткая «тряска» поля при ошибке, как в окне входа macOS */
+  function shake(el) {
+    if (!el) return;
+    el.classList.remove('shake');
+    void el.offsetWidth;
+    el.classList.add('shake');
   }
+  App.shake = shake;
 
   /* Вид экрана блокировки по текущему профилю: «без пароля» — только кнопка
    * «Войти без пароля» и честная подсказка; обычный — поле пароля/ключа. */
   function refreshLockMode(header, autoBio) {
     var nopw = App.isPasswordless();
-    var legacyAuto = nopw && !!App.autoKey();
     $('lk-pw-row').classList.toggle('hidden', nopw);
     $('lk-go').classList.toggle('hidden', nopw);
     $('lk-nopw').classList.toggle('hidden', !nopw);
@@ -549,15 +590,6 @@
     else if (nopw) $('lk-kf-row').classList.add('hidden');
     if (nopw) $('lk-bio').classList.add('hidden');
     else if (App.refreshBioButton) App.refreshBioButton(!!autoBio);
-    /* подсказка об автоблокировке — по фактическому значению (по умолчанию 1 час) */
-    var sec = App.autoLockSec == null ? 3600 : App.autoLockSec;
-    $('lk-hint').textContent = nopw
-      ? (legacyAuto
-          ? 'Профиль без пароля: ключ хранится рядом с файлом данных — доступ к папке данные/ = доступ к заметкам. Пароль можно задать в настройках.'
-          : 'Профиль без пароля: пароль не задан и не требуется; доступ к папке данные/ = доступ к заметкам. Пароль можно задать в настройках.')
-      : 'Хранилище зашифровано. ' + (sec
-          ? 'Автоблокировка — через ' + fmtDur(sec) + ' бездействия.'
-          : 'Автоблокировка отключена.');
     return nopw;
   }
 
@@ -603,6 +635,7 @@
     show('lock');
     $('lk-err').classList.add('hidden');
     $('lk-pw').value = '';
+    resetFilePick($('lk-kf'));
     /* автопредложение биометрии (№29) — один раз, до/независимо от чтения
      * заголовка; после чтения только обновляем видимость без повторного клика */
     refreshLockMode(null, true);
@@ -650,37 +683,80 @@
     show('create');
     App._vaultCache = null;
     $('cr-err').classList.add('hidden');
+    crStep('welcome');
+  }
+
+  /* Шаги экрана создания: приветствие → пароль */
+  function crStep(name, back) {
+    var w = $('cr-step-welcome'), p = $('cr-step-pw');
+    var on = name === 'pw' ? p : w, off = name === 'pw' ? w : p;
+    off.classList.add('hidden');
+    on.classList.remove('hidden', 'in-fwd', 'in-back');
+    void on.offsetWidth;
+    on.classList.add(back ? 'in-back' : 'in-fwd');
+    $('cr-err').classList.add('hidden');
+    setTimeout(function () {
+      if (on.classList.contains('hidden')) return;
+      /* фокус только в поле ввода: кнопкам кольцо фокуса без клавиатуры ни к чему */
+      if (name !== 'pw' || $('cr-nopw').checked) return;
+      try { $('cr-pw1').focus({ preventScroll: true }); } catch (e) { /* ignore */ }
+    }, 80);
   }
 
   /* ============ Создание ============ */
   function initCreate() {
+    $('cr-start').onclick = function () { crStep('pw'); };
+    $('cr-back').onclick = function () { crStep('welcome', true); };
+    $('cr-more').onclick = function () {
+      var box = $('cr-options');
+      var open = box.classList.contains('hidden');
+      box.classList.toggle('hidden', !open);
+      this.setAttribute('aria-expanded', open ? 'true' : 'false');
+    };
     $('cr-kf-use').onchange = function () {
       $('cr-kf-row').classList.toggle('hidden', !this.checked || $('cr-nopw').checked);
     };
-    $('cr-nopw').onchange = function () {
-      var nopw = this.checked;
-      ['cr-pw1-row', 'cr-pw2-row', 'cr-pw-strength', 'cr-kf-use-row'].forEach(function (id) {
+    function applyNoPw() {
+      var nopw = $('cr-nopw').checked;
+      ['cr-pw-group', 'cr-meter', 'cr-pw-strength', 'cr-kf-use-row'].forEach(function (id) {
         $(id).classList.toggle('hidden', nopw);
       });
-      $('cr-nopw-hint').classList.toggle('hidden', !nopw);
-      $('cr-kf-row').classList.add('hidden');
-      if (!nopw && $('cr-kf-use').checked) $('cr-kf-row').classList.remove('hidden');
-    };
-    /* индикатор сложности пароля на экране создания (U.pwStrength) */
+      $('cr-pw-title').textContent = nopw ? 'Без пароля' : 'Придумайте пароль';
+      $('cr-pw-lede').textContent = nopw
+        ? 'Заметки откроет любой, у кого есть доступ к файлам приложения. Пароль можно задать позже.'
+        : 'Он шифрует заметки. Восстановить его нельзя.';
+      $('cr-kf-row').classList.toggle('hidden', nopw || !$('cr-kf-use').checked);
+    }
+    $('cr-nopw').onchange = applyNoPw;
+    /* индикатор сложности пароля: полоска + короткая подпись (U.pwStrength) */
     var crPw1 = $('cr-pw1');
     var crStrength = $('cr-pw-strength');
+    var crMeter = $('cr-meter');
     function updateCrStrength() {
-      if (!crStrength) return;
-      var v = crPw1 ? crPw1.value : '';
-      if (!v) { crStrength.textContent = ''; crStrength.className = 'muted small'; return; }
+      var v = crPw1.value;
+      if (!v) {
+        crStrength.textContent = '';
+        crStrength.className = 'field-note';
+        crMeter.removeAttribute('data-level');
+        if (!$('cr-nopw').checked) crMeter.classList.add('idle');
+        return;
+      }
+      crMeter.classList.remove('idle');
       var s = U.pwStrength(v);
+      var level = !s.ok ? 0 : s.score >= 5 ? 4 : s.score >= 4 ? 3 : s.score >= 3 ? 2 : 1;
+      crMeter.setAttribute('data-level', String(level));
       crStrength.textContent = s.label;
-      crStrength.className = s.ok ? 'muted small' : 'err small';
+      crStrength.className = 'field-note' + (s.ok ? '' : ' bad');
     }
-    if (crPw1) crPw1.addEventListener('input', updateCrStrength);
+    crPw1.addEventListener('input', updateCrStrength);
+    updateCrStrength();
     $('cr-go').onclick = function () {
       var err = $('cr-err');
-      function fail(msg) { err.textContent = msg; err.classList.remove('hidden'); }
+      function fail(msg) {
+        err.textContent = msg;
+        err.classList.remove('hidden');
+        shake($('cr-nopw').checked ? err : $('cr-pw-group'));
+      }
       var noPw = $('cr-nopw').checked;
       /* без пароля: пароль не задаётся вообще (пустой) — никакого секрета
        * рядом с файлом не хранится, хранилище открывается без пароля */
@@ -720,12 +796,13 @@
         return App.setNoPassword(noPw);
       }).then(function () {
         $('cr-pw1').value = ''; $('cr-pw2').value = '';
-        if (typeof updateCrStrength === 'function') updateCrStrength();
         $('cr-nopw').checked = false;
-        ['cr-pw1-row', 'cr-pw2-row', 'cr-kf-use-row'].forEach(function (id) {
-          $(id).classList.remove('hidden');
-        });
-        $('cr-nopw-hint').classList.add('hidden');
+        $('cr-kf-use').checked = false;
+        resetFilePick($('cr-kf'));
+        applyNoPw();
+        updateCrStrength();
+        $('cr-options').classList.add('hidden');
+        $('cr-more').setAttribute('aria-expanded', 'false');
         /* store создаём только после записи файлов и перед enterApp: иначе
          * UI успевал показать App.store !== null до сброса/отрисовки модулей,
          * и ранний клик по «Новой заметке» затирался onUnlock() */
@@ -733,7 +810,7 @@
         watchStore();
         App.logAction(noPw ? 'Хранилище создано (без пароля)' : 'Хранилище создано');
         enterApp();
-        App.toast(noPw ? 'Хранилище создано: пароль не задан — вход без пароля' : 'Хранилище создано', 'ok');
+        if (noPw) App.toast('Хранилище создано: пароль не задан — вход без пароля', 'ok');
       }).catch(function (e) {
         fail('Не удалось создать хранилище: ' + e.message);
       }).then(function () {
@@ -960,7 +1037,10 @@
             else if (left > 0) msg += ' Осталось попыток: ' + left + '.';
             err.textContent = msg;
             err.classList.remove('hidden');
+            shake($('lk-pw-row'));
+            $('lk-pw').value = '';
             applyLockout(attemptId, true);
+            if (!$('lk-pw').disabled) { try { $('lk-pw').focus(); } catch (e2) { /* ignore */ } }
           }
         } else if (lockedOut) {
           if (attemptId === App.profileId) applyLockout(attemptId);
@@ -1119,12 +1199,24 @@
   }
   App.renderView = renderView;
 
+  /* Подложка активного пункта навигации переезжает к нему */
+  App.moveNavPill = function () {
+    var pill = document.querySelector('#sidebar .nav-pill');
+    var act = document.querySelector('#sidebar nav button.active');
+    if (!pill || !act || !act.offsetParent) return;
+    pill.style.width = act.offsetWidth + 'px';
+    pill.style.height = act.offsetHeight + 'px';
+    pill.style.transform = 'translate(' + act.offsetLeft + 'px,' + act.offsetTop + 'px)';
+    pill.classList.add('ready');
+  };
+
   App.navigate = function (view) {
     if (App.view === view) return;
     App.view = view;
     document.querySelectorAll('#sidebar nav button').forEach(function (b) {
       b.classList.toggle('active', b.getAttribute('data-view') === view);
     });
+    App.moveNavPill();
     document.body.classList.remove('editing');
     renderView(true);
     App.resetLock();
@@ -1146,8 +1238,10 @@
    * Порядок: верхняя модалка → контекст-меню → открытая заметка →
    * другой раздел → только потом выход из приложения (см. MainActivity). */
   App.handleBack = function () {
+    if (closeProfileMenu()) return true;
     var box = $('modals');
-    var top = box && box.lastElementChild;
+    var open = box ? box.querySelectorAll('.modal-back:not(.closing)') : [];
+    var top = open.length ? open[open.length - 1] : null;
     if (top && typeof top._ncClose === 'function') {
       top._ncClose();
       return true;
@@ -1277,21 +1371,95 @@
     return writeProfiles();
   };
 
+  /* Профиль на стартовом экране — кнопка с именем (как имя пользователя
+   * в окне входа macOS); по нажатию — меню профилей и «Новый профиль…».
+   * На экране создания кнопка видна, только если профилей больше одного. */
   function renderProfileSelects() {
-    ['lk-profile', 'cr-profile'].forEach(function (id) {
-      var sel = $(id);
-      if (!sel) return;
-      sel.innerHTML = '';
-      App.profiles.forEach(function (p) {
-        var o = document.createElement('option');
-        o.value = p.id;
-        o.textContent = p.name;
-        /* имя профиля — данные пользователя; переводим только стандартное */
-        if (p.name !== 'Основное') o.setAttribute('data-nc-notr', '');
-        sel.appendChild(o);
-      });
-      sel.value = App.profileId;
+    var name = App.profileName();
+    ['lk-who', 'cr-who'].forEach(function (id) {
+      var b = $(id);
+      if (!b) return;
+      var span = b.querySelector('.who-name');
+      span.textContent = name;
+      /* имя профиля — данные пользователя; переводим только стандартное */
+      if (name === 'Основное') span.removeAttribute('data-nc-notr');
+      else span.setAttribute('data-nc-notr', '');
     });
+    var cw = $('cr-who');
+    if (cw) cw.classList.toggle('hidden', App.profiles.length < 2);
+    if (global.NC && NC.i18n && NC.i18n.lang === 'en') {
+      try { NC.i18n.apply('en'); } catch (e) { /* ignore */ }
+    }
+  }
+
+  var whoMenu = null;
+  function closeProfileMenu() {
+    if (!whoMenu) return false;
+    var m = whoMenu;
+    whoMenu = null;
+    document.removeEventListener('pointerdown', m._onDown, true);
+    document.removeEventListener('keydown', m._onKey, true);
+    if (m._anchor) m._anchor.setAttribute('aria-expanded', 'false');
+    m.classList.add('closing');
+    setTimeout(function () { m.remove(); }, 140);
+    return true;
+  }
+  App.closeProfileMenu = closeProfileMenu;
+
+  function openProfileMenu(anchor) {
+    if (closeProfileMenu()) return;
+    if (App.vault) return;
+    var m = document.createElement('div');
+    m.className = 'ctx-menu who-menu';
+    m.setAttribute('role', 'menu');
+    function item(icon, label, notr, onClick, checked) {
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.setAttribute('role', checked == null ? 'menuitem' : 'menuitemradio');
+      if (checked != null) b.setAttribute('aria-checked', checked ? 'true' : 'false');
+      b.innerHTML = '<svg class="btn-ico"><use href="#ico-' + icon + '"/></svg><span></span>';
+      b.children[1].textContent = label;
+      if (notr) b.children[1].setAttribute('data-nc-notr', '');
+      b.onclick = function () { closeProfileMenu(); onClick(); };
+      m.appendChild(b);
+      return b;
+    }
+    App.profiles.forEach(function (p) {
+      item('check', p.name, p.name !== 'Основное', function () { switchProfile(p.id); }, p.id === App.profileId);
+    });
+    var sep = document.createElement('div');
+    sep.className = 'ctx-sep';
+    m.appendChild(sep);
+    item('plus', 'Новый профиль…', false, newProfile);
+    document.body.appendChild(m);
+    if (global.NC && NC.i18n && NC.i18n.lang === 'en') {
+      try { NC.i18n.apply('en'); } catch (e) { /* ignore */ }
+    }
+    var r = anchor.getBoundingClientRect();
+    var w = m.offsetWidth;
+    var left = Math.max(8, Math.min(global.innerWidth - w - 8, r.left + r.width / 2 - w / 2));
+    m.style.left = left + 'px';
+    m.style.top = (r.bottom + 8) + 'px';
+    m._anchor = anchor;
+    anchor.setAttribute('aria-expanded', 'true');
+    m._onDown = function (e) {
+      if (m.contains(e.target) || anchor.contains(e.target)) return;
+      closeProfileMenu();
+    };
+    m._onKey = function (e) {
+      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeProfileMenu(); anchor.focus(); return; }
+      if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+      e.preventDefault();
+      var items = Array.prototype.slice.call(m.querySelectorAll('button'));
+      var i = items.indexOf(document.activeElement);
+      i = e.key === 'ArrowDown' ? (i + 1) % items.length : (i <= 0 ? items.length - 1 : i - 1);
+      items[i].focus();
+    };
+    document.addEventListener('pointerdown', m._onDown, true);
+    document.addEventListener('keydown', m._onKey, true);
+    whoMenu = m;
+    var cur = m.querySelector('[aria-checked="true"]') || m.querySelector('button');
+    try { cur.focus({ preventScroll: true }); } catch (e) { /* ignore */ }
   }
 
   function afterProfileSwitch() {
@@ -1315,9 +1483,9 @@
   function newProfile() {
     var body = document.createElement('div');
     body.innerHTML =
+      '<p class="muted small">Отдельное хранилище со своим паролем.</p>' +
       '<label>Название профиля<input id="np-name" maxlength="40" placeholder="Например: Работа"></label>' +
-      '<div id="np-err" class="err hidden"></div>' +
-      '<p class="muted small">Новый профиль — отдельное хранилище со своим паролем. Данные разных профилей не смешиваются.</p>';
+      '<div id="np-err" class="err hidden"></div>';
     App.modal({
       title: 'Новый профиль',
       body: body,
@@ -1406,13 +1574,36 @@
   };
 
   function initProfiles() {
-    ['lk-profile', 'cr-profile'].forEach(function (id) {
-      var sel = $(id);
-      if (sel) sel.onchange = function () { switchProfile(this.value); };
-    });
-    ['lk-newprof', 'cr-newprof'].forEach(function (id) {
+    ['lk-who', 'cr-who'].forEach(function (id) {
       var b = $(id);
-      if (b) b.onclick = function () { if (!App.vault) newProfile(); };
+      if (b) b.onclick = function () { openProfileMenu(b); };
+    });
+  }
+
+  /* Выбор файла: подпись-кнопка, после выбора — имя файла */
+  function resetFilePick(input) {
+    if (!input) return;
+    try { input.value = ''; } catch (e) { /* ignore */ }
+    syncFilePick(input);
+  }
+  App.resetFilePick = resetFilePick;
+  function syncFilePick(input) {
+    var label = input.closest('.file-pick');
+    if (!label) return;
+    var f = input.files && input.files[0];
+    var nameEl = label.querySelector('.fp-file');
+    if (!nameEl) {
+      nameEl = document.createElement('span');
+      nameEl.className = 'fp-file';
+      nameEl.setAttribute('data-nc-notr', '');
+      label.appendChild(nameEl);
+    }
+    nameEl.textContent = f ? f.name : '';
+    label.classList.toggle('chosen', !!f);
+  }
+  function initFilePicks() {
+    document.querySelectorAll('.file-pick input[type="file"]').forEach(function (inp) {
+      inp.addEventListener('change', function () { syncFilePick(inp); });
     });
   }
 
@@ -1438,7 +1629,11 @@
         btn = modal.querySelector('.actions button.primary');
       } else {
         var scr = t.closest('.screen');
-        if (scr && !scr.classList.contains('hidden')) btn = scr.querySelector('.card button.primary.big');
+        if (scr && !scr.classList.contains('hidden')) {
+          btn = Array.prototype.filter.call(scr.querySelectorAll('[data-enter]'), function (b) {
+            return b.offsetParent !== null;
+          })[0] || null;
+        }
       }
       if (!btn || btn.disabled) return;
       e.preventDefault();
@@ -1549,6 +1744,8 @@
     initLock();
     initProfiles();
     initImport();
+    initFilePicks();
+    global.addEventListener('resize', function () { App.moveNavPill(); });
 
     document.querySelectorAll('#sidebar nav button').forEach(function (b) {
       b.onclick = function () { App.navigate(b.getAttribute('data-view')); };

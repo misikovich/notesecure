@@ -687,13 +687,16 @@
       txt.children[1].textContent = (nb.dir === 'out' ? '→ ' : '← ') + (nb.edge.rel || '');
       txt.children[1].setAttribute('data-nc-notr', '');
       var go = document.createElement('button');
-      go.textContent = '→';
+      go.innerHTML = '<svg class="btn-ico"><use href="#ico-arrow"/></svg>';
+      go.className = 'icon-btn';
       go.title = 'Открыть узел';
+      go.setAttribute('aria-label', 'Открыть узел');
       go.onclick = function () { openInspector(nb.node); };
       var del = document.createElement('button');
-      del.textContent = '✕';
+      del.innerHTML = '<svg class="btn-ico"><use href="#ico-close"/></svg>';
       del.title = 'Удалить связь';
-      del.className = 'danger';
+      del.setAttribute('aria-label', 'Удалить связь');
+      del.className = 'icon-btn danger';
       del.onclick = function () {
         App.store.deleteEdge(nb.edge.id);
         App.save(true);
@@ -1018,7 +1021,9 @@
   function updateLayoutBtn() {
     var b = $('g-layout');
     if (!b) return;
-    b.textContent = layoutMode === 'tree' ? 'Дерево' : 'Карта';
+    var tree = layoutMode === 'tree';
+    b.innerHTML = '<svg class="btn-ico"><use href="#ico-' + (tree ? 'tree' : 'web') + '"/></svg><span class="lbl"></span>';
+    b.lastChild.textContent = tree ? 'Дерево' : 'Карта';
     b.title = 'Вид паутины: ' + (layoutMode === 'tree'
       ? 'дерево (как в OSINT Framework)'
       : 'свободная карта с физикой') + '. Нажмите, чтобы переключить.';
@@ -1133,7 +1138,7 @@
     function graphActive() {
       return App.view === 'graph' && !!App.store &&
         !$('view-graph').classList.contains('hidden') &&
-        !document.querySelector('#modals .modal-back');
+        !document.querySelector('#modals .modal-back:not(.closing)');
     }
     function zoomBy(f) {
       var px = cv.clientWidth / 2, py = cv.clientHeight / 2;

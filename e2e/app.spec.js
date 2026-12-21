@@ -9,6 +9,7 @@ async function openVault(page) {
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
   page.on('pageerror', (e) => errors.push(e.message));
   await page.goto('/ui/index.html');
+  await page.click('#cr-start');
   await page.fill('#cr-pw1', PW);
   await page.fill('#cr-pw2', PW);
   await page.click('#cr-go');
@@ -83,4 +84,55 @@ test('settings: English and light theme', async ({ page }) => {
   await expect(page.locator('nav button[data-view=notes]')).toContainText('Notes');
   await page.selectOption('#st-theme', 'light');
   await expect(page.locator('body')).toHaveAttribute('data-theme', 'light');
+});
+
+test('start: welcome → password, Enter submits, wrong password is cleared', async ({ page }) => {
+  await page.goto('/ui/index.html');
+  await expect(page.locator('#cr-step-welcome')).toBeVisible();
+  await page.click('#cr-start');
+  await page.fill('#cr-pw1', PW);
+  await page.fill('#cr-pw2', PW);
+  await page.press('#cr-pw2', 'Enter');
+  await expect(page.locator('#app')).toBeVisible({ timeout: 30_000 });
+  await expect(page.locator('#start')).toBeHidden();
+
+  await page.click('#btn-lock');
+  await page.fill('#lk-pw', 'wrong-password');
+  await page.press('#lk-pw', 'Enter');
+  await expect(page.locator('#lk-err')).toBeVisible();
+  await expect(page.locator('#lk-pw')).toHaveValue('');
+  await page.fill('#lk-pw', PW);
+  await page.press('#lk-pw', 'Enter');
+  await expect(page.locator('#app')).toBeVisible({ timeout: 30_000 });
+});
+
+test('start: profile menu creates a second profile', async ({ page }) => {
+  await openVault(page);
+  await page.click('#btn-lock');
+  await page.click('#lk-who');
+  await expect(page.locator('.who-menu')).toBeVisible();
+  await page.locator('.who-menu button', { hasText: 'Новый профиль' }).click();
+  await page.fill('#np-name', 'Работа');
+  await page.locator('.modal button.primary').click();
+  await expect(page.locator('#scr-create')).toBeVisible();
+  await expect(page.locator('#cr-who')).toContainText('Работа');
+  await page.click('#cr-who');
+  await page.locator('.who-menu button', { hasText: 'Основное' }).click();
+  await expect(page.locator('#scr-lock')).toBeVisible();
+  await expect(page.locator('#lk-who')).toContainText('Основное');
+});
+
+test('start: passwordless vault opens with one button', async ({ page }) => {
+  await page.goto('/ui/index.html');
+  await page.click('#cr-start');
+  await page.click('#cr-more');
+  await page.locator('#cr-nopw').check();
+  await expect(page.locator('#cr-pw-group')).toBeHidden();
+  await page.click('#cr-go');
+  await expect(page.locator('#app')).toBeVisible({ timeout: 30_000 });
+  await page.click('#btn-lock');
+  await expect(page.locator('#lk-nopw')).toBeVisible();
+  await expect(page.locator('#lk-pw-row')).toBeHidden();
+  await page.click('#lk-nopw');
+  await expect(page.locator('#app')).toBeVisible({ timeout: 30_000 });
 });
