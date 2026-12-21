@@ -25,7 +25,8 @@ const box = (loc) => loc.evaluate((el) => el.getBoundingClientRect().toJSON());
 test('navigation bar: five tabs on screen, lock in the top bar', async ({ page }) => {
   const errors = await openVault(page);
   const vh = page.viewportSize().height;
-  for (const view of ['notes', 'sheets', 'graph', 'sync', 'settings']) {
+  await expect(page.locator('#sidebar nav button:visible')).toHaveCount(5);
+  for (const view of ['notes', 'sheets', 'graph', 'chains', 'settings']) {
     const tab = page.locator(`#sidebar nav button[data-view=${view}]`);
     const r = await box(tab);
     expect(r.bottom).toBeLessThanOrEqual(vh);
@@ -36,6 +37,16 @@ test('navigation bar: five tabs on screen, lock in the top bar', async ({ page }
   }
   // the label is drawn from data-short but must not be read twice
   await expect(page.getByRole('button', { name: 'Настройки', exact: true })).toHaveCount(1);
+  await page.locator('#view-settings').getByRole('button', { name: 'Синхронизация', exact: true }).click();
+  await expect(page.locator('#sync-go')).toBeVisible();
+  await expect(page.locator('#sync-send')).toBeVisible();
+  await expect(page.locator('#sidebar button[data-view=settings]')).toHaveClass(/active/);
+  await page.evaluate(() => App.handleBack());
+  await expect(page.locator('#view-settings')).toBeVisible();
+  await page.evaluate(() => NC.i18n.apply('en'));
+  const sync = page.locator('#view-settings').getByRole('button', { name: 'Sync', exact: true });
+  await expect(sync).toBeInViewport();
+  await expect(sync).toHaveCSS('min-height', '48px');
   const lock = await box(page.locator('#btn-lock'));
   expect(lock.top).toBeLessThan(80);
   expect(errors).toEqual([]);

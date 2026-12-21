@@ -619,6 +619,7 @@ body.android textarea { resize: none; }
 
 /* ---------- settings and sync: titled sections ---------- */
 body.android .sync-col, body.android .settings-col { gap: 12px; padding: 0 16px calc(32px + var(--nav-h)); }
+body.android .settings-col > button[data-view="sync"] { flex: none; min-height: 48px; }
 body.android .settings-col > .panel, body.android .sync-col > .panel {
   padding: 16px 20px 20px; border: none; border-radius: 24px;
   background: var(--md-surface-container-low);

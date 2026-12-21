@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Android: moved Sync from the bottom navigation bar to Settings.
+
 ## 2.3.0
 
 Our own follow-up to 2.2.0: the features and designs from our local 1.3.1

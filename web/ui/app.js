@@ -1227,8 +1227,9 @@
   App.navigate = function (view) {
     if (App.view === view) return;
     App.view = view;
+    var tab = view === 'sync' && document.body.classList.contains('android') ? 'settings' : view;
     document.querySelectorAll('#sidebar nav button').forEach(function (b) {
-      b.classList.toggle('active', b.getAttribute('data-view') === view);
+      b.classList.toggle('active', b.getAttribute('data-view') === tab);
     });
     App.moveNavPill();
     document.body.classList.remove('editing');

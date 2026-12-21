@@ -205,7 +205,15 @@
     doc.addEventListener('pointerdown', ripple, { passive: true });
     doc.addEventListener('scroll', onScroll, { capture: true, passive: true });
     watchBody();
-    if (on()) dockFabs();
+    if (on()) {
+      dockFabs();
+      var sync = doc.querySelector('#sidebar nav button[data-view="sync"]');
+      sync.className = 'ghost';
+      sync.querySelector('.nav-label').classList.remove('nav-label');
+      sync.querySelector('svg').setAttribute('class', 'btn-ico');
+      sync.onclick = function () { App.navigate('sync'); };
+      doc.querySelector('.settings-col .view-title').after(sync);
+    }
     /* App.applyTheme changes data-theme: palette and bars follow */
     var applyTheme = App.applyTheme;
     App.applyTheme = function (v) {

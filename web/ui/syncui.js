@@ -224,6 +224,11 @@
   }
 
   NC.ui.register('sync', {
+    handleBack: function () {
+      if (!document.body.classList.contains('android')) return false;
+      App.navigate('settings');
+      return true;
+    },
     render: function () {
       if (!App.store) return;
       renderTrusted();
