@@ -56,7 +56,7 @@
     e.code = code;
     throw e;
   }
-  var RE_REF = /^([A-Za-z]{1,3})(\d{1,5})$/;
+  var RE_REF = /^\$?([A-Za-z]{1,3})\$?(\d{1,5})$/;
   function isRefTok(tok) { return RE_REF.test(String(tok || '')); }
   function refCoord(tok) {
     var m = RE_REF.exec(tok);
@@ -91,8 +91,9 @@
         i += m[0].length;
         continue;
       }
-      if (/[A-Za-z_]/.test(ch)) {
-        var m2 = /^[A-Za-z_][A-Za-z0-9_]*/.exec(src.slice(i));
+      if (ch === '$' || /[A-Za-z_]/.test(ch)) {
+        var m2 = /^(\$?[A-Za-z]{1,3}\$?\d{1,5}|[A-Za-z_][A-Za-z0-9_]*)/.exec(src.slice(i));
+        if (!m2) ferr('#VALUE!');
         out.push({ t: 'id', v: m2[0] });
         i += m2[0].length;
         continue;
@@ -543,11 +544,90 @@
     renderDetail(true);
   }
 
+  function importSelectedFiles(fileList) {
+    if (!App.store || !fileList || !fileList.length) return;
+    if (!NC.sheetImport) return;
+    NC.sheetImport.importFiles(fileList).then(function (res) {
+      if (!App.store) return;
+      if (res.sheets.length) {
+        App.save(true);
+        if (res.sheets.length === 1) {
+          openId = res.sheets[0].id;
+          document.body.classList.add('editing');
+        }
+        renderList();
+        renderDetail(true);
+        App.logAction('Импорт таблиц: ' + res.sheets.length);
+        App.toast(res.sheets.length === 1 ? 'Импортирована таблица'
+          : ('Импортировано таблиц: ' + res.sheets.length), 'ok');
+      }
+      if (res.truncated) {
+        App.toast('Часть таблицы обрезана до 500 строк × 26 столбцов');
+      }
+      res.errors.forEach(function (er) {
+        var msg = NC.sheetImport.errorText(er.code);
+        if (NC.i18n && NC.i18n.lang === 'en' && typeof NC.i18n.t === 'function') msg = NC.i18n.t(msg);
+        App.toast((er.name ? er.name + ': ' : '') + msg, 'err');
+      });
+    });
+  }
+  App.importSheetFiles = importSelectedFiles;
+
   function init() {
     var addBtn = $('btn-new-sheet');
     if (addBtn) addBtn.onclick = newSheet;
     var addEmpty = $('btn-new-sheet-empty');
     if (addEmpty) addEmpty.onclick = newSheet;
+    var impBtn = $('btn-import-sheets');
+    var impEmpty = $('btn-import-sheets-empty');
+    var impInput = $('sheet-import-file');
+    function openPicker() {
+      if (!impInput) return;
+      impInput.value = '';
+      impInput.click();
+    }
+    if (impBtn) impBtn.onclick = openPicker;
+    if (impEmpty) impEmpty.onclick = openPicker;
+    if (impInput) {
+      impInput.addEventListener('change', function () {
+        var picked = Array.prototype.slice.call(this.files || []);
+        this.value = '';
+        if (picked.length) importSelectedFiles(picked);
+      });
+    }
+    var view = $('view-sheets');
+    if (view) {
+      var dragDepth = 0;
+      function hasFiles(e) {
+        return !!(e.dataTransfer && e.dataTransfer.types &&
+          Array.prototype.indexOf.call(e.dataTransfer.types, 'Files') >= 0);
+      }
+      view.addEventListener('dragenter', function (e) {
+        if (!App.store || !hasFiles(e)) return;
+        e.preventDefault();
+        dragDepth++;
+        view.classList.add('drop-active');
+      });
+      view.addEventListener('dragover', function (e) {
+        if (!App.store || !hasFiles(e)) return;
+        e.preventDefault();
+        if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy';
+        view.classList.add('drop-active');
+      });
+      view.addEventListener('dragleave', function (e) {
+        if (!hasFiles(e)) return;
+        dragDepth = Math.max(0, dragDepth - 1);
+        if (dragDepth === 0) view.classList.remove('drop-active');
+      });
+      view.addEventListener('drop', function (e) {
+        if (!App.store || !hasFiles(e)) return;
+        e.preventDefault();
+        dragDepth = 0;
+        view.classList.remove('drop-active');
+        var dropped = e.dataTransfer && e.dataTransfer.files;
+        if (dropped && dropped.length) importSelectedFiles(dropped);
+      });
+    }
     if ($('sheet-add-row')) $('sheet-add-row').onclick = function () { resize('row', 1); };
     if ($('sheet-add-col')) $('sheet-add-col').onclick = function () { resize('col', 1); };
     if ($('sheet-del-row')) $('sheet-del-row').onclick = function () { resize('row', -1); };
@@ -597,6 +677,17 @@
       if (saveTimer) { clearTimeout(saveTimer); saveTimer = null; }
       openId = null;
       document.body.classList.remove('editing');
+    },
+    handleBack: function () {
+      if (document.body.classList.contains('editing') || openId) {
+        saveNow();
+        document.body.classList.remove('editing');
+        openId = null;
+        renderList();
+        renderDetail(true);
+        return true;
+      }
+      return false;
     }
   });
 
@@ -606,6 +697,7 @@
     create: newSheet,
     open: openSheet,
     openId: function () { return openId; },
+    importFiles: importSelectedFiles,
     evalMap: function (id) { var s = id ? App.store.getSheet(id) : (openId && App.store.getSheet(openId)); return s ? evalFormulaMap(s) : {}; }
   };
 

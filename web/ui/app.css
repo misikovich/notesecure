@@ -464,6 +464,8 @@ h1 { font-size: 20px; line-height: 28px; margin: 0; font-weight: 500; }
 .list-head .panel-title { flex: 1; margin: 0 4px; font-size: 14px; color: var(--fg); }
 .empty { color: var(--muted); text-align: center; padding: 48px 16px; font-size: 14px; line-height: 22px; animation: rise var(--t-enter) var(--ease) both; }
 .empty .primary { margin-top: 16px; }
+.empty-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 16px; }
+.empty-actions .primary { margin-top: 0; }
 .meta { font-family: var(--mono); font-size: 12px; line-height: 16px; color: var(--muted); }
 
 /* ---------- notes ---------- */
@@ -707,6 +709,7 @@ mark { background: rgba(227, 178, 90, .3); color: inherit; padding: 0 2px; borde
 .sheets-list { width: 280px; flex: none; display: flex; flex-direction: column; background: var(--bg); }
 .sheets-detail { flex: 1; min-width: 0; display: flex; flex-direction: column; background: var(--surface); padding: 24px 32px !important; }
 #sheet-view { display: flex; flex-direction: column; min-height: 0; flex: 1; }
+#view-sheets.drop-active { outline: 2px dashed var(--accent); outline-offset: -4px; }
 .sheet-head { display: flex; gap: 8px; align-items: center; }
 .sheet-head .title-input { flex: 1; min-width: 0; }
 .sheet-tools { display: flex; gap: 8px; flex-wrap: wrap; margin: 12px 0; }
