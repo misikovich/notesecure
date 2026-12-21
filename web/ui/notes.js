@@ -91,11 +91,21 @@
     return store.listNotes(opt);
   }
 
-  /* Запрос №26: первая непустая строка заметки без Markdown-мусора */
+  /* Строка Markdown как простой текст: без маркеров заголовка, списка,
+   * чекбокса, цитаты, выделения; ссылки и картинки → их текст. */
+  function plain(line) {
+    return String(line)
+      .replace(/^\s*(#{1,6}\s+|>\s*|[-*+]\s+(\[[ xX]\]\s+)?|\d+[.)]\s+)/, '')
+      .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
+      .replace(/[*_`~|]+|==/g, '')
+      .replace(/\s+/g, ' ').trim();
+  }
+
+  /* первая непустая строка заметки */
   function firstLine(body) {
     var lines = String(body || '').split(/\r?\n/), i, s;
     for (i = 0; i < lines.length; i++) {
-      s = lines[i].replace(/[#*`>\-\[\]|]/g, '').replace(/\s+/g, ' ').trim();
+      s = plain(lines[i]);
       if (s) return s;
     }
     return '';
@@ -140,7 +150,7 @@
       t.appendChild(tt); t.appendChild(d);
       var x = document.createElement('div');
       x.className = 'x';
-      x.textContent = hasTitle ? previewLine(n.body) : textAfterFirstLine(n.body);
+      x.textContent = hasTitle ? previewLine(n.body, n.title) : textAfterFirstLine(n.body);
       el.appendChild(t); el.appendChild(x);
       if (n.tags && n.tags.length) {
         var tg = document.createElement('div');
@@ -165,9 +175,12 @@
     });
   }
 
-  function previewLine(body) {
-    var s = String(body || '').replace(/[#*`>\-\[\]|]/g, '').replace(/\s+/g, ' ').trim();
-    return s.slice(0, 120);
+  /* превью: текст заметки одной строкой; первая строка, повторяющая
+   * заголовок (например «# Заголовок»), пропускается */
+  function previewLine(body, title) {
+    var lines = String(body || '').split(/\r?\n/).map(plain).filter(Boolean);
+    if (title && lines.length && lines[0].toLowerCase() === String(title).trim().toLowerCase()) lines.shift();
+    return lines.join(' ').slice(0, 120);
   }
 
   /* Текст после первой непустой строки — превью для заметки без заголовка.
@@ -176,7 +189,7 @@
     var lines = String(body || '').split(/\r?\n/);
     var i = 0, s = '';
     while (i < lines.length) {
-      s = lines[i].replace(/[#*`>\-\[\]|]/g, '').replace(/\s+/g, ' ').trim();
+      s = plain(lines[i]);
       if (s) break;
       i++;
     }

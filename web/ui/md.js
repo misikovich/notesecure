@@ -119,7 +119,13 @@
           var m = /^(\s*)([-*+]|\d+\.)\s+(.*)$/.exec(lines[i]);
           if (!m) break;
           if (m[1].length < baseIndent) break;
-          items.push('<li>' + inline(m[3]) + '</li>');
+          /* пункт-задача: «- [ ] …» / «- [x] …» */
+          var task = /^\[([ xX])\]\s+(.*)$/.exec(m[3]);
+          if (task) {
+            var done = task[1] !== ' ';
+            items.push('<li class="task' + (done ? ' done' : '') + '"><span class="tick" aria-hidden="true"></span>' +
+              '<span class="sr">' + (done ? '[x] ' : '[ ] ') + '</span>' + inline(task[2]) + '</li>');
+          } else items.push('<li>' + inline(m[3]) + '</li>');
           i++;
         }
         out.push(ordered ? '<ol>' + items.join('') + '</ol>' : '<ul>' + items.join('') + '</ul>');

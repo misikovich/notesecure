@@ -417,7 +417,7 @@
     'Автобэкап выключен': 'Auto backup disabled',
     /* ---------- таблицы как в Excel — отдельный раздел (1.2.15) ---------- */
     'Таблицы': 'Tables',
-    'Табл.': 'Tbl.',
+    'Табл.': 'Tables',
     'Новая таблица': 'New table',
     'Название таблицы': 'Table name',
     'Таблиц нет. Создайте первую — как лист в Excel.': 'No tables yet. Create the first one — like a sheet in Excel.',

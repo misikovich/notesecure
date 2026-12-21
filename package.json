@@ -9,7 +9,8 @@
     "test:e2e": "playwright test",
     "check": "node tools/check.mjs",
     "build:win": "cargo build --release --manifest-path desktop/Cargo.toml --target x86_64-pc-windows-gnu",
-    "build:android": "cd android && ./gradlew assembleRelease"
+    "build:android": "cd android && ./gradlew assembleRelease",
+    "media": "node tools/readme-media.cjs"
   },
   "devDependencies": {
     "@playwright/test": "^1.66.1"

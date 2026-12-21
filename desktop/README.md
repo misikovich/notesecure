@@ -2,7 +2,7 @@
 
 One portable exe: a tao window with a wry (WebView2) view. The web UI from
 `../web` is embedded at build time. Build instructions are in the
-[top-level README](../README.md#windows-exe).
+[AGENTS.md](../AGENTS.md#windows-exe).
 
 | File | Role |
 |---|---|
