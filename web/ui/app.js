@@ -1187,6 +1187,8 @@
   /* ============ Навигация ============ */
   function renderView(force) {
     var v = App.view;
+    /* the phone layout (android.css) picks the floating button by view */
+    document.body.setAttribute('data-view', v);
     ['notes', 'sheets', 'graph', 'sync', 'settings'].forEach(function (name) {
       var el = $('view-' + name);
       if (el) el.classList.toggle('hidden', name !== v);

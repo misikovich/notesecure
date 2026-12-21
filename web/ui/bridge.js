@@ -48,7 +48,12 @@
     /* Класс платформы на <body>: точка крепления CSS-оверрайдов
      * (на Android действует оформление в духе Google Keep). */
     if (global.document && global.document.body) {
-      global.document.body.classList.toggle('android', B.platform === 'android');
+      /* dev: ?skin=android shows the phone layout (Material 3) in a normal browser */
+      var skin = B.platform === 'android';
+      if (B.platform === 'dev') {
+        try { skin = /[?&]skin=android\b/.test(global.location.search); } catch (e) { /* ignore */ }
+      }
+      global.document.body.classList.toggle('android', skin);
     }
     if (B.platform === 'win') {
       impl = {
@@ -95,6 +100,22 @@
       return true;
     }
     return false;
+  };
+
+  /* Цвет значков системных полос (Android): тёмные значки на светлой теме. */
+  B.setSystemBars = function (light, bg) {
+    if (B.platform === 'android' && global.ncAndroid && typeof global.ncAndroid.setSystemBars === 'function') {
+      try { global.ncAndroid.setSystemBars(!!light, String(bg || '')); } catch (e) { /* старая оболочка */ }
+    }
+  };
+
+  /* Палитра обоев Material You (Android 12+): JSON с тонами или null. */
+  B.systemPalette = function () {
+    if (B.platform !== 'android' || !global.ncAndroid || typeof global.ncAndroid.systemPalette !== 'function') return null;
+    try {
+      var p = JSON.parse(global.ncAndroid.systemPalette() || 'null');
+      return p && p.a1 ? p : null;
+    } catch (e) { return null; }
   };
 
   /* Автоблокировка: одно значение управляет и бездействием,

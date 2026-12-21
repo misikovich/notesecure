@@ -67,11 +67,17 @@
       : (kf ? 'Вход по паролю и файлу-ключу.' : '');
     var bk = $('st-backup-note');
     var bkHint = NC.bridge.platform === 'android'
-      ? ' Сохраняется в Download/NoteClean.'
-      : ' Сохраняется в data/exports рядом с exe.';
-    if (bk) bk.textContent = (nopw
-      ? 'У профиля нет пароля — копию можно открыть без него.'
-      : 'Копия зашифрована и открывается только вашим паролем.') + bkHint;
+      ? 'Сохраняется в Download/NoteClean.'
+      : 'Сохраняется в data/exports рядом с exe.';
+    /* две фразы — два узла, чтобы i18n перевёл каждую по точному словарю */
+    if (bk) {
+      var bkMain = document.createElement('span'), bkWhere = document.createElement('span');
+      bkMain.textContent = nopw
+        ? 'У профиля нет пароля — копию можно открыть без него.'
+        : 'Копия зашифрована и открывается только вашим паролем.';
+      bkWhere.textContent = bkHint;
+      bk.replaceChildren(bkMain, document.createTextNode(' '), bkWhere);
+    }
     $('st-old-kf-row').classList.toggle('hidden', !kf);
     var row = $('st-old-pw-row');
     if (row) row.classList.toggle('hidden', nopw);
@@ -892,6 +898,7 @@
 
     /* размер карточек заметок на Android */
     $('st-theme').onchange = function () { App.applyTheme(this.value); };
+    $('st-palette').onchange = function () { if (NC.m3) NC.m3.setPalette(this.value); };
     $('st-card-size').onchange = function () {
       App.setCardSize(this.value);
       App.save(true);
@@ -1099,7 +1106,14 @@
       if (!isPreset) $('st-autolock-custom').value = Math.max(1, Math.round(sec / 60));
       if ($('st-card-size')) $('st-card-size').value = App.store.get('cardSize', 'medium');
       $('st-theme').value = document.body.getAttribute('data-theme') || '';
-      $('st-theme-row').classList.toggle('hidden', NC.bridge.platform === 'android');
+      /* Material You: only where the system has a wallpaper palette (Android 12+) */
+      var dyn = !!(NC.m3 && NC.m3.dynamicAvailable());
+      $('st-palette-row').classList.toggle('hidden', !dyn);
+      if (dyn) {
+        var pal = 'brand';
+        try { pal = global.localStorage.getItem('nc.palette') || 'brand'; } catch (e) { /* по умолчанию — NoteClean */ }
+        $('st-palette').value = pal;
+      }
       if ($('st-lang')) $('st-lang').value = (NC.i18n && NC.i18n.lang) || 'ru';
       if ($('st-link-confirm')) {
         var lc = !!App.store.get('linkConfirm', 1);

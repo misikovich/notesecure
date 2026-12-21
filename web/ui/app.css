@@ -22,6 +22,9 @@
 @font-face { font-family: "Plex Mono"; font-weight: 500; font-display: block; src: url("../vendor/fonts/plex-mono-cyrillic-500.woff2") format("woff2"); unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116; }
 
 /* ---------- tokens ---------- */
+/* System bar insets: MainActivity sets them inline on <html>, so the defaults
+ * live on :root too. Redefining them on body would hide the real values. */
+:root { --safe-top: 0px; --safe-right: 0px; --safe-bottom: 0px; --safe-left: 0px; }
 body {
   color-scheme: dark;
   --deep: #0f1013;
@@ -69,11 +72,6 @@ body {
   --t-fast: 140ms;
   --t-menu: 220ms;
   --t-enter: 420ms;
-  /* system bar insets on Android (set by MainActivity), 0 elsewhere */
-  --safe-top: 0px;
-  --safe-right: 0px;
-  --safe-bottom: 0px;
-  --safe-left: 0px;
 }
 body[data-theme="light"] {
   color-scheme: light;
@@ -112,7 +110,7 @@ body[data-theme="light"] {
   --kind-other: #8a8d96;
 }
 @media (prefers-color-scheme: light) {
-  body:not([data-theme]):not(.android) {
+  body:not([data-theme]) {
     color-scheme: light;
     --deep: #efeee9;
     --bg: #f7f6f3;
@@ -937,53 +935,6 @@ body.splitting * { cursor: col-resize !important; }
   .sync-col, .settings-col { padding: 16px 16px 32px; }
 }
 
-/* =====================================================================
- * Android: same palette (always dark), phone layout — bottom navigation,
- * a floating "new note" button, notes as a grid of cards. body.android is
- * set by NC.bridge.init().
- * ===================================================================== */
-body.android { --card-min: 160px; }
-body.android .view > .panel { border-right: none; padding: 8px; }
-body.android .notes-editor, body.android .sheets-detail { background: var(--bg); }
-body.android #editor { padding: 8px 8px 0; }
-body.android .settings-col > .panel, body.android .sync-col > .panel { padding: 16px; }
-
-body.android .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(var(--card-min), 1fr)); gap: 8px; align-items: stretch; }
-body.android .note-card { background: var(--surface); border: 1px solid var(--line); padding: 16px; border-radius: var(--r-card); }
-body.android .note-card .t { white-space: normal; }
-body.android .note-card .x { white-space: normal; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; }
-body.android .note-card.active { background: var(--raised); }
-body.android[data-card-size="small"] { --card-min: 128px; }
-body.android[data-card-size="small"] .note-card { padding: 12px; }
-body.android[data-card-size="large"] { --card-min: 100%; }
-body.android[data-card-size="large"] .note-card .t { font-size: 16px; }
-body.android[data-card-size="large"] .note-card .x { font-size: 14px; -webkit-line-clamp: 6; }
-
-/* bottom navigation instead of the sidebar */
-body.android #app { flex-direction: column; }
-body.android #sidebar {
-  position: fixed; left: 0; right: 0; bottom: 0; top: auto; z-index: 45;
-  width: auto; height: calc(64px + var(--safe-bottom));
-  flex-direction: row; align-items: stretch; gap: 0;
-  background: var(--deep); border-right: none; border-top: 1px solid var(--line);
-  padding: 4px calc(4px + var(--safe-right)) calc(4px + var(--safe-bottom)) calc(4px + var(--safe-left));
-}
-body.android #sidebar .logo-row, body.android #sidebar .spacer, body.android #sb-status { display: none; }
-body.android #sidebar nav { flex: 1 1 auto; flex-direction: row; gap: 0; min-width: 0; }
-body.android #sidebar nav button, body.android #btn-lock {
-  flex: 1 1 0; min-width: 0; width: auto; height: 100%; flex-direction: column; justify-content: center; gap: 4px;
-  padding: 0 2px; font-size: 11px; color: var(--muted); background: transparent;
-}
-body.android #sidebar nav button .nav-label, body.android #btn-lock .nav-label { display: block; font-size: 0; line-height: 1; }
-body.android #sidebar nav button .nav-label::after, body.android #btn-lock .nav-label::after { content: attr(data-short); font-size: 11px; }
-body.android #sidebar nav button.active { color: var(--fg); background: transparent; }
-body.android .nav-pill { display: none; }
-body.android #main { padding: var(--safe-top) var(--safe-right) calc(72px + var(--safe-bottom)) var(--safe-left); }
-body.android #note-meta { flex: 0 0 auto; padding: 8px 0 4px; }
-body.android #note-body { min-height: 96px; }
-body.android .ed-back { display: inline-flex; }
-body.android .graph-head { padding: 8px; }
-body.android #g-help { display: none; }
 @media (max-width: 600px) {
   .graph-webs, .graph-toolbar { width: 100%; flex-wrap: nowrap; }
   .graph-webs select, .graph-search-wrap { flex: 1; min-width: 0; }
@@ -993,47 +944,22 @@ body.android #g-help { display: none; }
   #g-link { width: 32px; padding: 0; }
   .graph-legend { left: 8px; right: 8px; gap: 4px 12px; }
 }
-body.android #sheet-grid .tbl-cell { min-width: 104px; height: 44px; font-size: 14px; }
 
-/* soft keyboard: MainActivity reports its height in --kb and sets .kb-open */
-body.android.kb-open #main { padding-bottom: var(--kb, 0px); }
-body.android.kb-open #sidebar, body.android.kb-open #btn-new-note { display: none; }
-body.android.kb-open #toasts { bottom: calc(var(--kb, 0px) + 12px); }
-body.android.kb-open .start { padding-bottom: calc(var(--kb, 0px) + 12px); }
-body.android.kb-open .start-logo { width: 56px; height: 56px; margin-bottom: 12px; border-radius: 13px; }
-body.android.kb-open .start .lede { display: none; }
-body.android.kb-open .start h1 { margin-bottom: 16px; }
-body.android.kb-open .modal-back { bottom: var(--kb, 0px); align-items: flex-end; padding-bottom: 12px; }
-body.android.kb-open .modal { max-height: 100%; overscroll-behavior: contain; }
-
-/* formatting menu docks above the keyboard */
-body.android #fmt-ctx {
-  left: calc(8px + var(--safe-left)); right: calc(8px + var(--safe-right));
-  top: auto !important; bottom: calc(8px + var(--safe-bottom));
-  max-width: 520px; margin: 0 auto;
-  max-height: calc(100vh - var(--safe-top) - var(--safe-bottom) - 24px);
-  overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; z-index: 60;
+/* page titles and filter chips only show where the sidebar columns are gone */
+.view-title { display: none; }
+.chip-row { display: none; }
+@media (max-width: 1100px) {
+  .chip-row:not(.hidden) { display: flex; flex: none; gap: 8px; overflow-x: auto; margin: 0 0 12px; scrollbar-width: none; }
+  .chip-row::-webkit-scrollbar { display: none; }
+  .chip-btn {
+    flex: none; height: 32px; padding: 0 12px; gap: 6px; border-radius: var(--r);
+    background: transparent; border-color: var(--line-2); color: var(--fg2); font-weight: 500;
+  }
+  .chip-btn.on { background: var(--accent-soft); border-color: transparent; color: var(--fg); }
+  .chip-btn .chip-check { display: none; }
+  .chip-btn.on .chip-check { display: block; color: var(--accent); }
+  .chip-btn.on .chip-ico { display: none; }
+  .chip-btn .chip-n { font-family: var(--mono); font-size: 12px; color: var(--muted); }
 }
-body.android.kb-open #fmt-ctx { bottom: calc(var(--kb, 0px) + 8px); max-height: calc(100vh - var(--kb, 0px) - var(--safe-top) - 24px); }
-body.android #fmt-ctx > * { flex: 0 0 auto; }
-body.android #fmt-ctx button { height: 44px; font-size: 14px; }
-body.android #fmt-ctx [data-act="copy"] { order: 1; }
-body.android #fmt-ctx [data-act="paste"] { order: 2; }
-body.android #fmt-ctx [data-act="selectall"] { order: 3; }
-body.android #fmt-ctx .ctx-sep { order: 4; }
-body.android #fmt-ctx [data-fmt] { order: 5; }
-body.android #fmt-ctx [data-act="cut"] { order: 14; border-top: 1px solid var(--line); border-radius: 0; }
-body.android #fmt-ctx [data-act="image"] { order: 15; }
 
-/* floating "new note" button */
-body.android #btn-new-note {
-  position: fixed; right: 16px; bottom: calc(80px + var(--safe-bottom)); z-index: 45;
-  width: 56px; height: 56px; padding: 0; border-radius: 16px; font-size: 0;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, .4);
-  animation: fab-in 420ms var(--spring) 120ms backwards;
-}
-@keyframes fab-in { from { opacity: 0; transform: scale(.6); } to { opacity: 1; transform: none; } }
-body.android #btn-new-note { gap: 0; }
-body.android #btn-new-note svg { width: 24px; height: 24px; margin: 0; }
-body.android #toasts { left: calc(16px + var(--safe-left)); right: calc(88px + var(--safe-right)); bottom: calc(80px + var(--safe-bottom)); align-items: stretch; }
-body.android .toast { min-width: 0; max-width: none; }
+/* Android (Material 3) lives in android.css. */

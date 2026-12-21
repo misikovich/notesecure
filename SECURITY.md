@@ -66,7 +66,9 @@ If you lose the password, you lose the data. There is no recovery by design.
 - Permissions are limited to Bluetooth (scan with `neverForLocation`,
   connect, advertise) and biometrics.
 - `FLAG_SECURE` is on by default: no screenshots, and the content is hidden in
-  recents. Settings can turn it off.
+  recents. Settings can turn it off. Debug builds (`local.noteclean.debug`)
+  leave it off so the UI can be tested on emulators. Release builds never
+  do.
 - `allowBackup="false"`, so the OS does not copy the vault.
 - The WebView loads only bundled assets. Other URLs go to the system.
 - The `ncAndroid` bridge exposes file IO, Bluetooth, biometrics, the

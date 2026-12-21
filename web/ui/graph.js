@@ -658,6 +658,34 @@
     if (pill) pill.textContent = KIND_NAMES[n.kind] || 'Узел';
     renderNeighbors(id);
     draw();
+    revealAboveSheet(byId[id]);
+  }
+
+  /* На телефоне инспектор — нижний лист поверх холста: сдвигаем камеру,
+   * чтобы выбранный узел остался в видимой полосе над листом. */
+  var revealRaf = 0;
+  function revealAboveSheet(n) {
+    var sheet = $('g-inspector');
+    if (!n || !sheet || getComputedStyle(sheet).position !== 'fixed') return;
+    var visible = cv.clientHeight - sheet.offsetHeight;
+    if (visible < 80) return;
+    var y = n.y * cam.scale + cam.y;
+    var x = n.x * cam.scale + cam.x;
+    var margin = 48;
+    if (y > margin && y < visible - margin && x > margin && x < cv.clientWidth - margin) return;
+    var fromX = cam.x, fromY = cam.y;
+    var toX = x > margin && x < cv.clientWidth - margin ? fromX : cv.clientWidth / 2 - n.x * cam.scale;
+    var toY = visible / 2 - n.y * cam.scale;
+    cancelAnimationFrame(revealRaf);
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) { cam.x = toX; cam.y = toY; draw(); return; }
+    var t0 = performance.now(), dur = 380;
+    (function step(now) {
+      var t = Math.min(1, (now - t0) / dur), k = 1 - Math.pow(1 - t, 3);
+      cam.x = fromX + (toX - fromX) * k;
+      cam.y = fromY + (toY - fromY) * k;
+      draw();
+      if (t < 1) revealRaf = requestAnimationFrame(step);
+    })(t0);
   }
 
   function closeInspector() {

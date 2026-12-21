@@ -20,7 +20,8 @@ changed and why. A PR that changes the UI must include an image of the change.
 ```
 web/
   core/        crypto, vault file format, store, BLE sync protocol (no DOM)
-  ui/          index.html, app.css, one script per area (notes, graph, sheets, sync, settings)
+  ui/          index.html, app.css, one script per area (notes, graph, sheets, sync, settings);
+               android.css + m3.js are the Material 3 phone skin
   vendor/      argon2 (WASM), IBM Plex fonts (OFL)
 desktop/       Windows host: Rust, tao + wry (WebView2), BLE central via WinRT
   host/        init script that exposes window.ncWin to the UI
@@ -38,6 +39,10 @@ docs/media/    README pictures and animations (generated, see below)
 provide file storage, export, clipboard, Bluetooth, biometrics (Android) and
 `openExternal` for links. The desktop IPC protocol is documented in
 [desktop/README.md](desktop/README.md).
+
+In a normal browser, `?skin=android` turns on the phone skin (`body.android`)
+so it can be checked without the APK. `e2e/android.spec.js` tests it at phone
+size.
 
 ## Commands
 
@@ -100,9 +105,14 @@ npm run build:android
   passwords from `NC_STORE_PASSWORD` / `NC_KEY_PASSWORD`. Without the keystore,
   the release build is signed with the debug key. That APK installs, but it
   can't update an install signed with the real key. **The original keystore is
-  currently missing**, so 2.0.0 was released debug-signed.
+  currently missing**, so 2.x is released signed with the debug key in
+  `~/.android/debug.keystore` (certificate SHA-256 `adf38494…96e9`). Back
+  that file up: losing it breaks updates again. 1.x users can't update in
+  place; the README describes export → uninstall → install → restore.
 - `./gradlew assembleDebug` builds `local.noteclean.debug`, which installs
-  next to the release app.
+  next to the release app. Debug builds allow screenshots (no `FLAG_SECURE`),
+  and the WebView can be inspected through `chrome://inspect` or
+  `adb forward tcp:9333 localabstract:webview_devtools_remote_<pid>`.
 - Bump `versionCode` / `versionName` in `android/app/build.gradle`, the
   `VERSION` in `web/ui/app.js` and `version` in `desktop/Cargo.toml`
   together.
@@ -128,7 +138,9 @@ signing caveats in the notes.
   `el.style.x` from JS is fine. `connect-src 'none'`: the UI must never use the network.
 - **Styling.** Tokens are on `body` in `app.css`. Light theme:
   `body[data-theme=light]`, or `prefers-color-scheme` when no theme is set.
-  Android is always dark. Use one accent (`--accent`, coral) for selection,
+  Android maps the same tokens onto Material 3 roles (`--md-*` in
+  `android.css`), follows the theme too, and can take Material You colours
+  from the wallpaper on Android 12+. Use one accent (`--accent`, coral) for selection,
   the current item and the primary signal. Node kinds use `--kind-*`, which
   `graph.js` reads at draw time. Spacing is on a 4px grid. Fonts are
   IBM Plex Sans and Mono, bundled.
