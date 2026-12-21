@@ -281,6 +281,8 @@ body.android input[type="checkbox"]::before {
 }
 body.android input[type="checkbox"]:checked { background: var(--md-primary); box-shadow: inset 0 0 0 2px var(--md-primary); }
 body.android input[type="checkbox"]:checked::before { background: var(--md-on-primary); transform: translateX(20px); }
+body.android input[type="checkbox"]:indeterminate { box-shadow: inset 0 0 0 2px var(--md-primary); }
+body.android input[type="checkbox"]:indeterminate::before { background: var(--md-primary); transform: translateX(10px) scale(.667); }
 body.android input[type="checkbox"]:active::before { width: 24px; transform: scale(1.167); }
 body.android input[type="checkbox"]:checked:active::before { transform: translateX(20px) scale(1.167); }
 body.android input[type="checkbox"]:focus { box-shadow: inset 0 0 0 2px var(--md-outline); }
@@ -702,6 +704,15 @@ body.android .modal .actions button.danger {
   height: 40px; min-width: 64px; padding: 0 12px; border: none; background: transparent; color: var(--md-primary); box-shadow: none;
 }
 body.android .modal .actions button.danger { color: var(--md-error); }
+body.android .dx-pick-tools button { height: 40px; padding: 0 16px; border-radius: 20px; }
+body.android .dx-pick-total { font-size: 12px; }
+body.android .dx-pick-list { max-height: 46vh; padding-right: 2px; }
+body.android .dx-pick-sec { padding: 4px 12px 8px; background: var(--md-surface-container); border: 1px solid var(--md-outline-variant); border-radius: 16px; }
+body.android .dx-pick-head { min-height: 48px; margin: 0; padding: 6px 0; gap: 12px; font-size: 15px; }
+body.android .dx-pick-row { min-height: 48px; margin: 0; padding: 6px 0; gap: 12px; font-size: 15px; line-height: 20px; }
+body.android .dx-pick-row + .dx-pick-row { border-top-color: var(--md-outline-variant); }
+body.android .dx-pick-name { font-size: 15px; line-height: 20px; }
+body.android .dx-pick-title { font-size: 15px; }
 body.android .link-confirm-url { border: none; border-radius: 12px; background: var(--md-surface-container); }
 body.android.kb-open .modal-back { bottom: var(--kb, 0px); align-items: flex-end; padding-bottom: 12px; }
 body.android.kb-open .modal { max-height: 100%; overscroll-behavior: contain; }

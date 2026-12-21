@@ -69,18 +69,27 @@ Your notes live in a `data` folder next to the exe, so moving that folder
 moves your notes.
 
 **Android 8 or newer:** download the `.apk` and open it. Allow installs from
-your browser if Android asks. 2.4.0 installs in place over 2.3.0, 2.2.0 and
-1.3.1 (same signing key; `versionCode` 24).
+your browser if Android asks. 2.5.0 installs in place over 2.4.0, 2.3.0, 2.2.0
+and 1.3.1 (same signing key; `versionCode` 25).
 
 > **Coming from 2.0.0 or 2.1.0 on Android?** Those two builds were signed with
-> a debug key, so 2.4.0 can't install over them. Export a `vault.nce` backup
-> first, uninstall the old app, install 2.4.0 and use "Restore from backup".
+> a debug key, so 2.5.0 can't install over them. Export a `vault.nce` backup
+> first, uninstall the old app, install 2.5.0 and use "Restore from backup".
 > Uninstalling deletes the app's local data.
 >
 > **Coming from 1.0–1.3.1?** The signing key is the original one again, so
-> 2.4.0 installs over 1.3.1 as a regular update. (If a very old 1.x build
+> 2.5.0 installs over 1.3.1 as a regular update. (If a very old 1.x build
 > refuses, export `vault.nce` in Settings → Backup and restore it after a
 > clean install.)
+
+## New in 2.5.0
+
+- **Selective `.ncdata` export.** Settings → Export data opens a picker with
+  every note (archive included), table, chain and web. Tick whole sections or
+  individual records, see how many are selected, and export only those. A
+  chosen web brings its nodes and the links whose both ends are selected.
+- **Character count in notes.** The note metadata line shows how many
+  characters are in the text and updates while you type.
 
 ## Restored from our 1.3.1 in 2.3.0
 
@@ -100,7 +109,7 @@ your browser if Android asks. 2.4.0 installs in place over 2.3.0, 2.2.0 and
 
 ## More
 
-- [What changed in 2.4](CHANGELOG.md)
+- [What changed in 2.5](CHANGELOG.md)
 - [How your data is protected](SECURITY.md)
 - [Building from source](AGENTS.md)
 - [Contributing](CONTRIBUTING.md)
