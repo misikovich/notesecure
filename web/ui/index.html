@@ -536,11 +536,16 @@
         <div class="panel">
           <div class="panel-title">Экспорт и импорт данных (.ncdata)</div>
           <p class="muted small">
-            Перенос заметок, таблиц, цепочек и паутин: можно выбрать отдельные записи или всё сразу
-            (с папками, тегами, архивом, вложениями и формулами).
+            Перенос заметок, таблиц, цепочек и паутин целиком (с папками, тегами, архивом, вложениями и формулами).
             Файл .ncdata — обычный JSON, он не шифруется: храните его как обычный текст.
             <span class="mono" id="dx-path-hint"></span>
           </p>
+          <div class="dx-types">
+            <label class="check"><input type="checkbox" id="dx-notes" checked> Заметки (включая архив)</label>
+            <label class="check"><input type="checkbox" id="dx-sheets" checked> Таблицы</label>
+            <label class="check"><input type="checkbox" id="dx-chains" checked> Цепочки</label>
+            <label class="check"><input type="checkbox" id="dx-webs" checked> Паутины (узлы и связи)</label>
+          </div>
           <div class="ed-row">
             <button id="dx-export" class="ghost" type="button"><svg class="btn-ico"><use href="#ico-upload"/></svg>Экспортировать данные</button>
             <button id="dx-import" class="ghost" type="button"><svg class="btn-ico"><use href="#ico-download"/></svg>Импортировать данные</button>

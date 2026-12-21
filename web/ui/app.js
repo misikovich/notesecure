@@ -19,7 +19,7 @@
   var PROFILES_FILE = 'profiles.json';
 
   var App = global.App = {
-    VERSION: '2.5.0',    /* версия приложения — меняется с каждым апдейтом */
+    VERSION: '2.4.0',    /* версия приложения — меняется с каждым апдейтом */
     vault: null,
     store: null,
     ident: null,
@@ -338,14 +338,12 @@
     } catch (e) { /* мост недоступен — проверка работает «как есть» */ }
   };
 
-  /* Модалка: opts {title, body(DOM|string), actions:[{label, primary, danger, onClick}], closable, wide}
-   * onClick может вернуть false (не закрывать) или Promise: кнопка ждёт его,
-   * модалка закрывается, если Promise завершится не с false. */
+  /* Модалка: opts {title, body(DOM|string), actions:[{label, primary, danger, onClick}], closable} */
   App.modal = function (opts) {
     var back = document.createElement('div');
     back.className = 'modal-back';
     var m = document.createElement('div');
-    m.className = 'modal' + (opts.wide ? ' modal-wide' : '');
+    m.className = 'modal';
     if (opts.title) {
       var h = document.createElement('h3'); h.textContent = opts.title; m.appendChild(h);
     }
@@ -385,18 +383,7 @@
       if (a.primary) b.className = 'primary';
       if (a.danger) b.className = 'danger';
       b.onclick = function () {
-        if (b.disabled) return;
-        var r = a.onClick ? a.onClick(api) : undefined;
-        if (r === false) return;
-        if (r && typeof r.then === 'function') {
-          b.disabled = true;
-          r.then(function (v) {
-            if (v !== false && !a.keepOpen) api.close();
-          }, function () { /* ошибку показывает сам обработчик */ }).then(function () {
-            if (b.isConnected) b.disabled = false;
-          });
-          return;
-        }
+        if (a.onClick && a.onClick(api) === false) return;
         if (a.keepOpen) return;
         api.close();
       };

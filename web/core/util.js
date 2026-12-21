@@ -90,22 +90,6 @@
   U.id = function () { return U.b64encode(U.randomBytes(12)).replace(/[+/=]/g, '').slice(0, 16); };
   U.now = function () { return Date.now(); };
 
-  /* Число символов текста: кодовые точки Unicode, поэтому эмодзи и другие
-   * суррогатные пары считаются за один символ, а не за два. */
-  U.charCount = function (s) {
-    s = String(s == null ? '' : s);
-    var n = 0;
-    for (var i = 0; i < s.length; i++) {
-      var c = s.charCodeAt(i);
-      if (c >= 0xD800 && c <= 0xDBFF && i + 1 < s.length) {
-        var d = s.charCodeAt(i + 1);
-        if (d >= 0xDC00 && d <= 0xDFFF) i++;
-      }
-      n++;
-    }
-    return n;
-  };
-
   /* ---- байтовые помощники ---- */
   U.concat = function (arrs) {
     var len = 0, i, out, off = 0;

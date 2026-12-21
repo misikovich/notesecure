@@ -646,12 +646,10 @@
    * { app:'NoteClean', kind:'dataxfer', v:1, exportedAt, appVersion?, profile?,
    *   notes:[...], sheets:[...], chains:[...],
    *   webs:[{id,name,created}], nodes:[...], edges:[...] }
-   * Экспортируются только выбранные разделы и записи: значение true — весь
-   * раздел, массив id — только эти записи (см. dxPick). notes — заметки
-   * профиля, кроме корзины и tombstone (включая архив); sheets — таблицы;
-   * chains — цепочки; webs — выбранные паутины + их узлы и связи (только не
-   * удалённые; связь попадает в файл, если обе её вершины тоже в выборке).
-   * Импорт ДОБАВЛЯЕТ записи в текущий профиль (не заменяет
+   * Экспортируются только выбранные разделы: notes — все заметки профиля,
+   * кроме корзины и tombstone (включая архив); sheets — все таблицы;
+   * chains — все цепочки; webs — список паутин + узлы + связи (только не
+   * удалённые). Импорт ДОБАВЛЯЕТ записи в текущий профиль (не заменяет
    * существующие): каждой записи выдаётся новый id, ссылки шагов цепочек
    * (ref) и концы связей паутин (from/to) переназначаются на новые id.
    * Web id по возможности сохраняются (паутина с тем же id переиспользуется),
@@ -692,17 +690,6 @@
   function dxId(s) {
     return typeof s === 'string' && /^[A-Za-z0-9_-]{1,120}$/.test(s) ? s : '';
   }
-  /* Выбор записей для экспорта: false/undefined — раздел не нужен;
-   * true — весь раздел; массив id — только перечисленные записи. */
-  function dxPick(v) {
-    if (!v) return null;
-    if (!Array.isArray(v)) return function () { return true; };
-    var want = Object.create(null), i;
-    for (i = 0; i < v.length; i++) {
-      if (typeof v[i] === 'string' && v[i]) want[v[i]] = 1;
-    }
-    return function (id) { return want[id] === 1; };
-  }
 
   // Одинаковые пределы в обе стороны. Проверяем до первой записи в хранилище.
   var dxLimits = { notes: 50000, sheets: 5000, chains: 5000, webs: 500, nodes: 20000, edges: 50000 };
@@ -718,11 +705,9 @@
   Store.prototype.exportData = function (sel) {
     sel = sel || {};
     var out = { app: 'NoteClean', kind: 'dataxfer', v: 1, exportedAt: U.now() };
-    var pickNotes = dxPick(sel.notes), pickSheets = dxPick(sel.sheets);
-    var pickChains = dxPick(sel.chains), pickWebs = dxPick(sel.webs);
-    if (pickNotes) {
+    if (sel.notes) {
       out.notes = this.vault.byType('note').filter(function (n) {
-        return !n.del && !isTomb(n) && pickNotes(n.id);
+        return !n.del && !isTomb(n);
       }).sort(function (a, b) {
         return (a.created || 0) - (b.created || 0) || (a.ts || 0) - (b.ts || 0);
       }).map(function (n) {
@@ -738,16 +723,16 @@
         return o;
       });
     }
-    if (pickSheets) {
-      out.sheets = this.listSheets().filter(function (s) { return pickSheets(s.id); }).map(function (s) {
+    if (sel.sheets) {
+      out.sheets = this.listSheets().map(function (s) {
         return {
           id: s.id, title: s.title || '', cols: s.cols, rows: s.rows,
           data: s.data || [], created: s.created || 0
         };
       });
     }
-    if (pickChains) {
-      out.chains = this.listChains().filter(function (c) { return pickChains(c.id); }).map(function (c) {
+    if (sel.chains) {
+      out.chains = this.listChains().map(function (c) {
         return {
           id: c.id, title: c.title || '', desc: c.desc || '',
           items: (c.items || []).map(function (it) {
@@ -760,28 +745,18 @@
         };
       });
     }
-    if (pickWebs) {
-      var webs = this.listWebs().filter(function (w) { return pickWebs(w.id); });
-      var webIds = Object.create(null);
-      webs.forEach(function (w) { webIds[w.id] = 1; });
-      var nodes = this.vault.byType('node').filter(function (n) {
-        return !n.del && webIds[n.web || 'main'];
-      });
-      var nodeIds = Object.create(null);
-      nodes.forEach(function (n) { nodeIds[n.id] = 1; });
-      out.webs = webs.map(function (w) {
+    if (sel.webs) {
+      out.webs = this.listWebs().map(function (w) {
         return { id: w.id, name: w.name || '', created: w.created || 0 };
       });
-      out.nodes = nodes.map(function (n) {
+      out.nodes = this.vault.byType('node').filter(function (n) { return !n.del; }).map(function (n) {
         return {
           id: n.id, web: n.web || 'main', label: n.label || '', kind: n.kind || 'note',
           color: n.color || '', desc: n.desc || '', x: n.x || 0, y: n.y || 0,
           created: n.created || 0
         };
       });
-      out.edges = this.vault.byType('edge').filter(function (e) {
-        return !e.del && webIds[e.web || 'main'] && nodeIds[e.from] && nodeIds[e.to];
-      }).map(function (e) {
+      out.edges = this.vault.byType('edge').filter(function (e) { return !e.del; }).map(function (e) {
         return {
           id: e.id, web: e.web || 'main', from: e.from, to: e.to,
           rel: e.rel || '', created: e.created || 0
