@@ -1,32 +1,17 @@
-# зависимости
 node_modules/
-tests/node_modules/
+test-results/
+playwright-report/
 
-# сборка Windows (Electron)
-Note_clean_(win)/dist/
-Note_clean_(win)/NoteClean/
-Note_clean_(win)/*.exe
-Note_clean_(win)/build-test-*.json
-Note_clean_(win)/dist-*/
-
-# сборка Windows (Rust)
-Note_clean_(rust)/target/
-Note_clean_(rust)/*.exe
-
-# данные приложения и логи
+# desktop (Rust)
+desktop/target/
 data/
-Note_clean_(win)/data/
-Note_clean_(rust)/data/
+
+# android
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+android/*.keystore
+
+dist/
 *.log
-tests/.probe-data-*/
-
-# Android: сборка, подпись, локальные пути SDK
-Note_clean_(android)/.gradle/
-Note_clean_(android)/build/
-Note_clean_(android)/app/build/
-Note_clean_(android)/local.properties
-Note_clean_(android)/*.keystore
-Note_clean_(android)/*.apk
-
-# локальная упаковка для аудита
-security_review/

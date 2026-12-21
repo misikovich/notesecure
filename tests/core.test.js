@@ -7,7 +7,7 @@ const assert = require('node:assert/strict');
 
 /* --- загрузка ядра (байт-код навешивает NC на globalThis) --- */
 for (const f of ['util', 'kdf', 'crypto', 'vault', 'store', 'sync']) {
-  require(path.join(__dirname, '..', 'shared', 'core', f + '.js'));
+  require(path.join(__dirname, '..', 'web', 'core', f + '.js'));
 }
 const NC = globalThis.NC;
 const FAST_KDF = { alg: 'pbkdf2-sha512', it: 1000, dkLen: 32 };
@@ -633,7 +633,7 @@ test('sync: кадрирование — сообщение больше MTU с�
 /* ============ spell (орфография, запрос №13) ============ */
 
 test('spell: словарь EN + RU + молодёжные слова', () => {
-  const spell = require(path.join(__dirname, '..', 'shared', 'core', 'spell.js'));
+  const spell = require(path.join(__dirname, '..', 'web', 'core', 'spell.js'));
   const w = spell.words;
   assert.ok(Array.isArray(w) && w.length >= 100, 'минимум 100 слов');
   assert.equal(new Set(w).size, w.length, 'без дублей');
