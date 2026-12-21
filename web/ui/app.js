@@ -487,6 +487,11 @@
       if (t === 'checkbox' || t === 'radio' || t === 'file' || t === 'button' || t === 'submit') return;
       el.value = '';
     });
+    // Диалог выбора ссылки содержит названия записей и расположен вне #app.
+    document.querySelectorAll('#modals .modal-back').forEach(function (back) {
+      if (back._ncClose) back._ncClose();
+      back.remove();
+    });
     /* пиксели холста — на нём рисуется расшифрованная паутина */
     app.querySelectorAll('canvas').forEach(function (c) {
       var ctx = c.getContext && c.getContext('2d');
@@ -494,6 +499,7 @@
     });
     /* контейнеры с расшифрованным содержимым */
     ['folder-list', 'note-cards', 'note-md', 'note-meta', 'gi-neighbors',
+      'chain-cards', 'chain-items', 'chains-count', 'dx-msg',
       'sheet-cards', 'trusted-list', 'st-stats', 'trash-count',
       'st-log-list'
     ].forEach(function (id) {

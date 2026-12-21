@@ -149,7 +149,7 @@
     'Вырезать': 'Cut','Скопировать': 'Copy', 'Вставить': 'Paste',
     'Вставить изображение…': 'Insert image…', 'Выделить всё': 'Select all',
     'Назад': 'Back', 'Открыть': 'Open',
-    /* ---------- встроенный просмотрщик ссылок ---------- */
+    /* ---------- ссылки из заметок ---------- */
     'Открыть ссылку?': 'Open link?',
     'Не удалось открыть ссылку': 'Could not open the link',
     'Ж': 'B', 'К': 'I', 'Ч': 'U', 'З': 'S',
@@ -710,7 +710,7 @@
     'слишком большой DOCX для экспорта (нужен DIFAT)': 'DOCX too large to export (DIFAT required)',
     'WebCrypto недоступен': 'WebCrypto unavailable',
 
-    /* ---------- 2.3: порт из нашего 1.3.1 (дизайн, цепочки, .ncdata, haptics, inapp) ---------- */
+    /* ---------- 2.3: порт из нашего 1.3.1 (дизайн, цепочки, .ncdata, haptics) ---------- */
     'Дизайн интерфейса': 'Interface design',
     'NoteClean 2 · Ink (по умолчанию)': 'NoteClean 2 · Ink (default)',
     'Material 3 · Pixel': 'Material 3 · Pixel',
@@ -766,7 +766,9 @@
     'Нет данных для экспорта.': 'No data to export.',
     'Экспорт данных выполнен': 'Data exported',
     'Данные импортированы': 'Data imported',
-    'Файл слишком большой (максимум 32 МБ).': 'The file is too large (32 MB maximum).',
+    'Размер файла превышает 64 МБ. Экспортируйте разделы по отдельности.': 'The file exceeds 64 MB. Export sections separately.',
+    'Слишком много записей или шагов цепочки для одного файла.': 'Too many records or chain steps for a single file.',
+    'Не удалось записать файл.': 'Could not write the file.',
     'Файл не в кодировке UTF-8': 'The file is not UTF-8 encoded',
     'Файл повреждён — это не JSON': 'The file is corrupted — not JSON',
     'Файлы сохраняются в: Download/NoteClean/': 'Files are saved to: Download/NoteClean/',
@@ -782,11 +784,6 @@
     'Вибрация включена': 'Vibration on',
     'Вибрация выключена': 'Vibration off',
 
-    'Встроенный просмотрщик': 'Built-in viewer',
-    'Ссылка откроется во встроенном просмотрщике внутри приложения:':
-      'The link will open in the built-in viewer inside the app:',
-    'Не удалось открыть ссылку': 'Could not open the link',
-    'встроенный просмотрщик недоступен': 'the built-in viewer is unavailable',
     'Заметка ·': 'Note ·',
     'Узел ·': 'Node ·',
     'Цепочка ·': 'Chain ·',

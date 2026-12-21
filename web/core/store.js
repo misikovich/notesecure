@@ -658,7 +658,7 @@
   function dxStr(v, max) {
     if (v == null) return '';
     var s = typeof v === 'string' ? v : (typeof v === 'number' && isFinite(v) ? String(v) : '');
-    return s.length > max ? s.slice(0, max) : s;
+    return max != null && s.length > max ? s.slice(0, max) : s;
   }
   function dxNum(v, def) {
     return (typeof v === 'number' && isFinite(v)) ? v : def;
@@ -691,10 +691,20 @@
     return typeof s === 'string' && /^[A-Za-z0-9_-]{1,120}$/.test(s) ? s : '';
   }
 
+  // Одинаковые пределы в обе стороны. Проверяем до первой записи в хранилище.
+  var dxLimits = { notes: 50000, sheets: 5000, chains: 5000, webs: 500, nodes: 20000, edges: 50000 };
+  function checkDataCounts(data) {
+    var tooMany = Object.keys(dxLimits).some(function (key) {
+      return data[key] && data[key].length > dxLimits[key];
+    });
+    if (tooMany || (data.chains || []).some(function (c) {
+      return c && Array.isArray(c.items) && c.items.length > 5000;
+    })) throw new Error('Слишком много записей или шагов цепочки для одного файла.');
+  }
+
   Store.prototype.exportData = function (sel) {
     sel = sel || {};
     var out = { app: 'NoteClean', kind: 'dataxfer', v: 1, exportedAt: U.now() };
-    var self = this;
     if (sel.notes) {
       out.notes = this.vault.byType('note').filter(function (n) {
         return !n.del && !isTomb(n);
@@ -702,13 +712,13 @@
         return (a.created || 0) - (b.created || 0) || (a.ts || 0) - (b.ts || 0);
       }).map(function (n) {
         var o = {
-          id: n.id, title: dxStr(n.title, 5000), body: dxStr(n.body, 16 * 1024 * 1024),
+          id: n.id, title: dxStr(n.title, 5000), body: dxStr(n.body),
           tags: dxTags(n.tags), folder: dxStr(n.folder, 1000),
           pinned: n.pinned ? 1 : 0, created: n.created || 0
         };
         if (n.arch) o.arch = 1;
         if (n.att && typeof n.att === 'object') {
-          try { o.att = JSON.parse(JSON.stringify(n.att)); } catch (e) { /* ignore */ }
+          o.att = dxAtt(n.att);
         }
         return o;
       });
@@ -753,7 +763,7 @@
         };
       });
     }
-    void self;
+    checkDataCounts(out);
     return out;
   };
 
@@ -764,7 +774,7 @@
     if (payload.app !== 'NoteClean' || payload.kind !== 'dataxfer' || payload.v !== 1) {
       throw new Error('Неподдерживаемый формат файла экспорта данных');
     }
-    var fields = ['notes', 'sheets', 'chains', 'webs', 'nodes', 'edges'];
+    var fields = Object.keys(dxLimits);
     var present = false, fi;
     for (fi = 0; fi < fields.length; fi++) {
       var fv = payload[fields[fi]];
@@ -774,7 +784,8 @@
     }
     if (!present) throw new Error('Файл не содержит данных NoteClean');
 
-    var self = this, vault = this.vault, now = U.now();
+    checkDataCounts(payload);
+    var vault = this.vault, now = U.now();
     var res = { notes: 0, sheets: 0, chains: 0, webs: 0, nodes: 0, edges: 0 };
     var noteMap = Object.create(null), nodeMap = Object.create(null);
     var webKnown = Object.create(null), webMap = Object.create(null);
@@ -809,7 +820,7 @@
 
     /* --- паутины (список) --- */
     var i, j, arr;
-    arr = Array.isArray(payload.webs) ? payload.webs.slice(0, 500) : [];
+    arr = payload.webs || [];
     for (i = 0; i < arr.length; i++) {
       var w = arr[i];
       if (!w || typeof w !== 'object' || Array.isArray(w)) continue;
@@ -828,13 +839,13 @@
     }
 
     /* --- заметки --- */
-    arr = Array.isArray(payload.notes) ? payload.notes.slice(0, 50000) : [];
+    arr = payload.notes || [];
     for (i = 0; i < arr.length; i++) {
       var sn = arr[i];
       if (!sn || typeof sn !== 'object' || Array.isArray(sn)) continue;
       var note = {
         id: freshId(), t: 'note',
-        title: dxStr(sn.title, 5000), body: dxStr(sn.body, 16 * 1024 * 1024),
+        title: dxStr(sn.title, 5000), body: dxStr(sn.body),
         tags: dxTags(sn.tags), folder: dxStr(sn.folder, 1000),
         pinned: (sn.pinned === 1 || sn.pinned === true) ? 1 : 0,
         created: dxNum(sn.created, now) || now
@@ -849,7 +860,7 @@
     }
 
     /* --- таблицы --- */
-    arr = Array.isArray(payload.sheets) ? payload.sheets.slice(0, 5000) : [];
+    arr = payload.sheets || [];
     for (i = 0; i < arr.length; i++) {
       var ss = arr[i];
       if (!ss || typeof ss !== 'object' || Array.isArray(ss)) continue;
@@ -871,7 +882,7 @@
     }
 
     /* --- паутина: узлы и связи --- */
-    arr = Array.isArray(payload.nodes) ? payload.nodes.slice(0, 20000) : [];
+    arr = payload.nodes || [];
     for (i = 0; i < arr.length; i++) {
       var snode = arr[i];
       if (!snode || typeof snode !== 'object' || Array.isArray(snode)) continue;
@@ -890,7 +901,7 @@
       if (oldNodeId) nodeMap[oldNodeId] = node.id;
       res.nodes++;
     }
-    arr = Array.isArray(payload.edges) ? payload.edges.slice(0, 50000) : [];
+    arr = payload.edges || [];
     for (i = 0; i < arr.length; i++) {
       var se = arr[i];
       if (!se || typeof se !== 'object' || Array.isArray(se)) continue;
@@ -908,12 +919,12 @@
     }
 
     /* --- цепочки (после заметок и узлов: ссылки переназначаются) --- */
-    arr = Array.isArray(payload.chains) ? payload.chains.slice(0, 5000) : [];
+    arr = payload.chains || [];
     for (i = 0; i < arr.length; i++) {
       var sc = arr[i];
       if (!sc || typeof sc !== 'object' || Array.isArray(sc)) continue;
       var items = [];
-      var srcItems = Array.isArray(sc.items) ? sc.items.slice(0, 5000) : [];
+      var srcItems = Array.isArray(sc.items) ? sc.items : [];
       for (j = 0; j < srcItems.length; j++) {
         var it = srcItems[j];
         if (!it || typeof it !== 'object' || Array.isArray(it)) continue;
@@ -950,7 +961,6 @@
       this.reindex();
       this._changed('dataxfer');
     }
-    void self;
     return res;
   };
 

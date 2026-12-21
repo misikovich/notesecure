@@ -25,17 +25,20 @@ dialogue journals; they are requirements, not suggestions.
 
 - **Local-first, zero telemetry.** No accounts, servers, analytics, crash
   reporting, auto-update, ads or cloud. The UI never talks to the network
-  (`connect-src 'none'`). The only network-capable code is the built-in link
-  viewer, and only for a user-chosen http/https link opened from a note, in
-  an isolated viewer without the JS bridge or access to app data. Do not add
-  any other network call or permission.
+  (`connect-src 'none'`), and neither host has network code: the Android
+  manifest has no `INTERNET` permission and no cleartext traffic. Links in
+  notes (`http:`, `https:`, `mailto:`) are handed to the system browser or
+  mail app after a confirmation that shows the address (`links.js` →
+  `NC.bridge.openExternal`). There is no built-in browser or link viewer;
+  the one from our 1.3.1 is intentionally not restored. Do not add a network
+  call, permission or embedded browser.
 - **Strong encryption, small overhead.** AES-256-GCM per record, Argon2id
   (64 MiB, t=3, PBKDF2-SHA512 fallback), authenticated manifest, wrapped DEK.
   Overhead is about 32 bytes per record; the size regression test must keep
   it far from 3×. Passwords are never stored or recoverable: lost password =
   lost data, and we say so.
 - **Portable by default.** Windows: one exe, data only in `data/` next to it
-  (`profiles`, `exports`, `tmp`, `browser`), nothing in AppData, Documents or
+  (`profiles`, `exports`, `tmp`, WebView2 `profile`), nothing in AppData, Documents or
   the registry; portable TEMP goes to `data/tmp`. Android: data in the app's
   private folder, exports in `Download/NoteClean`, no install-time side
   effects.
@@ -105,7 +108,7 @@ dialogue journals; they are requirements, not suggestions.
   `CHANGELOG.md` gets a new section; README, SECURITY and release notes
   follow the actual build.
 - **Signing.** Release APKs use `android/noteclean.keystore` (alias
-  `noteclean`, password `noteclean-local`; overridable with
+  `noteclean`, passwords supplied via
   `NC_STORE_PASSWORD` / `NC_KEY_PASSWORD`). Keep the same key and certificate
   forever: updates install over previous APKs only with the same key. The
   keystore is never committed, never put in the upload folder or release
@@ -161,7 +164,7 @@ and Android that works without a server and does not lose data.
 **Open and not yet verified (honest status)**
 - Real Android hardware: the phone is disconnected, so live BLE pairing and
   sync, haptics, biometrics, keyboard behaviour, safe areas, file picker and
-  the built-in link viewer are covered by code review, CDP checks and builds,
+  handing links to the system browser are covered by code review, CDP checks and builds,
   not by a device test. Close these as soon as a device is available.
 - Bluetooth sync on real hardware has not been completed end to end.
 - VirusTotal: 1.2.11 was checked (APK 0/65, EXE 1/68 Microsoft ML heuristic);
@@ -272,10 +275,10 @@ npm run build:android
 - Assets come straight from `../../web` (`sourceSets.main.assets.srcDirs`).
   There is no copy step.
 - Release signing uses `android/noteclean.keystore` (not in git), with
-  passwords from `NC_STORE_PASSWORD` / `NC_KEY_PASSWORD` (defaults
-  `noteclean-local`, alias `noteclean`). Without the keystore, the release
+  passwords from `NC_STORE_PASSWORD` / `NC_KEY_PASSWORD` (alias
+  `noteclean`). Without the keystore, the release
   build is signed with the debug key. That APK installs, but it can't update
-  an install signed with the real key. Since 2.3.0 the original keystore is
+  an install signed with the real key. Since 2.2.0 the original keystore is
   used again (same certificate SHA-256 `87772d32…3d7d` as 1.3.1 and 2.2.0;
   `versionCode` 23 installs over them). 2.0.0 and 2.1.0 were signed with the
   debug key (`adf38494…96e9`) and need export → uninstall → install →
@@ -346,6 +349,6 @@ signing caveats in the notes.
 ## Security notes
 
 See [SECURITY.md](SECURITY.md) for the crypto, the lockout, pairing and
-platform hardening. Don't add network access, telemetry or third-party
-runtime dependencies beyond the 2.3 built-in link viewer (an isolated viewer
-for user-chosen http/https links only; the main UI keeps `connect-src 'none'`).
+platform hardening. Don't add network access, telemetry, an embedded browser
+or third-party runtime dependencies. Links leave the app only through
+`openExternal` to the system handler, after the address confirmation.

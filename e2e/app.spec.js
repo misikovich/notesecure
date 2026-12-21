@@ -222,3 +222,103 @@ test('sheets: import multi-sheet xlsx and semicolon csv, English UI translates i
   await page.click('nav button[data-view=sheets]');
   await expect(page.locator('#btn-import-sheets')).toHaveAttribute('title', 'Import tables from Excel or CSV');
 });
+
+test('lock clears chain details and dismisses the reference picker', async ({ page }) => {
+  const errors = await openVault(page);
+  await page.click('nav button[data-view=chains]');
+  await page.evaluate(() => {
+    const n = App.store.createNote({ title: 'Private reference' });
+    const c = App.store.createChain({ title: 'Private chain', desc: 'Private description' });
+    App.store.chainAddItem(c.id, { ref: n.id, refType: 'note' });
+    NC.chains.open(c.id);
+  });
+  await page.fill('#chain-items textarea', 'Last edit');
+  await page.click('#chain-items .ref');
+  await expect(page.locator('#modals')).toContainText('Private reference');
+  await page.evaluate(() => App.lock(true));
+  await expect(page.locator('#scr-lock')).toBeVisible();
+  for (const id of ['chain-cards', 'chain-items', 'modals']) {
+    await expect(page.locator('#' + id)).toBeEmpty();
+  }
+  await page.fill('#lk-pw', PW);
+  await page.click('#lk-go');
+  await page.click('nav button[data-view=chains]');
+  await page.click('#chain-cards .chain-card');
+  await expect(page.locator('#chain-items textarea')).toHaveValue('Last edit');
+  expect(errors).toEqual([]);
+});
+
+test('links go to the external handler after confirmation, including mailto', async ({ page }) => {
+  await openVault(page);
+  await page.evaluate(() => {
+    window.opened = [];
+    NC.bridge.platform = 'win';
+    window.ncWin = { openExternal: url => window.opened.push(url) };
+  });
+  const urls = ['https://example.org', 'http://example.org', 'mailto:test@example.org'];
+  for (const url of urls) {
+    await page.evaluate(url => NC.links.open(url), url);
+    await expect(page.locator('.link-confirm-url')).toHaveText(url);
+    await page.click('#modals .modal-back:not(.closing) button.primary');
+    await expect(page.locator('.link-confirm-url')).toHaveCount(0);
+  }
+  expect(await page.evaluate(() => window.opened)).toEqual(urls);
+});
+
+test('ncdata reports success only after the native write succeeds', async ({ page }) => {
+  await openVault(page);
+  const result = await page.evaluate(async () => {
+    App.store.createNote({ title: 'Export' });
+    const messages = [];
+    App.toast = (text, kind) => messages.push(kind);
+    NC.bridge.platform = 'win';
+    let finish;
+    window.ncWin = { saveExport: () => new Promise(resolve => { finish = resolve; }) };
+    const pending = App.exportDataSelected();
+    const before = messages.slice();
+    finish(true);
+    await pending;
+    window.ncWin.saveExport = () => Promise.reject(new Error('disk full'));
+    await App.exportDataSelected();
+    const failed = document.querySelector('#dx-msg').textContent;
+    NC.bridge.platform = 'android';
+    window.ncAndroid = { saveExport: () => false };
+    await App.exportDataSelected();
+    return { before, messages, failed };
+  });
+  expect(result.before).toEqual([]);
+  expect(result.messages).toEqual(['ok', 'err', 'err']);
+  expect(result.failed).toContain('disk full');
+});
+
+test('ncdata round-trips over 32 MiB and checks the UTF-8 byte limit in both directions', async ({ page }) => {
+  await openVault(page);
+  const result = await page.evaluate(async () => {
+    // Keep the real JSON and FileReader path, bypass the dev localStorage quota.
+    App.save = async () => {};
+    App.logAction = () => {};
+    const n = App.store.createNote({ title: 'Large' });
+    const size = 33 * 1024 * 1024;
+    App.store.updateNote(n.id, { att: { pic: { d: 'A'.repeat(size) } } });
+    let file, writes = 0;
+    App.downloadExport = (name, bytes) => {
+      writes++;
+      file = new File([bytes], name);
+      return 'exports';
+    };
+    await App.exportDataSelected();
+    const imported = await App.importDataFile(file);
+    const copy = App.store.listNotes().find(note => note.id !== n.id);
+    const length = copy.att.pic.d.length;
+    App.store.exportData = () => ({ notes: [{ body: 'я'.repeat(32 * 1024 * 1024) }] });
+    await App.exportDataSelected();
+    const error = document.querySelector('#dx-msg').textContent;
+    await App.importDataFile({ size: 64 * 1024 * 1024 + 1 });
+    return { writes, imported: imported.notes, length, error, message: document.querySelector('#dx-msg').textContent };
+  });
+  expect(result.writes).toBe(1);
+  expect(result.imported).toBe(1);
+  expect(result.length).toBe(33 * 1024 * 1024);
+  expect(result.error).toContain('64 МБ');
+  expect(result.message).toContain('64 МБ');
+});

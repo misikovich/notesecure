@@ -765,7 +765,7 @@ body.android #app.arriving { animation: m3-fade-through 420ms var(--md-dec) back
 }
 
 /* ============================================================
- * 2.3: цепочки и встроенный просмотрщик на телефоне
+ * 2.3: цепочки на телефоне
  * ============================================================ */
 body.android .chains-list, body.android .chains-detail { width: 100%; }
 body.android .chains-list .list-head { position: sticky; top: 0; z-index: 3; height: 64px; margin: 0 48px 4px 0; }
@@ -781,4 +781,3 @@ body.android .chain-item { background: var(--md-surface-container); border-color
 body.android #chain-add-item { margin-top: 8px; }
 body.android[data-view="chains"]:not(.editing) #btn-new-chain { transform: none; opacity: 1; pointer-events: auto; }
 body.android #sidebar nav button .nav-label::after { letter-spacing: .01em; }
-body.android.inapp-open #app { padding-top: calc(52px + var(--safe-top)); }

@@ -277,42 +277,6 @@
     } catch (e) { return false; }
   };
 
-  /* ============ Встроенный просмотрщик ссылок (из нашего 1.3.1) ============
-   * openInApp(url) → Promise<true|false>; closeInApp()/inAppBack() — команды
-   * нативной оболочке. События (url/closed/error) оболочка присылает в
-   * NC.inapp._event(...). Windows — Rust IPC, Android — overlay WebView. */
-  B.openInApp = function (url) {
-    url = String(url == null ? '' : url).trim();
-    if (!/^https?:\/\//i.test(url)) return Promise.reject(new Error('разрешены только ссылки http/https'));
-    if (B.platform === 'win' && global.ncWin && typeof global.ncWin.openInApp === 'function') {
-      try { return Promise.resolve(global.ncWin.openInApp(url)); } catch (e) { return Promise.reject(e); }
-    }
-    if (B.platform === 'android' && global.ncAndroid && typeof global.ncAndroid.openInApp === 'function') {
-      try { global.ncAndroid.openInApp(url); return Promise.resolve(true); } catch (e) { return Promise.reject(e); }
-    }
-    return Promise.reject(new Error('встроенный просмотрщик недоступен'));
-  };
-  B.closeInApp = function () {
-    try {
-      if (B.platform === 'win' && global.ncWin && typeof global.ncWin.closeInApp === 'function') {
-        var r = global.ncWin.closeInApp();
-        if (r && typeof r.catch === 'function') r.catch(function () {});
-      } else if (B.platform === 'android' && global.ncAndroid && typeof global.ncAndroid.closeInApp === 'function') {
-        global.ncAndroid.closeInApp();
-      }
-    } catch (e) { /* ignore */ }
-  };
-  B.inAppBack = function () {
-    try {
-      if (B.platform === 'win' && global.ncWin && typeof global.ncWin.inAppBack === 'function') {
-        var r = global.ncWin.inAppBack();
-        if (r && typeof r.catch === 'function') r.catch(function () {});
-      } else if (B.platform === 'android' && global.ncAndroid && typeof global.ncAndroid.inAppBack === 'function') {
-        global.ncAndroid.inAppBack();
-      }
-    } catch (e) { /* ignore */ }
-  };
-
   /* ---------- Bluetooth ----------
    * Роли: Windows = central (сканер), Android = периферия (advertiser+GATT).
    * Транспорт Engine: { send(Uint8Array)->Promise, onFrame(cb), close(), maxChunk }

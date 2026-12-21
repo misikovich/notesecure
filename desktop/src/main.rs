@@ -9,9 +9,7 @@
 // - One instance per data folder (named mutex).
 // - The UI is served from nc://localhost (WebView2 maps it to
 //   http://nc.localhost); the main WebView never navigates anywhere else.
-//   External links open in the built-in viewer (a separate child WebView2 with
-//   its own data/browser profile and no IPC bridge; ported from our 1.3.1) —
-//   see UEvent::InApp*; other schemes go to the system handler.
+//   External links go to the system browser.
 // - NOTECLEAN_DEV=1 enables DevTools. There is no telemetry and no network IO.
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
@@ -59,11 +57,6 @@ enum UEvent {
     Reply(u64, Value),
     Bt(Value),
     Reveal,
-    /* built-in link viewer (2.3): open(url, id) / back(id) / close(id) / nav(url) */
-    InAppOpen(String, u64),
-    InAppBack(u64),
-    InAppClose(u64),
-    InAppNav(String),
 }
 
 fn env_on(name: &str) -> bool {
@@ -140,37 +133,6 @@ fn bt_js(webview: &WebView, ev: &Value) {
 fn is_external(u: &str) -> bool {
     let l = u.trim().to_ascii_lowercase();
     l.starts_with("http://") || l.starts_with("https://") || l.starts_with("mailto:")
-}
-
-fn is_http_url(u: &str) -> bool {
-    let l = u.trim().to_ascii_lowercase();
-    l.starts_with("http://") || l.starts_with("https://")
-}
-
-/* ---------- built-in link viewer (child WebView2; ported from our 1.3.1) ----------
- * The page opens in a SEPARATE child WebView2 with its own data folder
- * (data/browser): no IPC bridge, no access to nc:// assets or the app's
- * localStorage. Only http/https are allowed; new windows, downloads and
- * permissions (camera/mic/geolocation) are denied. The address bar with
- * Back/Close buttons stays in the main UI (#inapp, 52 CSS px tall). */
-
-const INAPP_BAR_LOGICAL: f64 = 52.0;
-
-fn inapp_bounds(window: &tao::window::Window) -> wry::Rect {
-    let size = window.inner_size();
-    let scale = window.scale_factor();
-    let bar = (INAPP_BAR_LOGICAL * scale).round().max(0.0) as i32;
-    let w = size.width.max(1);
-    let h = size.height.saturating_sub(bar.max(0) as u32).max(1);
-    wry::Rect {
-        position: wry::dpi::Position::Physical(wry::dpi::PhysicalPosition::new(0i32, bar)),
-        size: wry::dpi::Size::Physical(wry::dpi::PhysicalSize::new(w, h)),
-    }
-}
-
-fn inapp_js(webview: &WebView, ev: &Value) {
-    let s = serde_json::to_string(ev).unwrap_or_else(|_| "null".into());
-    eval(webview, format!("window.NC&&NC.inapp&&NC.inapp._event({s});"));
 }
 
 /* ---------- IPC from host/host.js ---------- */
@@ -278,16 +240,6 @@ fn handle_ipc(
             let _ = bt_tx.send(bt::BtIn::Close);
             ok(json!(true));
         }
-        /* built-in link viewer: commands go to the main thread */
-        "inAppOpen" => {
-            let _ = proxy.send_event(UEvent::InAppOpen(s("url"), id));
-        }
-        "inAppBack" => {
-            let _ = proxy.send_event(UEvent::InAppBack(id));
-        }
-        "inAppClose" => {
-            let _ = proxy.send_event(UEvent::InAppClose(id));
-        }
         "ready" => {
             ok(json!(true));
             let _ = proxy.send_event(UEvent::Reveal);
@@ -355,8 +307,6 @@ fn main() {
 
     let exports_dir = root.join("exports");
     let ipc_proxy = proxy.clone();
-    let nav_proxy = proxy.clone();
-    let nw_proxy = proxy.clone();
 
     let webview = WebViewBuilder::new_with_web_context(&mut web_context)
         .with_url(START_URL)
@@ -374,24 +324,17 @@ fn main() {
                 let _ = ipc_proxy.send_event(UEvent::Ipc(req.body().clone()));
             }
         })
-        .with_navigation_handler(move |url: String| {
+        .with_navigation_handler(|url: String| {
             if url.starts_with(ORIGIN_HTTP) || url.starts_with(ORIGIN_NC) || url == "about:blank" {
                 return true;
             }
-            /* http/https -> built-in viewer (child WebView, id=0: no reply);
-             * other schemes (mailto: etc.) -> system handler; the main WebView
-             * itself never goes online. */
-            if is_http_url(&url) {
-                let _ = nav_proxy.send_event(UEvent::InAppOpen(url, 0));
-            } else {
+            if is_external(&url) {
                 sys::open_external(&url);
             }
             false
         })
-        .with_new_window_req_handler(move |url: String, _features| {
-            if is_http_url(&url) {
-                let _ = nw_proxy.send_event(UEvent::InAppOpen(url, 0));
-            } else {
+        .with_new_window_req_handler(|url: String, _features| {
+            if is_external(&url) {
                 sys::open_external(&url);
             }
             wry::NewWindowResponse::Deny
@@ -428,9 +371,6 @@ fn main() {
 
     let _context = web_context; // must outlive the WebView
     let mut revealed = false;
-    /* child WebView2 for links (2.3) and its WebContext (must outlive the child) */
-    let mut inapp: Option<WebView> = None;
-    let mut inapp_ctx: Option<WebContext> = None;
 
     event_loop.run(move |event, _target, control_flow| {
         *control_flow = ControlFlow::Wait;
@@ -439,113 +379,9 @@ fn main() {
                 event: WindowEvent::CloseRequested | WindowEvent::Destroyed,
                 ..
             } => *control_flow = ControlFlow::Exit,
-            Event::WindowEvent {
-                event: WindowEvent::Resized(_),
-                ..
-            } => {
-                /* the child viewer fills the area below the 52 px bar */
-                if let Some(child) = inapp.as_ref() {
-                    let _ = child.set_bounds(inapp_bounds(&window));
-                }
-            }
             Event::UserEvent(UEvent::Ipc(body)) => handle_ipc(&body, &root, &bt_tx, &proxy, &webview),
             Event::UserEvent(UEvent::Reply(id, payload)) => reply_js(&webview, id, &payload),
             Event::UserEvent(UEvent::Bt(ev)) => bt_js(&webview, &ev),
-            Event::UserEvent(UEvent::InAppOpen(url, id)) => {
-                let payload: Value;
-                if !is_http_url(&url) {
-                    payload = json!({ "ok": false, "e": "only http/https links are allowed" });
-                } else if let Some(child) = inapp.as_ref() {
-                    /* viewer already exists: navigate to the new link */
-                    let _ = child.set_bounds(inapp_bounds(&window));
-                    let _ = child.set_visible(true);
-                    match child.load_url(&url) {
-                        Ok(_) => {
-                            let _ = child.focus();
-                            payload = json!({ "ok": true, "r": true });
-                        }
-                        Err(e) => {
-                            payload = json!({ "ok": false, "e": format!("could not open link: {e}") });
-                        }
-                    }
-                } else {
-                    if inapp_ctx.is_none() {
-                        let dir = root.join("browser");
-                        let _ = std::fs::create_dir_all(&dir);
-                        inapp_ctx = Some(WebContext::new(Some(dir)));
-                    }
-                    let nav_proxy = proxy.clone();
-                    let bounds = inapp_bounds(&window);
-                    let built = {
-                        let ctx = inapp_ctx.as_mut().expect("browser context");
-                        WebViewBuilder::new_with_web_context(ctx)
-                            .with_url(&url)
-                            .with_background_color(BG)
-                            .with_bounds(bounds)
-                            .with_navigation_handler(move |u: String| {
-                                if is_http_url(&u) {
-                                    let _ = nav_proxy.send_event(UEvent::InAppNav(u));
-                                    true
-                                } else {
-                                    false
-                                }
-                            })
-                            .with_new_window_req_handler(|_url: String, _features| {
-                                wry::NewWindowResponse::Deny
-                            })
-                            .with_download_started_handler(|_url: String, _path: &mut PathBuf| -> bool {
-                                false
-                            })
-                            .with_permission_handler(|_kind| wry::PermissionResponse::Deny)
-                            .build_as_child(&window)
-                    };
-                    match built {
-                        Ok(child) => {
-                            let _ = child.focus();
-                            inapp = Some(child);
-                            payload = json!({ "ok": true, "r": true });
-                        }
-                        Err(e) => {
-                            payload = json!({ "ok": false, "e": format!("could not create viewer: {e}") });
-                        }
-                    }
-                }
-                reply_js(&webview, id, &payload);
-            }
-            Event::UserEvent(UEvent::InAppNav(url)) => {
-                let can_back = inapp
-                    .as_ref()
-                    .and_then(|c| c.can_go_back().ok())
-                    .unwrap_or(false);
-                inapp_js(&webview, &json!({ "t": "url", "url": url, "canBack": can_back }));
-            }
-            Event::UserEvent(UEvent::InAppBack(id)) => {
-                let can_back = inapp
-                    .as_ref()
-                    .and_then(|c| c.can_go_back().ok())
-                    .unwrap_or(false);
-                if can_back {
-                    if let Some(child) = inapp.as_ref() {
-                        let _ = child.go_back();
-                    }
-                } else {
-                    /* no history left: close the viewer */
-                    if let Some(child) = inapp.take() {
-                        let _ = child.set_visible(false);
-                        drop(child);
-                    }
-                    inapp_js(&webview, &json!({ "t": "closed" }));
-                }
-                reply_js(&webview, id, &json!({ "ok": true, "r": true }));
-            }
-            Event::UserEvent(UEvent::InAppClose(id)) => {
-                if let Some(child) = inapp.take() {
-                    let _ = child.set_visible(false);
-                    drop(child);
-                }
-                let _ = webview.focus();
-                reply_js(&webview, id, &json!({ "ok": true, "r": true }));
-            }
             Event::UserEvent(UEvent::Reveal) if !revealed => {
                 revealed = true;
                 window.set_visible(true);

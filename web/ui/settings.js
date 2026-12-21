@@ -222,10 +222,10 @@
   function exportVault() {
     App.save(true).then(function () {
       return NC.bridge.read(App.vaultFile());
-    }).then(function (bytes) {
+    }).then(async function (bytes) {
       var stamp = new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-');
       var name = 'NoteClean-backup-' + stamp + '.nce';
-      var where = download(name, bytes, 'application/octet-stream');
+      var where = await download(name, bytes, 'application/octet-stream');
       var place = where === 'android'
         ? 'Download/NoteClean/' + name + ' (приложение «Файлы» → Загрузки → NoteClean)'
         : 'data/exports/' + name;
@@ -302,14 +302,16 @@
     var last = getAutoBackupLast();
     /* ещё не прошёл период с прошлого автобэкапа — пропускаем */
     if (last && (now - last) < interval) return;
+    var store = App.store;
     autoBackupBusy = true;
     App.save(true).then(function () {
       return NC.bridge.read(App.vaultFile());
-    }).then(function (bytes) {
+    }).then(async function (bytes) {
       if (!bytes || !bytes.length) throw new Error('пустой файл хранилища');
       var stamp = autoBackupStamp(new Date());
       var name = 'NoteClean-auto-' + stamp + '.nce';
-      download(name, bytes, 'application/octet-stream');
+      await download(name, bytes, 'application/octet-stream');
+      if (App.store !== store) return;
       setAutoBackupLast(Date.now());
       App.logAction('Автоматический резервный экспорт vault.nce (' + stamp + ')');
       /* первая копия — сразу после создания хранилища: без лишнего тоста */
@@ -690,25 +692,14 @@
     return NC.docxCrypt(zip, password);
   }
 
-  /* Сохранение: Windows/браузер — blob-загрузка (main.js перенаправляет в
-   * <папка>/data/exports), Android — мост saveExport в публичную папку Download. */
-  function download(name, bytes, mime) {
-    if (NC.bridge.platform === 'android' && global.ncAndroid && global.ncAndroid.saveExport) {
-      global.ncAndroid.saveExport(name, U.b64encode(bytes));
-      return 'android';
-    }
-    /* Windows (Rust-хост, 1.2.15): пишем напрямую в data/exports через IPC —
-     * без браузерного download-механизма WebView2, который при нескольких
-     * сохранениях показывает запрос «Сайт http://nc.localhost хочет загрузить
-     * несколько файлов». Electron-версия 1.2.8 и dev — прежний blob-клик. */
-    if (NC.bridge.platform === 'win' && global.ncWin && typeof global.ncWin.saveExport === 'function') {
-      try {
-        var pr = global.ncWin.saveExport(name, U.b64encode(bytes));
-        if (pr && typeof pr.catch === 'function') {
-          pr.catch(function (e) { try { App.toast('Ошибка экспорта: ' + ((e && e.message) || e), 'err'); } catch (e2) { /* ignore */ } });
-        }
-        return 'exports';
-      } catch (e) { /* падение моста — уходим в blob ниже */ }
+  /* Ждём подтверждения записи от хоста. Загрузка через blob нужна только в dev. */
+  async function download(name, bytes, mime) {
+    var platform = NC.bridge.platform;
+    if (platform === 'android' || platform === 'win') {
+      var host = platform === 'android' ? global.ncAndroid : global.ncWin;
+      var encoded = bytes.toBase64 ? bytes.toBase64() : U.b64encode(bytes);
+      if (!await host.saveExport(name, encoded)) throw new Error('Не удалось записать файл.');
+      return platform === 'android' ? 'android' : 'exports';
     }
     var blob = new Blob([bytes], { type: mime });
     var a = document.createElement('a');
@@ -782,7 +773,7 @@
       ? (App.isPasswordless() ? ' (DOCX без пароля)' : ' (с паролем профиля)') : ''));
   }
 
-  function exportContent(fmt) {
+  async function exportContent(fmt) {
     if (!App.store) return;
     var groups = collectNotes();
     var count = groups.reduce(function (s, g) { return s + g.notes.length; }, 0);
@@ -791,17 +782,17 @@
     var base = 'NoteClean-notes-' + stamp;
     try {
       var where;
-      if (fmt === 'txt') where = download(base + '.txt', U.utf8(buildTxt(groups)), 'text/plain;charset=utf-8');
-      else if (fmt === 'md') where = download(base + '.md', U.utf8(buildMd(groups)), 'text/markdown;charset=utf-8');
-      else if (fmt === 'html') where = download(base + '.html', U.utf8(buildHtml(groups)), 'text/html;charset=utf-8');
+      if (fmt === 'txt') where = await download(base + '.txt', U.utf8(buildTxt(groups)), 'text/plain;charset=utf-8');
+      else if (fmt === 'md') where = await download(base + '.md', U.utf8(buildMd(groups)), 'text/markdown;charset=utf-8');
+      else if (fmt === 'html') where = await download(base + '.html', U.utf8(buildHtml(groups)), 'text/html;charset=utf-8');
       else if (fmt === 'docx') {
         /* Профиль без пароля: пароля, который знает человек, нет. Если
          * зашифровать случайным ключом из реестра, файл будет не открыть —
          * поэтому сохраняем обычный DOCX без шифрования. */
         if (App.isPasswordless()) {
           $('ex-msg').textContent = 'Профиль без пароля — DOCX сохраняется без шифрования (пароля у профиля нет).';
-          buildDocx(groups, null).then(function (bytes) {
-            var w0 = download(base + '.docx', bytes,
+          buildDocx(groups, null).then(async function (bytes) {
+            var w0 = await download(base + '.docx', bytes,
               'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
             reportExport('docx', count, w0);
           }).catch(function (e) {
@@ -812,8 +803,8 @@
         askDocxPassword().then(function (pw) {
           if (!pw) return;
           $('ex-msg').textContent = 'Шифруем DOCX паролем профиля…';
-          return buildDocx(groups, pw).then(function (bytes) {
-            var w = download(base + '.docx', bytes,
+          return buildDocx(groups, pw).then(async function (bytes) {
+            var w = await download(base + '.docx', bytes,
               'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
             reportExport('docx', count, w);
           });

@@ -817,3 +817,17 @@ test('spell: словарь EN + RU + молодёжные слова', () => {
   /* не должно попасться мусора/матов */
   for (const x of w) assert.ok(!/^(да|нет|и|в|на)$/.test(x), 'не мешает базовому словарю: ' + x);
 });
+
+test('ncdata rejects excessive chain steps before exporting or changing the destination', async () => {
+  const v = await NC.vault.create('pw', null, FAST_KDF);
+  const s = new NC.store(v, 'devA');
+  const c = s.createChain({ title: 'Long chain' });
+  c.items = Array(5001).fill({ comment: 'Step' });
+  assert.throws(() => s.exportData({ chains: true }), /Слишком много/);
+  const payload = {
+    app: 'NoteClean', kind: 'dataxfer', v: 1,
+    notes: [{ title: 'Must not be added' }], chains: [c]
+  };
+  assert.throws(() => s.importData(payload), /Слишком много/);
+  assert.equal(s.listNotes().length, 0);
+});

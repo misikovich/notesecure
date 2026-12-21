@@ -329,25 +329,6 @@ public class VaultBridge {
         activity.openExternal(url);
     }
 
-    /* ---------- встроенный просмотрщик ссылок (2.3, порт из нашего 1.3.1) ----------
-     * Команды из UI (#inapp): openInApp(url) → overlay WebView в MainActivity,
-     * closeInApp()/inAppBack() — закрыть/шаг назад. События (url/closed/error)
-     * MainActivity присылает в NC.inapp._event(...). */
-    @android.webkit.JavascriptInterface
-    public void openInApp(String url) {
-        activity.openInApp(url);
-    }
-
-    @android.webkit.JavascriptInterface
-    public void closeInApp() {
-        activity.closeInApp();
-    }
-
-    @android.webkit.JavascriptInterface
-    public void inAppBack() {
-        activity.inAppBack();
-    }
-
     /* ---------- буфер обмена (Android, контекст-меню форматирования) ----------
      * navigator.clipboard в WebView может быть недоступен, а execCommand('paste')
      * запрещён — поэтому «Скопировать»/«Вырезать»/«Вставить» ходят через

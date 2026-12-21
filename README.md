@@ -44,10 +44,9 @@ something by accident, press Undo.
   password guessing is made deliberately slow. If you forget the password,
   nobody can recover the notes, including us.
 - **Nothing leaves the device.** There's no account, no server, no telemetry
-  and no ads. The app itself doesn't use the network. The one exception is
-  the built-in link viewer: when you tap an http/https link in a note and
-  confirm, the page opens in an isolated viewer without access to your data
-  (it is the only reason the Android app asks for the `INTERNET` permission).
+  and no ads. The app doesn't use the network at all: the Android app has no
+  `INTERNET` permission, and links in notes open in your system browser only
+  after you confirm the address.
 - **Two devices, no cloud.** Sync a laptop and a phone directly over
   Bluetooth. The first time, you check that both screens show the same code.
 
@@ -94,11 +93,9 @@ your browser if Android asks. 2.3.0 installs in place over 1.3.1 and 2.2.0
 - **Chains** — several independent chains of steps with statuses, comments
   and links to notes/nodes.
 - **`.ncdata` export/import** of selected sections (notes, tables, chains,
-  webs) as plain JSON.
+  webs) as plain JSON. Both export and import accept up to 64 MiB per file.
 - **Haptic feedback** on Android (Settings → Haptic feedback).
 - **Custom spell-check dictionary** (Russian/English youth and internet words).
-- **Built-in link viewer** for http/https links in notes (isolated viewer;
-  the Android app asks for `INTERNET` again for it only).
 
 ## More
 

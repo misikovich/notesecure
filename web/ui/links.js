@@ -11,19 +11,11 @@
 
   function isExternal(u) { return /^(https?:\/\/|mailto:)/i.test(String(u || '').trim()); }
 
-  /* 2.3: если оболочка умеет встроенный просмотрщик (порт из нашего 1.3.1),
-   * http/https-ссылки открываются в нём (inapp.js), а не в системном браузере. */
-  function useInApp() {
-    return !!(NC.inapp && typeof NC.inapp.supported === 'function' && NC.inapp.supported());
-  }
-
   function go(url) {
-    if (useInApp()) { NC.inapp.start(url); return; }
     if (!NC.bridge.openExternal(url)) App.toast('Не удалось открыть ссылку', 'err');
   }
 
   function open(url) {
-    if (useInApp()) { NC.inapp.open(url); return; }
     var ask = true;
     try { ask = !App.store || !!App.store.get('linkConfirm', 1); } catch (e) { /* по умолчанию спрашиваем */ }
     if (!ask) { go(url); return; }

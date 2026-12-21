@@ -137,18 +137,11 @@
       ta.placeholder = 'Комментарий / что сделано…';
       ta.value = it.comment || '';
       ta.setAttribute('data-step', String(idx));
-      var timer = null;
-      function flush() {
-        if (timer) { clearTimeout(timer); timer = null; }
+      // В памяти обновляем сразу, запись на диск уже отложена в App.save.
+      ta.oninput = function () {
         App.store.chainUpdateItem(c.id, idx, { comment: ta.value });
         App.save();
-      }
-      ta.oninput = function () {
-        if (timer) clearTimeout(timer);
-        timer = setTimeout(flush, 400);
       };
-      /* blur — сразу сохраняем, чтобы не потерять последние символы */
-      ta.onblur = function () { if (timer) flush(); };
       el.appendChild(ta);
 
       box.appendChild(el);

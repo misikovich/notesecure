@@ -36,8 +36,9 @@ as 1.3.1 and 2.2.0.
 - **`.ncdata` export/import** (`web/ui/dataxfer.js`, `Store.exportData` /
   `Store.importData`): Settings → «Export and import data (.ncdata)» with
   checkboxes for notes (including archive), tables, chains and webs (nodes and
-  edges). Plain UTF-8 JSON, 32 MB limit; import adds records with new ids and
-  remaps chain links and web edges; bad files are rejected without changes.
+  edges). Both directions use the same 64 MiB limit for plain UTF-8 JSON.
+  Import assigns new record IDs and remaps chain links and web edges.
+  Export waits for the native host to confirm the write.
 - **Haptic feedback (Android)** (`web/ui/haptics.js`, `VaultBridge.haptic`,
   `VIBRATE` permission, Settings → «Haptic feedback» → «Vibrate on actions»):
   short system vibrations for taps, toggles, drags, confirmations and errors;
@@ -47,21 +48,19 @@ as 1.3.1 and 2.2.0.
   youth and internet words): `App.applySpell` sends the list through
   `NC.bridge.setSpellCheck` to Android's user dictionary
   (`VaultBridge.setSpellCheck`).
-- **Built-in link viewer** (`web/ui/inapp.js`, `#inapp` bar; Android overlay
-  WebView in `MainActivity`, Windows child WebView2 in `desktop/src/main.rs`):
-  http/https links from notes open inside the app after confirmation, in an
-  isolated viewer without the JS bridge or access to app data; `mailto:` and
-  other schemes still go to the system. Android again requests `INTERNET` —
-  only this viewer uses it; `usesCleartextTraffic="true"` lets it open http
-  links. The main UI keeps `connect-src 'none'` and never goes online.
 
 **Also**
+- Links stay offline: the built-in link viewer from our 1.3.1 is not
+  restored. `http:`, `https:` and `mailto:` links in notes open in the system
+  browser or mail app after the address confirmation, as in 2.2.0; the
+  Android manifest has no `INTERNET` permission and no cleartext traffic.
 - Version 2.3.0: `App.VERSION`, `package.json`, `desktop/Cargo.toml` /
   `Cargo.lock`, `desktop/assets/app.rc` (2,3,0,0), Android `versionCode 23` /
   `versionName "2.3.0"`.
 - Tests: `tests/core.test.js` now covers chains (creation, steps, statuses,
   search, deletion), `.ncdata` export/import (new ids, links, validation,
-  size limits) and the spell dictionary — 36 tests in total, all passing.
+  size limits) and the spell dictionary. Browser tests cover locking with a
+  chain open, external links, large transfers and failed writes.
 - `AGENTS.md`: added the project principles and goals (privacy, encryption,
   portability, compatibility, design, RU/EN, testing, versioning and signing
   rules) distilled from the planning and dialogue journals, so AI agents and
@@ -71,9 +70,6 @@ as 1.3.1 and 2.2.0.
   `2.3-design-classic-notes.png`, `2.3-android-m3-chains.png`,
   `2.3-android-m3-notes.png`, `2.3-android-classic-chains.png`,
   `2.3-android-chains-detail-ink.png`.
-- Prebuilt artifacts in `release/`: `NoteClean-2.3.0.apk` (v2-signed with the
-  original `NoteClean Local` certificate, `versionCode` 23) and
-  `NoteClean-2.3.0.exe` (Rust + WebView2), plus `SHA256SUMS.txt`.
 
 ## 2.2.0
 

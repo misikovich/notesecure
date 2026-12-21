@@ -19,14 +19,16 @@
   var U = NC.util;
   var $ = App.$;
 
-  var MAX_FILE = 32 * 1024 * 1024;
+  // JSON, импорт в память и base64 в нативном мосте требуют нескольких копий файла.
+  var MAX_FILE = 64 * 1024 * 1024;
+  var TOO_LARGE = 'Размер файла превышает 64 МБ. Экспортируйте разделы по отдельности.';
   var TYPES = [['dx-notes', 'notes'], ['dx-sheets', 'sheets'], ['dx-chains', 'chains'], ['dx-webs', 'webs']];
 
   function pad2(n) { return (n < 10 ? '0' : '') + n; }
   function stamp() {
     var d = new Date();
     return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()) +
-      '-' + pad2(d.getHours()) + pad2(d.getMinutes());
+      '-' + pad2(d.getHours()) + pad2(d.getMinutes()) + pad2(d.getSeconds()) + '-' + d.getMilliseconds();
   }
   function setMsg(s) {
     var el = $('dx-msg');
@@ -59,7 +61,8 @@
       ', паутины=' + c.webs + ', узлы=' + c.nodes + ', связи=' + c.edges;
   }
 
-  function exportSelected() {
+  async function exportSelected() {
+    var store = App.store;
     if (!App.store) return;
     var sel = selected();
     if (!sel.notes && !sel.sheets && !sel.chains && !sel.webs) {
@@ -67,42 +70,53 @@
       App.toast('Нечего экспортировать', 'err');
       return;
     }
-    var data = App.store.exportData(sel);
-    var c = counts(data);
-    if (!c.notes && !c.sheets && !c.chains && !c.nodes) {
-      setMsg('Нет данных для экспорта.');
-      App.toast('Нечего экспортировать', 'err');
-      return;
-    }
-    data.appVersion = App.VERSION || '';
-    data.profile = App.profileName ? App.profileName() : '';
-    var name = 'NoteClean-data-' + stamp() + '.ncdata';
-    var bytes = U.utf8(JSON.stringify(data, null, 2));
+    var button = $('dx-export');
+    if (button.disabled) return;
+    button.disabled = true;
+    setMsg('');
     try {
-      var where = App.downloadExport
-        ? App.downloadExport(name, bytes, 'application/json;charset=utf-8')
-        : 'blob';
+      var data = store.exportData(sel);
+      var c = counts(data);
+      if (!c.notes && !c.sheets && !c.chains && !c.nodes && !c.webs) {
+        setMsg('Нет данных для экспорта.');
+        App.toast('Нечего экспортировать', 'err');
+        return;
+      }
+      data.appVersion = App.VERSION || '';
+      data.profile = App.profileName ? App.profileName() : '';
+      var name = 'NoteClean-data-' + stamp() + '.ncdata';
+      var json = JSON.stringify(data);
+      if (json.length > MAX_FILE) throw new Error(TOO_LARGE);
+      var bytes = U.utf8(json);
+      if (bytes.length > MAX_FILE) throw new Error(TOO_LARGE);
+      var where = await App.downloadExport(name, bytes, 'application/json;charset=utf-8');
+      if (App.store !== store) return;
       var place = where === 'android' ? 'в папку Download/NoteClean.' : 'в папку data/exports.';
       setMsg('Экспортировано (' + countsText(c) + ') ' + place);
       App.toast('Экспорт данных выполнен', 'ok');
       App.logAction('Экспорт данных: ' + countsLog(c));
     } catch (e) {
+      if (App.store !== store) return;
       setMsg('Ошибка экспорта: ' + ((e && e.message) || e));
       App.toast('Ошибка экспорта: ' + ((e && e.message) || e), 'err');
+    } finally {
+      button.disabled = false;
     }
   }
 
   function importFile(file) {
     if (!App.store || !file) return Promise.resolve(null);
     if (typeof file.size === 'number' && file.size > MAX_FILE) {
-      setMsg('Файл слишком большой (максимум 32 МБ).');
-      App.toast('Импорт не удался: Файл слишком большой (максимум 32 МБ).', 'err');
+      setMsg(TOO_LARGE);
+      App.toast('Импорт не удался: ' + TOO_LARGE, 'err');
       return Promise.resolve(null);
     }
+    var store = App.store;
     return App.readFile(file).then(function (bytes) {
-      if (!bytes || bytes.length > MAX_FILE) throw new Error('Файл слишком большой (максимум 32 МБ).');
+      if (store !== App.store) return null;
+      if (!bytes || bytes.length > MAX_FILE) throw new Error(TOO_LARGE);
       var text;
-      try { text = U.fromUtf8(bytes); } catch (e) { throw new Error('Файл не в кодировке UTF-8'); }
+      try { text = new TextDecoder('utf-8', { fatal: true }).decode(bytes); } catch (e) { throw new Error('Файл не в кодировке UTF-8'); }
       var payload;
       try { payload = JSON.parse(text); } catch (e) { throw new Error('Файл повреждён — это не JSON'); }
       var res = App.store.importData(payload);

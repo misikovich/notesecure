@@ -618,17 +618,6 @@
   <button role="menuitem" data-act="image">Вставить изображение…</button>
   <button role="menuitem" data-act="selectall">Выделить всё</button>
 </div>
-<!-- ================= ВСТРОЕННЫЙ ПРОСМОТРЩИК ССЫЛОК (из нашего 1.3.1) =================
-     http/https-ссылки из предпросмотра заметок открываются внутри приложения:
-     саму страницу показывает изолированный дочерний WebView (Windows — wry,
-     Android — overlay WebView) под этой панелью -->
-<div id="inapp" class="inapp hidden">
-  <div id="inapp-bar" class="inapp-bar" role="toolbar" aria-label="Встроенный просмотрщик">
-    <button id="inapp-back" class="icon-btn" type="button" title="Назад" disabled><svg class="btn-ico"><use href="#ico-chevron-left"/></svg></button>
-    <div id="inapp-url" class="inapp-url mono" data-nc-notr></div>
-    <button id="inapp-close" class="icon-btn" type="button" title="Закрыть" aria-label="Закрыть"><svg class="btn-ico"><use href="#ico-close"/></svg></button>
-  </div>
-</div>
 <div id="toasts"></div>
 
 <!-- ================= СКРИПТЫ ================= -->
@@ -648,7 +637,6 @@
 <script src="notes.js"></script>
 <script src="noteimport.js"></script>
 <script src="links.js"></script>
-<script src="inapp.js"></script>
 <script src="graph.js"></script>
 <script src="sheetimport.js"></script>
 <script src="sheets.js"></script>
