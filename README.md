@@ -48,7 +48,7 @@ something by accident, press Undo.
   `INTERNET` permission, and links in notes open in your system browser only
   after you confirm the address.
 - **Two devices, no cloud.** Sync a laptop and a phone directly over
-  Bluetooth. The first time, you check that both screens show the same code.
+  Bluetooth. On Android, open **Settings → Sync**. The first time, you check that both screens show the same code.
 
 <img src="docs/media/phone-notes.webp" alt="NoteClean on a phone" width="260" align="right">
 
