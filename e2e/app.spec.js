@@ -322,3 +322,60 @@ test('ncdata round-trips over 32 MiB and checks the UTF-8 byte limit in both dir
   expect(result.error).toContain('64 МБ');
   expect(result.message).toContain('64 МБ');
 });
+
+test('ncdata picker exports only the ticked notes, tables, chains and webs', async ({ page }) => {
+  await openVault(page);
+  const ids = await page.evaluate(() => {
+    const s = App.store;
+    const n1 = s.createNote({ title: 'Первая' });
+    s.createNote({ title: 'Вторая' });
+    const sh = s.createSheet({ title: 'Нужный лист' });
+    s.createSheet({ title: 'Лишний лист' });
+    const ch = s.createChain({ title: 'Нужная цепочка' });
+    s.createChain({ title: 'Лишняя цепочка' });
+    const w = s.addWeb('Нужная паутина');
+    s.addWeb('Лишняя паутина');
+    const a = s.addNode({ label: 'A', web: w.id });
+    const b = s.addNode({ label: 'B', web: w.id });
+    s.addNodeEdge(a.id, b.id, 'связь', w.id);
+    window.__exp = null;
+    App.downloadExport = async (name, bytes) => { window.__exp = JSON.parse(new TextDecoder().decode(bytes)); return 'exports'; };
+    return { n1: n1.id, sh: sh.id, ch: ch.id, w: w.id };
+  });
+  await page.click('nav button[data-view=settings]');
+  await page.click('#dx-export');
+  const modal = page.locator('#modals .modal-wide');
+  await expect(modal).toBeVisible();
+  // 2 notes + 2 sheets + 2 chains + 3 webs (main + two added)
+  await expect(modal.locator('.dx-pick-total')).toHaveText('Выбрано: 9 из 9');
+  await modal.locator('.dx-pick-tools button', { hasText: 'Снять всё' }).click();
+  await expect(modal.locator('.dx-pick-total')).toHaveText('Выбрано: 0 из 9');
+  await modal.locator(`.dx-pick-row input[data-kind="notes"][data-id="${ids.n1}"]`).check();
+  await modal.locator(`.dx-pick-row input[data-kind="sheets"][data-id="${ids.sh}"]`).check();
+  await modal.locator(`.dx-pick-row input[data-kind="chains"][data-id="${ids.ch}"]`).check();
+  await modal.locator(`.dx-pick-row input[data-kind="webs"][data-id="${ids.w}"]`).check();
+  await expect(modal.locator('.dx-pick-total')).toHaveText('Выбрано: 4 из 9');
+  await modal.locator('.actions button.primary').click();
+  await expect(modal).toBeHidden();
+  const exp = await page.evaluate(() => window.__exp);
+  expect(exp.notes.map((x) => x.title)).toEqual(['Первая']);
+  expect(exp.sheets.map((x) => x.title)).toEqual(['Нужный лист']);
+  expect(exp.chains.map((x) => x.title)).toEqual(['Нужная цепочка']);
+  expect(exp.webs.map((x) => x.name)).toEqual(['Нужная паутина']);
+  expect(exp.nodes.map((x) => x.label).sort()).toEqual(['A', 'B']);
+  expect(exp.edges).toHaveLength(1);
+});
+
+test('note shows a live character count in the text metadata', async ({ page }) => {
+  await openVault(page);
+  await page.click('#btn-new-note');
+  await page.fill('#note-title', 'Счётчик');
+  await page.fill('#note-body', 'Привет, мир!');
+  await expect(page.locator('#note-chars')).toHaveText('12');
+  await expect(page.locator('#note-meta')).toContainText('Символов: 12');
+  await page.fill('#note-body', 'Привет, мир! 😀');
+  await expect(page.locator('#note-chars')).toHaveText('14');
+  await page.evaluate(() => NC.i18n.apply('en'));
+  await expect(page.locator('#note-meta')).toContainText('Characters: 14');
+  await page.evaluate(() => NC.i18n.apply('ru'));
+});
