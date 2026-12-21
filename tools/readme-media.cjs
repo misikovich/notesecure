@@ -1,6 +1,6 @@
 // Renders the README pictures and animations in docs/media from the real UI.
 // Needs the dev server (npm run dev) and ffmpeg with libwebp.
-// Usage: npm run media
+// Usage: npm run media   (MEDIA_ONLY=phone-notes,undo renders just those)
 const { chromium } = require('playwright');
 const fs = require('fs');
 const path = require('path');
@@ -9,16 +9,17 @@ const OUT = path.join(__dirname, '..', 'docs', 'media');
 const TMP = fs.mkdtempSync(path.join(require('os').tmpdir(), 'nc-media-'));
 fs.mkdirSync(OUT, { recursive: true });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const ONLY = process.env.MEDIA_ONLY ? process.env.MEDIA_ONLY.split(',') : null;
+const want = (name) => !ONLY || ONLY.includes(name);
 
 async function boot(b, opt) {
   const p = await b.newPage({ viewport: opt.vp || { width: 1280, height: 800 }, deviceScaleFactor: opt.dsf || 1, colorScheme: opt.scheme || 'dark', locale: 'en-US', bypassCSP: true, ...(opt.page || {}) });
-  await p.goto('http://127.0.0.1:5173/ui/index.html'); await sleep(400);
-  if (opt.android) await p.evaluate(() => document.body.classList.add('android'));
+  // ?skin=android starts the Material 3 phone skin the way the APK does
+  await p.goto('http://127.0.0.1:5173/ui/index.html' + (opt.android ? '?skin=android' : '')); await sleep(400);
   await p.click('#cr-start');
   await p.fill('#cr-pw1', 'Tr0ub4dor&3x-zz'); await p.fill('#cr-pw2', 'Tr0ub4dor&3x-zz');
   await p.click('#cr-go'); await p.waitForSelector('#app:not(.hidden)', { timeout: 30000 });
-  await p.evaluate((android) => {
-    if (android) document.body.classList.add('android');
+  await p.evaluate(() => {
     const s = App.store;
     s.createNote({ title: 'Harbour meeting, 14 March', folder: 'Case 17', tags: ['harbour', 'witnesses'], pinned: 1,
       body: '# Harbour meeting\n\nThe witness saw a **grey van** by warehouse 4 around 23:40.\n\n- [x] Ask for the camera footage\n- [ ] Request the security log\n- [ ] Find out who leases the van' });
@@ -33,8 +34,9 @@ async function boot(b, opt) {
     s.addNodeEdge(a, w, 'saw'); s.addNodeEdge(a, v, 'reported'); s.addNodeEdge(v, t, 'owned by'); s.addNodeEdge(w, l, 'log');
     s.addNodeEdge(t, k, 'director'); s.addNodeEdge(a, m, 'source'); s.addNodeEdge(w, v, 'parked at'); s.addNodeEdge(t, d, 'leases');
     App.save(true);
+    App.renderView(); // the data went straight into the store: redraw lists and chips
     document.getElementById('sb-status').textContent = 'Laptop · WIN · Main';
-  }, !!opt.android);
+  });
   await p.addStyleTag({ content: '#nc-cursor{position:fixed;z-index:9999;width:14px;height:14px;margin:-7px 0 0 -7px;border-radius:50%;background:rgba(255,255,255,.85);box-shadow:0 0 0 2px rgba(0,0,0,.35);pointer-events:none;transition:transform .12s}#nc-cursor.down{transform:scale(.7)}' });
   await sleep(3600); // let the startup toasts leave
   return p;
@@ -63,20 +65,21 @@ async function glide(p, to, steps = 18) { await p.mouse.move(to.x, to.y, { steps
   const b = await chromium.launch();
   // stills
   for (const [scheme, tag] of [['dark', 'dark'], ['light', 'light']]) {
+    if (!want('notes-' + tag)) continue;
     const p = await boot(b, { scheme, dsf: 2 });
     await p.click('nav button[data-view=notes]'); await p.locator('.note-card').first().click(); await p.click('#note-preview'); await sleep(400);
     await p.screenshot({ path: path.join(TMP, `notes-${tag}.png`) });
     await p.close();
   }
   // phone
-  {
+  if (want('phone-notes')) {
     const p = await boot(b, { android: true, dsf: 2, page: { viewport: { width: 390, height: 780 }, isMobile: true, hasTouch: true } });
     await p.click('nav button[data-view=notes]'); await sleep(400);
     await p.screenshot({ path: path.join(TMP, 'phone-notes.png') });
     await p.close();
   }
   // animation: find a path in the web
-  {
+  if (want('path')) {
     const p = await boot(b, { vp: { width: 1440, height: 900 } });
     await p.click('nav button[data-view=graph]'); await sleep(300); await p.click('#g-fit'); await sleep(800);
     await cursor(p); await p.mouse.move(720, 860);
@@ -92,7 +95,7 @@ async function glide(p, to, steps = 18) { await p.mouse.move(to.x, to.y, { steps
     await p.close();
   }
   // animation: delete, then undo
-  {
+  if (want('undo')) {
     const p = await boot(b, { vp: { width: 1440, height: 900 } });
     await p.click('nav button[data-view=notes]'); await p.locator('.note-card', { hasText: 'Warehouse security log' }).click(); await sleep(500);
     await cursor(p); await p.mouse.move(1000, 560);
@@ -109,10 +112,10 @@ async function glide(p, to, steps = 18) { await p.mouse.move(to.x, to.y, { steps
 
   // encode: stills as WebP, animations as looping animated WebP at 10 fps
   const ff = (args) => execFileSync('ffmpeg', ['-loglevel', 'error', '-y', ...args]);
-  for (const f of ['notes-dark', 'notes-light', 'phone-notes']) {
+  for (const f of ['notes-dark', 'notes-light', 'phone-notes'].filter(want)) {
     ff(['-i', path.join(TMP, f + '.png'), '-c:v', 'libwebp', '-quality', '88', path.join(OUT, f + '.webp')]);
   }
-  for (const f of ['path', 'undo']) {
+  for (const f of ['path', 'undo'].filter(want)) {
     ff(['-framerate', '10', '-i', path.join(TMP, f, '%04d.png'), '-vf', 'scale=1200:-1:flags=lanczos', '-loop', '0',
       '-c:v', 'libwebp_anim', '-lossless', '1', '-compression_level', '6', path.join(OUT, f + '.webp')]);
   }

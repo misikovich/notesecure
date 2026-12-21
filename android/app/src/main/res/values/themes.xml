@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Window colours match the Material 3 surface of the web UI, so the app
+     opens on the right colour (light or dark, following the system) instead
+     of flashing black or white before the WebView paints. -->
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <color name="nc_surface">#FFF8F6</color>
+    <style name="Theme.NoteClean" parent="@android:style/Theme.DeviceDefault.Light.NoActionBar">
+        <item name="android:windowBackground">@color/nc_surface</item>
+        <item name="android:colorBackground">@color/nc_surface</item>
+        <item name="android:colorAccent">#A9361F</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:enforceNavigationBarContrast" tools:targetApi="29">false</item>
+        <item name="android:enforceStatusBarContrast" tools:targetApi="29">false</item>
+        <item name="android:windowLightStatusBar">true</item>
+    </style>
+</resources>

@@ -9,6 +9,7 @@
       content="default-src 'none'; script-src 'self' file: 'wasm-unsafe-eval'; style-src 'self' file:; img-src 'self' file: data: blob:; font-src 'self' file:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <title>NoteClean</title>
 <link rel="stylesheet" href="app.css">
+<link rel="stylesheet" href="android.css">
 </head>
 <body>
 
@@ -37,6 +38,7 @@
     <symbol id="ico-minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
     <symbol id="ico-close" viewBox="0 0 24 24"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></symbol>
     <symbol id="ico-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></symbol>
+    <symbol id="ico-back" viewBox="0 0 24 24"><path d="M19 12H5M11 6l-6 6 6 6"/></symbol>
     <symbol id="ico-chevron-left" viewBox="0 0 24 24"><path d="M14.5 5.5L8 12l6.5 6.5"/></symbol>
     <symbol id="ico-chevron-right" viewBox="0 0 24 24"><path d="M9.5 5.5L16 12l-6.5 6.5"/></symbol>
     <symbol id="ico-chevron-down" viewBox="0 0 24 24"><path d="M6 9.5l6 6 6-6"/></symbol>
@@ -156,8 +158,10 @@
         <div class="list-head">
           <span class="search"><svg class="btn-ico"><use href="#ico-search"/></svg><input id="notes-search" type="search" placeholder="Поиск"></span>
           <button id="btn-import-notes" class="icon-btn" title="Импорт заметок из TXT или DOCX" aria-label="Импорт заметок"><svg class="btn-ico"><use href="#ico-download"/></svg></button>
-          <button id="btn-new-note" class="primary"><svg class="btn-ico"><use href="#ico-plus"/></svg>Новая</button>
+          <button id="btn-new-note" class="primary fab"><svg class="btn-ico"><use href="#ico-plus"/></svg><span class="fab-label">Новая</span></button>
         </div>
+        <!-- narrow layouts: folders, tags, archive and trash as filter chips -->
+        <div id="note-chips" class="chip-row" role="toolbar" aria-label="Папки"></div>
         <input type="file" id="note-import-file" class="file-hidden" tabindex="-1" aria-hidden="true" multiple
                accept=".txt,.md,.docx,text/plain,text/markdown,application/vnd.openxmlformats-officedocument.wordprocessingml.document">
         <div id="note-cards" class="cards"></div>
@@ -167,7 +171,7 @@
       <div class="notes-editor panel">
         <div id="editor-empty" class="empty">Выберите заметку слева</div>
         <div id="editor" class="hidden">
-          <button id="ed-back" class="link ed-back"><svg class="btn-ico"><use href="#ico-chevron-left"/></svg>Заметки</button>
+          <button id="ed-back" class="link ed-back"><svg class="btn-ico"><use href="#ico-back"/></svg>Заметки</button>
           <input id="note-title" class="title-input" placeholder="Заголовок">
           <div class="ed-row">
             <button id="note-pin" class="icon-btn" title="Закрепить"><svg class="btn-ico"><use href="#ico-pin"/></svg></button>
@@ -213,7 +217,7 @@
             <span class="search"><svg class="btn-ico"><use href="#ico-search"/></svg><input id="graph-search" type="search" placeholder="Найти узел" autocomplete="off"></span>
             <div id="g-results" class="graph-results hidden"></div>
           </div>
-          <button id="g-add" class="primary" title="Новый узел (N)"><svg class="btn-ico"><use href="#ico-plus"/></svg>Узел</button>
+          <button id="g-add" class="primary fab" title="Новый узел (N)"><svg class="btn-ico"><use href="#ico-plus"/></svg><span class="fab-label">Узел</span></button>
           <button id="g-link" class="ghost" title="Связь от выбранного узла (L)"><svg class="btn-ico"><use href="#ico-link"/></svg><span class="lbl">Соединить</span></button>
           <button id="g-fit" class="ghost" title="Вписать целиком (0)" aria-label="Вписать целиком"><svg class="btn-ico"><use href="#ico-fit"/></svg></button>
           <button id="g-layout" class="ghost" title="Вид паутины: дерево / карта (T)"><svg class="btn-ico"><use href="#ico-tree"/></svg><span class="lbl">Дерево</span></button>
@@ -270,7 +274,7 @@
       <div class="panel sheets-list">
         <div class="list-head">
           <span class="panel-title">Таблицы <span id="sheets-count" class="muted"></span></span>
-          <button id="btn-new-sheet" class="primary" title="Новая таблица"><svg class="btn-ico"><use href="#ico-plus"/></svg>Новая</button>
+          <button id="btn-new-sheet" class="primary fab" title="Новая таблица"><svg class="btn-ico"><use href="#ico-plus"/></svg><span class="fab-label">Новая</span></button>
         </div>
         <div id="sheet-cards" class="cards"></div>
         <div id="sheets-empty" class="empty hidden">
@@ -282,7 +286,7 @@
       <div class="panel sheets-detail">
         <div id="sheet-empty" class="empty">Выберите таблицу слева</div>
         <div id="sheet-view" class="hidden">
-          <button id="sh-back" class="link ed-back"><svg class="btn-ico"><use href="#ico-chevron-left"/></svg>Таблицы</button>
+          <button id="sh-back" class="link ed-back"><svg class="btn-ico"><use href="#ico-back"/></svg>Таблицы</button>
           <div class="sheet-head">
             <input id="sheet-title" class="title-input" placeholder="Название таблицы">
             <button id="sheet-del" class="icon-btn danger" type="button" title="Удалить таблицу" aria-label="Удалить таблицу"><svg class="btn-ico"><use href="#ico-trash"/></svg></button>
@@ -302,6 +306,7 @@
     <!-- ---------- Цепочки ---------- -->
     <section id="view-sync" class="view hidden">
       <div class="sync-col">
+        <h2 class="view-title">Синхронизация</h2>
         <div class="panel sync-card">
           <div class="panel-title">Синхронизация по Bluetooth</div>
           <p class="muted">Только по кнопке. При первом сопряжении сверьте код на обоих устройствах.</p>
@@ -327,6 +332,7 @@
     <!-- ---------- Настройки ---------- -->
     <section id="view-settings" class="view hidden">
       <div class="settings-col">
+        <h2 class="view-title">Настройки</h2>
         <div class="panel">
           <div class="panel-title">Устройство</div>
           <label>Имя устройства (видно собеседнику при сопряжении)
@@ -386,6 +392,12 @@
               <option value="">Как в системе</option>
               <option value="dark">Тёмная</option>
               <option value="light">Светлая</option>
+            </select>
+          </label>
+          <label id="st-palette-row" class="hidden">Цвета
+            <select id="st-palette">
+              <option value="brand">NoteClean</option>
+              <option value="system">Из обоев (Material You)</option>
             </select>
           </label>
           <label>Размер карточек заметок (Android)
@@ -550,5 +562,6 @@
 <script src="i18n.js"></script>
 <script src="docxcrypt.js"></script>
 <script src="settings.js"></script>
+<script src="m3.js"></script>
 </body>
 </html>

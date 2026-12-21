@@ -60,6 +60,8 @@
       tagBox.appendChild(el);
     });
 
+    renderChips(store);
+
     $('trash-count').textContent = String(store.listTrash().length || '');
     $('folder-trash').classList.toggle('primary', state.folder === '__trash__');
     $('folder-trash').classList.toggle('ghost', state.folder !== '__trash__');
@@ -70,6 +72,58 @@
     if (fa) {
       fa.classList.toggle('primary', state.folder === '__archive__');
       fa.classList.toggle('ghost', state.folder !== '__archive__');
+    }
+  }
+
+  /* Narrow layouts (phones, small windows) hide the folder column, so the same
+   * filters show as a row of chips above the cards. */
+  function renderChips(store) {
+    var row = $('note-chips');
+    if (!row) return;
+    var items = [{ label: 'Все заметки', on: state.folder === undefined && !state.tag, pick: function () { state.folder = undefined; state.tag = null; } }];
+    store.listFolders().forEach(function (f) {
+      items.push({ label: f, user: true, icon: 'folder', on: state.folder === f && !state.tag,
+        pick: function () { state.folder = state.folder === f ? undefined : f; state.tag = null; } });
+    });
+    store.listTags().forEach(function (t) {
+      items.push({ label: t, user: true, icon: 'tag', on: state.tag === t,
+        pick: function () { state.tag = state.tag === t ? null : t; state.folder = undefined; } });
+    });
+    var nArch = store.listArchive().length, nTrash = store.listTrash().length;
+    if (nArch || state.folder === '__archive__') {
+      items.push({ label: 'Архив', icon: 'archive', n: nArch, on: state.folder === '__archive__',
+        pick: function () { state.folder = state.folder === '__archive__' ? undefined : '__archive__'; state.tag = null; } });
+    }
+    if (nTrash || state.folder === '__trash__') {
+      items.push({ label: 'Корзина', icon: 'trash', n: nTrash, on: state.folder === '__trash__',
+        pick: function () { state.folder = state.folder === '__trash__' ? undefined : '__trash__'; state.tag = null; } });
+    }
+    row.innerHTML = '';
+    /* one chip («all notes») says nothing: the row only shows when there is a choice */
+    row.classList.toggle('hidden', items.length < 2);
+    items.forEach(function (it) {
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'chip-btn' + (it.on ? ' on' : '');
+      b.setAttribute('aria-pressed', it.on ? 'true' : 'false');
+      b.innerHTML = '<svg class="btn-ico chip-check"><use href="#ico-check"/></svg>' +
+        (it.icon ? '<svg class="btn-ico chip-ico"><use href="#ico-' + it.icon + '"/></svg>' : '') +
+        '<span class="chip-label"></span>' + (it.n ? '<span class="chip-n"></span>' : '');
+      var lab = b.querySelector('.chip-label');
+      lab.textContent = it.label;
+      if (it.user) lab.setAttribute('data-nc-notr', '');
+      if (it.n) b.querySelector('.chip-n').textContent = it.n;
+      b.onclick = function () {
+        it.pick();
+        state.openId = null;
+        document.body.classList.remove('editing');
+        App.renderView();
+      };
+      row.appendChild(b);
+    });
+    var on = row.querySelector('.chip-btn.on');
+    if (on && on.scrollIntoView && row.scrollWidth > row.clientWidth) {
+      try { on.scrollIntoView({ block: 'nearest', inline: 'nearest' }); } catch (e) { /* old WebView */ }
     }
   }
 

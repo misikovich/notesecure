@@ -42,6 +42,8 @@ public class MainActivity extends Activity {
     static final int REQ_FILE_CHOOSER = 1002;
 
     private WebView web;
+    /** debug-сборка: без FLAG_SECURE, чтобы снимать экран при проверке UI */
+    private boolean devBuild;
     private FrameLayout root;
     private VaultBridge bridge;
     private BlePeripheral ble;
@@ -96,8 +98,10 @@ public class MainActivity extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
 
-        // запрет скриншотов и утечки содержимого в overview
-        getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+        // запрет скриншотов и утечки содержимого в overview.
+        // Debug-сборка (local.noteclean.debug) снимается для проверки UI в эмуляторе.
+        devBuild = (getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0;
+        if (!devBuild) getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
 
         // Edge-to-edge: контент идёт под системные полосы (статус/навигация),
         // сами полосы прозрачны — чёрных полос сверху/снизу больше нет.
@@ -109,7 +113,7 @@ public class MainActivity extends Activity {
         bio = new BioAuth(this);
 
         web = new WebView(this);
-        web.setBackgroundColor(Color.parseColor("#1F1F1F")); // тот же холст, что в EXE (№16)
+        web.setBackgroundColor(getColor(R.color.nc_surface)); // фон окна темы, пока WebView не нарисовал страницу
         root = new FrameLayout(this);
         root.addView(web, new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
@@ -262,6 +266,12 @@ public class MainActivity extends Activity {
         }
         getWindow().setStatusBarColor(Color.TRANSPARENT);
         getWindow().setNavigationBarColor(Color.TRANSPARENT);
+        // без белой подложки под кнопками навигации: панель вкладок UI
+        // сама заходит под системную полосу (её высота — в --safe-bottom)
+        if (Build.VERSION.SDK_INT >= 29) {
+            getWindow().setNavigationBarContrastEnforced(false);
+            getWindow().setStatusBarContrastEnforced(false);
+        }
     }
 
     /** Отступы системных полос → CSS-переменные --safe-* в документе. */
@@ -440,8 +450,37 @@ public class MainActivity extends Activity {
      */
     void setCaptureAllowed(boolean allow) {
         runOnUiThread(() -> {
-            if (allow) getWindow().clearFlags(WindowManager.LayoutParams.FLAG_SECURE);
+            if (allow || devBuild) getWindow().clearFlags(WindowManager.LayoutParams.FLAG_SECURE);
             else getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+        });
+    }
+
+    /**
+     * Светлая тема: тёмные значки статус-бара и навигации. bg (#rrggbb) —
+     * фон окна и WebView, чтобы при повороте и запуске не мигал чужой цвет.
+     */
+    void setSystemBars(boolean light, String bg) {
+        runOnUiThread(() -> {
+            try {
+                if (bg != null && bg.matches("#[0-9a-fA-F]{6}")) {
+                    int c = Color.parseColor(bg);
+                    if (web != null) web.setBackgroundColor(c);
+                    getWindow().getDecorView().setBackgroundColor(c);
+                }
+                if (Build.VERSION.SDK_INT >= 30) {
+                    android.view.WindowInsetsController ic = getWindow().getInsetsController();
+                    if (ic != null) {
+                        int mask = android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
+                                | android.view.WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
+                        ic.setSystemBarsAppearance(light ? mask : 0, mask);
+                    }
+                } else {
+                    View d = getWindow().getDecorView();
+                    int f = d.getSystemUiVisibility();
+                    int mask = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+                    d.setSystemUiVisibility(light ? (f | mask) : (f & ~mask));
+                }
+            } catch (Exception ignored) { }
         });
     }
 

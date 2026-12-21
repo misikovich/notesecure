@@ -1,5 +1,34 @@
 # Changelog
 
+## 2.2.0
+
+An Android redesign. The vault format and the sync protocol are unchanged,
+and 2.2.0 installs over 2.0.0 and 2.1.0.
+
+**Changed (Android)**
+- The app follows Material 3. It has a bottom navigation bar with five tabs
+  (lock moved to the top bar), a floating "New" button, a search bar, filter
+  chips for folders and tags, and rounded cards, dialogs and menus.
+- Light and dark themes follow the system or Settings → Appearance → Theme.
+  Before, Android was always dark.
+- Android 12+ can take colours from the wallpaper (Settings → Appearance →
+  Colors).
+- Screens animate in the Material way: the editor slides in from the list,
+  dialogs grow from the centre, and the web inspector is a bottom sheet. With
+  reduced motion this is cut down to fades.
+- Status and navigation bars take the app's colour, and content no longer
+  runs under them.
+- The web view pans the selected node above the inspector sheet. The legend
+  stays clear of the add button.
+- Table columns fit the phone, and row numbers line up with the cells.
+
+**Fixed**
+- Two backup and delete-profile texts stayed in Russian in English mode.
+
+**Note for 1.x users:** Android can't install 2.x over 1.x because the
+signing key changed. Export a backup, uninstall, install, then "Restore from
+backup" (see the README).
+
 ## 2.1.0
 
 A sign-in and polish release. The vault format and the sync protocol are

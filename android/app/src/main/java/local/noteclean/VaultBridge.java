@@ -193,6 +193,43 @@ public class VaultBridge {
         activity.setCaptureAllowed(on);
     }
 
+    /** Тема интерфейса → цвет значков статус-бара и навигации, фон окна. */
+    @android.webkit.JavascriptInterface
+    public void setSystemBars(boolean light, String bg) {
+        activity.setSystemBars(light, bg);
+    }
+
+    /**
+     * Палитра обоев Material You (Android 12+): тона system_accent1..3 и
+     * system_neutral1..2 (0, 10, 50, 100 … 900, 1000) как #rrggbb.
+     * На старых версиях — "null".
+     */
+    @android.webkit.JavascriptInterface
+    public String systemPalette() {
+        if (android.os.Build.VERSION.SDK_INT < 31) return "null";
+        try {
+            android.content.res.Resources r = activity.getResources();
+            String pkg = "android";
+            String[] groups = {"accent1", "accent2", "accent3", "neutral1", "neutral2"};
+            String[] keys = {"a1", "a2", "a3", "n1", "n2"};
+            int[] tones = {0, 10, 50, 100, 200, 300, 400, 500, 600, 700, 800, 900, 1000};
+            org.json.JSONObject o = new org.json.JSONObject();
+            for (int g = 0; g < groups.length; g++) {
+                org.json.JSONObject t = new org.json.JSONObject();
+                for (int tone : tones) {
+                    int id = r.getIdentifier("system_" + groups[g] + "_" + tone, "color", pkg);
+                    if (id == 0) continue;
+                    int c = r.getColor(id, null);
+                    t.put(String.valueOf(tone), String.format("#%06x", c & 0xFFFFFF));
+                }
+                o.put(keys[g], t);
+            }
+            return o.toString();
+        } catch (Exception e) {
+            return "null";
+        }
+    }
+
     /** Автоблокировка: секунды бездействия/фона; 0 — никогда. */
     @android.webkit.JavascriptInterface
     public void setAutolock(int sec) {

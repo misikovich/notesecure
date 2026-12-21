@@ -1,0 +1,765 @@
+/* NoteClean UI: Android (Material 3)
+ *
+ * The phone layout and skin. Everything here hangs off body.android, which
+ * NC.bridge.init() sets in the Android WebView (and in a normal browser with
+ * ?skin=android, for UI work). Desktop never sees these rules.
+ *
+ * Colour: Material 3 roles generated from the logo's coral (#f26b4f) with
+ * material-color-utilities: fidelity primary, so the FAB is the brand coral,
+ * and low-chroma neutrals, so surfaces stay grey rather than brown. With
+ * "Material You" picked in Settings, m3.js overrides the --md-* roles from
+ * the wallpaper palette. The older tokens (--bg, --fg, --accent …) are mapped
+ * onto the roles, so app.css components pick them up unchanged.
+ *
+ * Motion: M3 easing. Emphasized decelerate for things that arrive, emphasized
+ * accelerate for things that leave, standard for state changes. Ripples come
+ * from m3.js. */
+
+body.android {
+  color-scheme: dark;
+  --md-primary: #ffb4a4;
+  --md-on-primary: #640d00;
+  --md-primary-container: #f26b4f;
+  --md-on-primary-container: #4a0800;
+  --md-secondary-container: #5d3f39;
+  --md-on-secondary-container: #ffdad3;
+  --md-tertiary: #5bd9d3;
+  --md-surface: #171211;
+  --md-surface-container-lowest: #110d0c;
+  --md-surface-container-low: #1f1a19;
+  --md-surface-container: #231e1d;
+  --md-surface-container-high: #2e2928;
+  --md-surface-container-highest: #393332;
+  --md-on-surface: #ebe0de;
+  --md-on-surface-variant: #d4c3bf;
+  --md-outline: #9d8d8a;
+  --md-outline-variant: #504442;
+  --md-inverse-surface: #ebe0de;
+  --md-inverse-on-surface: #352f2e;
+  --md-inverse-primary: #a9361f;
+  --md-error: #ffb4ab;
+  --md-error-container: #93000a;
+  --md-on-error-container: #ffdad6;
+  /* state layers: on-surface and primary at fixed opacities */
+  --md-state-hover: rgba(235, 224, 222, .08);
+  --md-state-press: rgba(235, 224, 222, .12);
+  --md-primary-12: rgba(255, 180, 164, .12);
+  --md-primary-24: rgba(255, 180, 164, .24);
+  --md-shadow-1: 0 1px 2px rgba(0, 0, 0, .3), 0 1px 3px 1px rgba(0, 0, 0, .15);
+  --md-shadow-2: 0 1px 2px rgba(0, 0, 0, .3), 0 2px 6px 2px rgba(0, 0, 0, .15);
+  --md-shadow-3: 0 1px 3px rgba(0, 0, 0, .3), 0 4px 8px 3px rgba(0, 0, 0, .15);
+
+  /* app.css tokens on top of the roles */
+  --deep: var(--md-surface-container);
+  --bg: var(--md-surface);
+  --surface: var(--md-surface-container-low);
+  --raised: var(--md-surface-container-highest);
+  --hover: var(--md-state-hover);
+  --line: var(--md-outline-variant);
+  --line-2: var(--md-outline);
+  --fg: var(--md-on-surface);
+  --fg2: var(--md-on-surface-variant);
+  --muted: var(--md-outline);
+  --accent: var(--md-primary);
+  --accent-soft: var(--md-primary-12);
+  --btn: var(--md-primary);
+  --btn-ink: var(--md-on-primary);
+  --btn-hover: var(--md-primary);
+  --ok: #7dd8a5;
+  --err: var(--md-error);
+  --err-soft: rgba(255, 180, 171, .12);
+  --warn: #e9c46a;
+  --material: var(--md-surface-container);
+  --scrim: rgba(0, 0, 0, .4);
+  --tile: #1e2433;
+  --shadow: var(--md-shadow-3);
+  --shadow-sm: var(--md-shadow-1);
+  --graph-bg: var(--md-surface);
+  --graph-line: #4a4442;
+  --graph-label: var(--md-on-surface);
+
+  --sans: Roboto, "Google Sans Text", system-ui, sans-serif;
+  --r-sm: 8px;
+  --r: 12px;
+  --r-card: 16px;
+  --r-panel: 28px;
+  /* M3 easing and durations */
+  --md-std: cubic-bezier(.2, 0, 0, 1);
+  --md-dec: cubic-bezier(.05, .7, .1, 1);
+  --md-acc: cubic-bezier(.3, 0, .8, .15);
+  --md-spring: cubic-bezier(.34, 1.36, .64, 1);
+  --ease: var(--md-std);
+  --nav-h: 80px;
+  --fab-bottom: calc(var(--nav-h) + var(--safe-bottom) + 16px);
+}
+
+body.android[data-theme="light"] {
+  color-scheme: light;
+  --md-primary: #a9361f;
+  --md-on-primary: #ffffff;
+  --md-primary-container: #f26b4f;
+  --md-on-primary-container: #3b0700;
+  --md-secondary-container: #ffd3ca;
+  --md-on-secondary-container: #5d3f39;
+  --md-tertiary: #006a67;
+  --md-surface: #fff8f6;
+  --md-surface-container-lowest: #ffffff;
+  --md-surface-container-low: #fcf1ef;
+  --md-surface-container: #f6ebe9;
+  --md-surface-container-high: #f1e6e4;
+  --md-surface-container-highest: #ebe0de;
+  --md-on-surface: #1f1a19;
+  --md-on-surface-variant: #504442;
+  --md-outline: #827471;
+  --md-outline-variant: #d4c3bf;
+  --md-inverse-surface: #352f2e;
+  --md-inverse-on-surface: #f9eeec;
+  --md-inverse-primary: #ffb4a4;
+  --md-error: #ba1a1a;
+  --md-error-container: #ffdad6;
+  --md-on-error-container: #93000a;
+  --md-state-hover: rgba(31, 26, 25, .08);
+  --md-state-press: rgba(31, 26, 25, .12);
+  --md-primary-12: rgba(169, 54, 31, .12);
+  --md-primary-24: rgba(169, 54, 31, .24);
+  --md-shadow-1: 0 1px 2px rgba(0, 0, 0, .3), 0 1px 3px 1px rgba(0, 0, 0, .15);
+  --md-shadow-2: 0 1px 2px rgba(0, 0, 0, .3), 0 2px 6px 2px rgba(0, 0, 0, .15);
+  --md-shadow-3: 0 1px 3px rgba(0, 0, 0, .3), 0 4px 8px 3px rgba(0, 0, 0, .15);
+  --ok: #18794e;
+  --err-soft: rgba(186, 26, 26, .08);
+  --warn: #8a6100;
+  --scrim: rgba(0, 0, 0, .32);
+  --graph-line: #cfc4c1;
+  --kind-person: #2f62c0;
+  --kind-place: #2e7d55;
+  --kind-event: #9a6700;
+  --kind-document: #6b4fb0;
+  --kind-note: #504442;
+  --kind-other: #8a8d96;
+}
+@media (prefers-color-scheme: light) {
+  body.android:not([data-theme]) {
+    color-scheme: light;
+    --md-primary: #a9361f;
+    --md-on-primary: #ffffff;
+    --md-primary-container: #f26b4f;
+    --md-on-primary-container: #3b0700;
+    --md-secondary-container: #ffd3ca;
+    --md-on-secondary-container: #5d3f39;
+    --md-tertiary: #006a67;
+    --md-surface: #fff8f6;
+    --md-surface-container-lowest: #ffffff;
+    --md-surface-container-low: #fcf1ef;
+    --md-surface-container: #f6ebe9;
+    --md-surface-container-high: #f1e6e4;
+    --md-surface-container-highest: #ebe0de;
+    --md-on-surface: #1f1a19;
+    --md-on-surface-variant: #504442;
+    --md-outline: #827471;
+    --md-outline-variant: #d4c3bf;
+    --md-inverse-surface: #352f2e;
+    --md-inverse-on-surface: #f9eeec;
+    --md-inverse-primary: #ffb4a4;
+    --md-error: #ba1a1a;
+    --md-error-container: #ffdad6;
+    --md-on-error-container: #93000a;
+    --md-state-hover: rgba(31, 26, 25, .08);
+    --md-state-press: rgba(31, 26, 25, .12);
+    --md-primary-12: rgba(169, 54, 31, .12);
+    --md-primary-24: rgba(169, 54, 31, .24);
+    --ok: #18794e;
+    --err-soft: rgba(186, 26, 26, .08);
+    --warn: #8a6100;
+    --scrim: rgba(0, 0, 0, .32);
+    --graph-line: #cfc4c1;
+    --kind-person: #2f62c0;
+    --kind-place: #2e7d55;
+    --kind-event: #9a6700;
+    --kind-document: #6b4fb0;
+    --kind-note: #504442;
+    --kind-other: #8a8d96;
+  }
+}
+
+/* ---------- base ---------- */
+html:has(body.android) { background: #171211; }
+body.android {
+  font: 14px/20px var(--sans); letter-spacing: .01em;
+  font-variant-numeric: tabular-nums;
+  -webkit-tap-highlight-color: transparent;
+  overscroll-behavior: none;
+}
+body.android ::selection { background: var(--md-primary-24); }
+body.android * { scrollbar-width: none; }
+body.android ::-webkit-scrollbar { width: 0; height: 0; }
+body.android :focus-visible { outline: 2px solid var(--md-primary); outline-offset: 2px; }
+/* text fields show focus with their own ring */
+body.android :is(input, textarea, select):focus-visible { outline: none; }
+body.android .meta, body.android .note-card .d, body.android .folder-item .small,
+body.android .chip-n, body.android .stat .v, body.android .sync-status { font-family: var(--sans); }
+body.android .muted.small, body.android .small { font-size: 14px; line-height: 20px; }
+body.android .err { border-radius: var(--r); background: var(--md-error-container); color: var(--md-on-error-container); padding: 12px 16px; }
+
+/* ---------- ripple (m3.js adds .m3-ripple to pressed controls) ---------- */
+.m3-ripple {
+  position: absolute; z-index: 0; border-radius: 50%; pointer-events: none;
+  background: currentColor; opacity: .12; transform: scale(0);
+  animation: m3-ripple 420ms var(--md-std) forwards;
+  transition: opacity 280ms linear;
+}
+.m3-ripple.out { opacity: 0; }
+@keyframes m3-ripple { to { transform: scale(1); } }
+body.android :where(button, .note-card, .folder-item, .tag-item, .neighbor, .gr-item, .chip-btn, label.check, label.file-pick) {
+  position: relative; overflow: hidden; isolation: isolate;
+}
+body.android #sidebar nav button, body.android #btn-lock { overflow: visible; }
+
+/* ---------- buttons ---------- */
+/* M3 common buttons: 40 tall, fully round, label large. Press morphs the
+ * corners a little (expressive shape morph) instead of scaling. */
+:where(body.android) button {
+  height: 40px; padding: 0 20px; gap: 8px; border-radius: 20px;
+  background: var(--md-secondary-container); color: var(--md-on-secondary-container);
+  font-size: 14px; font-weight: 500; letter-spacing: .01em;
+  transition: background-color 200ms var(--md-std), color 200ms var(--md-std),
+              border-radius 240ms var(--md-spring), opacity 200ms var(--md-std),
+              box-shadow 200ms var(--md-std);
+}
+:where(body.android) button:hover { background: var(--md-secondary-container); }
+:where(body.android) button:active { transform: none; border-radius: 12px; }
+:where(body.android) button:disabled { opacity: .38; }
+body.android button.primary { background: var(--md-primary); color: var(--md-on-primary); box-shadow: none; }
+body.android button.primary:hover { background: var(--md-primary); }
+body.android button.ghost {
+  background: transparent; color: var(--md-primary); border: 1px solid var(--md-outline-variant);
+}
+body.android button.ghost:hover { background: var(--md-primary-12); border-color: var(--md-outline-variant); }
+body.android button.link { background: transparent; color: var(--md-primary); padding: 0 12px; }
+body.android button.link:hover { background: var(--md-primary-12); color: var(--md-primary); }
+body.android button.danger { background: transparent; color: var(--md-error); border: 1px solid var(--md-outline-variant); }
+body.android button.big { height: 56px; border-radius: 28px; font-size: 16px; }
+body.android button.big:active { border-radius: 16px; }
+body.android button.small { height: 32px; padding: 0 12px; border-radius: 16px; font-size: 14px; }
+/* icon buttons: 40 round inside a 48 touch target */
+body.android button.icon-btn {
+  width: 40px; height: 40px; padding: 0; border-radius: 20px; flex: none;
+  background: transparent; color: var(--md-on-surface-variant);
+}
+body.android button.icon-btn:hover { background: transparent; color: var(--md-on-surface-variant); }
+body.android button.icon-btn:active { border-radius: 12px; }
+body.android button.icon-btn svg.btn-ico { width: 24px; height: 24px; }
+body.android button.icon-btn.primary { background: var(--md-secondary-container); color: var(--md-on-secondary-container); }
+body.android button.icon-btn.danger, body.android button.icon-btn.danger:hover { border: none; background: transparent; color: var(--md-on-surface-variant); }
+body.android svg.btn-ico { width: 18px; height: 18px; }
+
+/* ---------- text fields ---------- */
+/* filled fields with full rounding; focus draws a 2px primary ring */
+:where(body.android) :is(input, select) { height: 52px; padding: 0 16px; font-size: 16px; }
+:where(body.android) :is(input, select, textarea) {
+  background-color: var(--md-surface-container-highest); border: none; border-radius: var(--r);
+  transition: box-shadow 200ms var(--md-std), background-color 200ms var(--md-std);
+}
+:where(body.android) textarea { padding: 14px 16px; font-size: 16px; line-height: 24px; }
+:where(body.android) :is(input, select, textarea):hover { border: none; }
+:where(body.android) :is(input, select, textarea):focus { box-shadow: inset 0 0 0 2px var(--md-primary); }
+:where(body.android) input::placeholder, :where(body.android) textarea::placeholder { color: var(--md-on-surface-variant); }
+body.android select { background-position: right 14px center; background-size: 20px; padding-right: 44px; }
+body.android label { font-size: 14px; color: var(--md-on-surface-variant); margin: 16px 0; }
+body.android label > input, body.android label > select, body.android label > textarea, body.android label > .ed-row { margin-top: 8px; }
+
+/* switches: track 52×32; the thumb grows from 16 to 24 when on, 28 while pressed */
+body.android input[type="checkbox"] {
+  width: 52px; height: 32px; border-radius: 16px;
+  background: var(--md-surface-container-highest); box-shadow: inset 0 0 0 2px var(--md-outline);
+  transition: background-color 200ms var(--md-std), box-shadow 200ms var(--md-std);
+}
+body.android input[type="checkbox"]::before {
+  top: 4px; left: 4px; width: 24px; height: 24px;
+  background: var(--md-outline); box-shadow: none;
+  transform: scale(.667);
+  transition: transform 300ms var(--md-spring), background-color 200ms var(--md-std);
+}
+body.android input[type="checkbox"]:checked { background: var(--md-primary); box-shadow: inset 0 0 0 2px var(--md-primary); }
+body.android input[type="checkbox"]:checked::before { background: var(--md-on-primary); transform: translateX(20px); }
+body.android input[type="checkbox"]:active::before { width: 24px; transform: scale(1.167); }
+body.android input[type="checkbox"]:checked:active::before { transform: translateX(20px) scale(1.167); }
+body.android input[type="checkbox"]:focus { box-shadow: inset 0 0 0 2px var(--md-outline); }
+body.android input[type="checkbox"]:checked:focus { box-shadow: inset 0 0 0 2px var(--md-primary); }
+body.android label.check {
+  min-height: 56px; margin: 0 -8px; padding: 8px; border-radius: var(--r);
+  color: var(--md-on-surface); font-size: 16px; line-height: 24px;
+}
+body.android label.file-pick { height: 40px; border-radius: 20px; font-size: 14px; border-color: var(--md-outline); }
+
+/* ---------- start: create and unlock ---------- */
+body.android .start { background: var(--md-surface); }
+body.android .start-inner { max-width: 360px; }
+body.android .start-logo { width: 96px; height: 96px; border-radius: 28px; margin-bottom: 32px; box-shadow: var(--md-shadow-2); }
+body.android .start h1 { font-size: 32px; line-height: 40px; font-weight: 400; letter-spacing: 0; }
+body.android .start .lede { font-size: 16px; line-height: 24px; margin: 12px 0 32px; color: var(--md-on-surface-variant); }
+body.android .start-alt { gap: 4px; margin-top: 24px; }
+body.android .who { height: 40px; font-size: 22px; font-weight: 400; padding: 0 12px 0 16px; border-radius: 20px; background: transparent; color: var(--md-on-surface); }
+body.android .who:hover, body.android .who[aria-expanded="true"] { background: var(--md-surface-container-high); }
+body.android #cr-who { font-size: 16px; height: 36px; }
+body.android .pw-pill { height: 56px; padding: 0 8px 0 20px; border: none; background: var(--md-surface-container-highest); }
+body.android .pw-pill:hover { border: none; }
+body.android .pw-pill:focus-within { box-shadow: inset 0 0 0 2px var(--md-primary); }
+body.android .pw-go { width: 40px; height: 40px; padding: 0; border-radius: 20px; background: var(--md-primary); color: var(--md-on-primary); }
+body.android .pw-go:hover { background: var(--md-primary); }
+body.android .pw-pill:has(input:placeholder-shown) .pw-go { background: var(--md-surface-container-high); color: var(--md-on-surface-variant); opacity: 1; transform: none; }
+body.android .field-group { border: none; border-radius: 16px; background: var(--md-surface-container-highest); }
+body.android .field-group:focus-within { box-shadow: inset 0 0 0 2px var(--md-primary); }
+body.android .field-group input { height: 56px; background: transparent; border-radius: 0; }
+body.android .field-group input:focus { box-shadow: none; }
+/* an inset divider, so it stops short of the rounded focus ring */
+body.android .field-group input + input {
+  border-top: none;
+  background: linear-gradient(var(--md-outline-variant), var(--md-outline-variant)) 16px 0 / calc(100% - 32px) 1px no-repeat;
+}
+body.android .meter { height: 4px; border-radius: 2px; background: var(--md-surface-container-highest); }
+body.android .options { border: none; border-radius: 16px; background: var(--md-surface-container-low); padding: 4px 16px; }
+body.android .options label.check { margin: 0 -8px; }
+
+/* ---------- app shell: navigation bar ---------- */
+body.android #app { flex-direction: column; }
+body.android #sidebar {
+  position: fixed; left: 0; right: 0; bottom: 0; top: auto; z-index: 45;
+  width: auto; height: calc(var(--nav-h) + var(--safe-bottom));
+  flex-direction: row; align-items: stretch; gap: 0;
+  background: var(--md-surface-container); border: none;
+  padding: 0 var(--safe-right) var(--safe-bottom) var(--safe-left);
+  transition: transform 300ms var(--md-dec);
+}
+body.android #sidebar .logo-row, body.android #sidebar .spacer, body.android #sb-status, body.android .nav-pill { display: none; }
+body.android #sidebar nav { flex: 1 1 auto; flex-direction: row; gap: 0; min-width: 0; padding: 0 8px; }
+body.android #sidebar nav button {
+  flex: 1 1 0; min-width: 0; width: auto; height: 100%; padding: 16px 0 0; gap: 8px;
+  flex-direction: column; justify-content: flex-start;
+  background: transparent; color: var(--md-on-surface-variant); border-radius: 0;
+}
+body.android #sidebar nav button:active { border-radius: 0; }
+/* the active indicator: a 64×32 pill that widens out from the icon */
+body.android #sidebar nav button::before {
+  content: ""; position: absolute; z-index: 0; top: 12px; left: 50%; width: 64px; height: 32px; margin-left: -32px;
+  border-radius: 16px; background: var(--md-secondary-container);
+  opacity: 0; transform: scaleX(.4);
+  transition: transform 360ms var(--md-dec), opacity 120ms var(--md-std), background-color 200ms var(--md-std);
+}
+body.android #sidebar nav button.active::before { opacity: 1; transform: none; }
+body.android #sidebar nav button:not(.active):active::before { opacity: 1; transform: none; background: var(--md-state-press); }
+body.android #sidebar nav button .ico { position: relative; z-index: 1; width: 24px; height: 24px; transition: color 200ms var(--md-std); }
+body.android #sidebar nav button.active .ico { color: var(--md-on-secondary-container); }
+body.android #sidebar nav button:active .ico { transform: none; }
+body.android #sidebar nav button .nav-label { display: block; font-size: 0; line-height: 16px; }
+body.android #sidebar nav button .nav-label::after {
+  /* the short label is for the eye; screen readers already hear the full one */
+  content: attr(data-short); content: attr(data-short) / "";
+  font-size: 12px; font-weight: 500; letter-spacing: .04em;
+  transition: color 200ms var(--md-std);
+}
+body.android #sidebar nav button.active .nav-label::after { color: var(--md-on-surface); font-weight: 600; }
+
+/* lock: a standard icon button in the top-right corner of every list screen */
+body.android #btn-lock {
+  position: fixed; z-index: 46; top: calc(var(--safe-top) + 12px); right: calc(var(--safe-right) + 12px);
+  width: 48px; height: 48px; padding: 0; border-radius: 24px;
+  background: transparent; color: var(--md-on-surface-variant);
+  transition: opacity 150ms var(--md-std), transform 300ms var(--md-dec), border-radius 240ms var(--md-spring);
+}
+body.android #btn-lock:active { background: var(--md-state-press); border-radius: 14px; }
+body.android #btn-lock .ico { width: 24px; height: 24px; }
+body.android #btn-lock .nav-label { display: none; }
+body.android.editing #btn-lock { opacity: 0; transform: scale(.6); pointer-events: none; }
+
+/* detail screens (open note or table) hide the navigation bar */
+body.android.editing #sidebar { transform: translateY(100%); }
+body.android #main {
+  height: 100%; padding: var(--safe-top) var(--safe-right) calc(var(--nav-h) + var(--safe-bottom)) var(--safe-left);
+}
+body.android.editing #main { padding-bottom: var(--safe-bottom); }
+body.android .view > .panel { border-right: none; padding: 8px 16px 96px; }
+/* fill backwards only: a finished transform animation would keep making the view
+ * the containing block of fixed children (the inspector sheet, the lock) */
+body.android .view { animation: m3-fade-through 260ms var(--md-dec) backwards; }
+/* Android WebView leaves a stale copy of the view's top, shifted up by the
+ * status bar height, when the view drops its layer after the animation.
+ * Keeping the layer avoids it; opacity makes no containing block. */
+body.android .view { will-change: opacity; }
+
+/* ---------- floating action buttons (moved into #fab-dock by m3.js) ---------- */
+body.android button.fab {
+  position: fixed; z-index: 44; right: calc(16px + var(--safe-right)); bottom: var(--fab-bottom);
+  height: 56px; min-width: 56px; padding: 0 20px 0 16px; gap: 12px; border-radius: 16px;
+  background: var(--md-primary-container); color: var(--md-on-primary-container);
+  font-size: 15px; font-weight: 500; box-shadow: var(--md-shadow-3);
+  transform: scale(0); opacity: 0; pointer-events: none;
+  transition: transform 300ms var(--md-dec), opacity 120ms var(--md-std), translate 300ms var(--md-dec),
+              padding 300ms var(--md-dec), border-radius 240ms var(--md-spring), box-shadow 200ms var(--md-std);
+}
+body.android button.fab:hover { background: var(--md-primary-container); }
+body.android button.fab:active { border-radius: 12px; box-shadow: var(--md-shadow-2); }
+body.android .fab svg.btn-ico { width: 24px; height: 24px; stroke-width: 2; }
+body.android .fab .fab-label {
+  display: inline-block; max-width: 160px; overflow: hidden; white-space: nowrap;
+  transition: max-width 300ms var(--md-dec), opacity 200ms var(--md-std);
+}
+/* scrolling down shrinks the extended FAB to its icon */
+body.android.fab-mini .fab { padding: 0 16px; gap: 0; }
+body.android.fab-mini .fab .fab-label { max-width: 0; opacity: 0; }
+body.android[data-view="notes"]:not(.editing) #btn-new-note,
+body.android[data-view="sheets"]:not(.editing) #btn-new-sheet,
+body.android[data-view="graph"] #g-add { transform: none; opacity: 1; pointer-events: auto; }
+body.android[data-view="graph"]:has(#g-inspector:not(.hidden)) #g-add { transform: scale(0); opacity: 0; pointer-events: none; }
+body.android.kb-open #fab-dock .fab { transform: scale(0); opacity: 0; pointer-events: none; }
+/* a snackbar pushes the FAB up instead of covering it */
+body.android:has(#toasts .toast:not(.leaving)) .fab { translate: 0 -68px; }
+
+/* ---------- top of list screens ---------- */
+/* notes: a search bar; the lock button sits to its right */
+body.android .notes-list, body.android .sheets-list { width: 100%; }
+body.android .notes-list .list-head {
+  position: sticky; top: 0; z-index: 3; height: 56px; margin: 0 48px 12px 0; padding: 0 4px 0 16px; gap: 4px;
+  background: var(--md-surface-container-high); border-radius: 28px;
+  transition: background-color 200ms var(--md-std), box-shadow 200ms var(--md-std);
+}
+/* Top app bar band: an opaque strip behind the sticky header (and the lock
+ * button), so cards never show through above it. It takes the container
+ * colour once the list scrolls under it, as M3 top app bars do. */
+body.android .list-head::before, body.android .view-title::before {
+  content: ""; position: absolute; z-index: -1; top: -8px; bottom: -12px; left: -16px; right: -64px;
+  background: var(--md-surface); transition: background-color 200ms var(--md-std);
+}
+body.android .panel.scrolled .list-head::before,
+body.android .settings-col.scrolled .view-title::before,
+body.android .sync-col.scrolled .view-title::before { background: var(--md-surface-container); }
+body.android .notes-list.scrolled .list-head { background: var(--md-surface-container-highest); }
+/* the status bar strip takes the top app bar's colour with it */
+body.android #main::before {
+  content: ""; position: fixed; z-index: 5; top: 0; left: 0; right: 0; height: var(--safe-top);
+  background: var(--md-surface); pointer-events: none; transition: background-color 200ms var(--md-std);
+}
+body.android:has(.view:not(.hidden) .scrolled) #main::before { background: var(--md-surface-container); }
+body.android.editing #main::before { background: var(--md-surface); }
+body.android .notes-list .list-head .search > svg { left: 0; width: 24px; height: 24px; margin-top: -12px; color: var(--md-on-surface-variant); }
+body.android .notes-list .list-head .search > input {
+  height: 56px; padding: 0 0 0 40px; background: transparent; border-radius: 0; font-size: 16px;
+}
+body.android .notes-list .list-head .search > input:focus { box-shadow: none; }
+body.android .notes-list .list-head .search > input::-webkit-search-cancel-button { filter: none; opacity: .7; }
+/* sheets: a small top app bar */
+body.android .sheets-list .list-head { position: sticky; top: 0; z-index: 3; height: 64px; margin: 0 48px 4px 0; }
+body.android .sheets-list .list-head::before { top: -8px; bottom: -4px; }
+body.android .view-title::before { top: 0; bottom: 0; right: -16px; }
+/* the bands reach past the content box: never let that scroll sideways */
+body.android .panel, body.android .settings-col, body.android .sync-col { overflow-x: hidden; }
+body.android .sheets-list .list-head .panel-title { margin: 0 4px; font-size: 22px; line-height: 28px; font-weight: 400; color: var(--md-on-surface); }
+body.android .sheets-list .list-head .panel-title { justify-content: flex-start; gap: 8px; }
+body.android .sheets-list .list-head .panel-title .muted { font-size: 22px; color: var(--md-on-surface-variant); }
+body.android .view-title {
+  display: block; position: sticky; top: 0; z-index: 3; margin: 0; padding: 20px 56px 12px 4px;
+  font-size: 28px; line-height: 36px; font-weight: 400; color: var(--md-on-surface);
+}
+
+/* filter chips: folders, tags, archive and trash */
+body.android .chip-row:not(.hidden) { display: flex; flex: none; gap: 8px; overflow-x: auto; margin: 0 -16px 12px; padding: 0 16px; scroll-padding: 0 16px; }
+body.android .chip-btn {
+  flex: none; height: 32px; padding: 0 16px; gap: 8px; border-radius: 8px;
+  background: transparent; color: var(--md-on-surface-variant); border: 1px solid var(--md-outline-variant);
+  font-size: 14px; font-weight: 500;
+  transition: background-color 200ms var(--md-std), color 200ms var(--md-std), border-color 200ms var(--md-std), padding 260ms var(--md-dec);
+}
+body.android .chip-btn:active { border-radius: 8px; }
+body.android .chip-btn.on { background: var(--md-secondary-container); color: var(--md-on-secondary-container); border-color: transparent; padding-left: 8px; }
+body.android .chip-btn .chip-check { display: none; }
+body.android .chip-btn.on .chip-check { display: block; color: var(--md-on-secondary-container); animation: m3-check-in 260ms var(--md-dec) backwards; }
+body.android .chip-btn.on .chip-ico { display: none; }
+body.android .chip-btn .chip-ico { color: var(--md-on-surface-variant); }
+body.android .chip-btn .chip-n { font-size: 12px; color: inherit; opacity: .8; }
+
+/* ---------- cards ---------- */
+/* medium: a list of outlined cards; small: two columns; large: bigger type */
+body.android .cards { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+body.android[data-card-size="small"] .cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+body.android .note-card {
+  padding: 16px; border-radius: var(--r-card); cursor: pointer;
+  background: var(--md-surface); border: 1px solid var(--md-outline-variant);
+  transition: background-color 200ms var(--md-std), border-color 200ms var(--md-std);
+}
+body.android .note-card:hover { background: var(--md-surface); }
+body.android .note-card:active { transform: none; background: var(--md-surface-container-low); }
+body.android .note-card.active { background: var(--md-surface-container-low); }
+body.android .note-card .t { font-size: 16px; line-height: 24px; font-weight: 500; white-space: normal; align-items: flex-start; }
+body.android .note-card .t .tt { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; white-space: normal; overflow-wrap: anywhere; }
+body.android .note-card .d { font-size: 12px; line-height: 24px; font-weight: 500; letter-spacing: .04em; color: var(--md-on-surface-variant); }
+body.android .note-card .x {
+  margin-top: 4px; font-size: 14px; line-height: 20px; color: var(--md-on-surface-variant);
+  white-space: normal; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical;
+}
+body.android .note-card.pinned .t::before { width: 8px; height: 8px; margin-top: 8px; }
+body.android .note-card .tags { margin-top: 12px; gap: 8px; }
+body.android .chip { height: 24px; padding: 0 8px; border-radius: 8px; background: transparent; border: 1px solid var(--md-outline-variant); color: var(--md-on-surface-variant); font-size: 12px; font-weight: 500; }
+body.android[data-card-size="small"] .note-card { padding: 12px 14px; }
+body.android[data-card-size="small"] .note-card .t { flex-direction: column; gap: 0; }
+body.android[data-card-size="small"] .note-card.pinned .t::before { margin-top: 0; }
+body.android[data-card-size="small"] .note-card .d { order: 2; line-height: 16px; }
+body.android[data-card-size="small"] .note-card .x { -webkit-line-clamp: 5; }
+body.android[data-card-size="large"] .note-card { padding: 20px; }
+body.android[data-card-size="large"] .note-card .t { font-size: 18px; line-height: 26px; }
+body.android[data-card-size="large"] .note-card .x { font-size: 16px; line-height: 24px; -webkit-line-clamp: 6; }
+body.android .chain-card .t { display: block; }
+
+/* empty states: a tonal disc with the section's mark */
+body.android .empty { padding: 64px 24px; font-size: 16px; line-height: 24px; color: var(--md-on-surface-variant); }
+body.android #notes-empty::before, body.android #sheets-empty::before {
+  content: ""; display: block; width: 96px; height: 96px; margin: 0 auto 20px; border-radius: 32px;
+  background-color: var(--md-surface-container-high);
+  background-repeat: no-repeat; background-position: center; background-size: 44px;
+}
+body.android #notes-empty::before {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23f26b4f' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M14 3.5H7.5A1.5 1.5 0 006 5v14a1.5 1.5 0 001.5 1.5h9A1.5 1.5 0 0018 19V7.5z'/%3E%3Cpath d='M14 3.5v4h4'/%3E%3Cpath d='M9.5 12.5h5M9.5 16h3.5'/%3E%3C/svg%3E");
+}
+body.android #sheets-empty::before {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23f26b4f' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3.5' y='4.5' width='17' height='15' rx='2'/%3E%3Cpath d='M3.5 9.5h17M3.5 14.5h17M9.5 9.5v10'/%3E%3C/svg%3E");
+}
+body.android #sheets-empty .primary { display: none; }
+
+/* ---------- editor: top app bar, the page, a floating toolbar ---------- */
+body.android .notes-editor, body.android .sheets-detail { background: var(--md-surface); }
+body.android .notes-editor.panel { padding: 0 !important; }
+body.android #editor {
+  max-width: none; padding: 4px 4px 0;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-rows: 64px auto minmax(0, 1fr) auto auto;
+  column-gap: 0;
+}
+body.android #editor > .ed-back { grid-column: 1; grid-row: 1; align-self: center; margin: 0; }
+body.android #editor > .ed-row { grid-column: 3; grid-row: 1; align-self: center; margin: 0; gap: 0; flex-wrap: nowrap; }
+body.android #editor > .title-input { grid-column: 1 / -1; grid-row: 2; }
+body.android #editor > #note-body, body.android #editor > #note-md { grid-column: 1 / -1; grid-row: 3; }
+body.android #editor > #note-meta { grid-column: 1 / -1; grid-row: 4; }
+body.android #editor > .fmt-bar { grid-column: 1 / -1; grid-row: 5; }
+/* back: an arrow icon button; the label stays for screen readers */
+body.android button.ed-back {
+  display: inline-flex; width: 48px; height: 48px; padding: 0; gap: 0; border-radius: 24px;
+  font-size: 0; color: var(--md-on-surface); background: transparent;
+}
+body.android button.ed-back:hover { color: var(--md-on-surface); background: transparent; }
+body.android button.ed-back svg.btn-ico { width: 24px; height: 24px; }
+body.android .title-input {
+  height: auto; min-height: 44px; padding: 4px 16px; background: transparent; border-radius: 0;
+  font-size: 24px; line-height: 32px; font-weight: 400;
+}
+body.android .title-input:focus { box-shadow: none; }
+body.android #note-body {
+  min-height: 96px; height: 100%; padding: 8px 16px 16px; background: transparent; border-radius: 0;
+  font-size: 16px; line-height: 26px;
+}
+body.android #note-body:focus { box-shadow: none; }
+body.android #note-md { padding: 8px 16px 24px; font-size: 16px; line-height: 26px; }
+body.android #note-meta { flex: 0 0 auto; padding: 4px 16px 8px; border: none; font-size: 12px; line-height: 16px; color: var(--md-on-surface-variant); }
+body.android .fmt-bar {
+  flex-wrap: nowrap; overflow-x: auto; gap: 4px; height: 56px;
+  margin: 0 12px 12px; padding: 0 8px; border: none; border-radius: 28px;
+  background: var(--md-surface-container-high); box-shadow: var(--md-shadow-2);
+  animation: m3-rise 360ms var(--md-dec) 80ms backwards;
+}
+body.android.kb-open .fmt-bar { margin-bottom: 8px; }
+body.android .fmt-bar button { width: 40px; height: 40px; flex: none; border-radius: 20px; color: var(--md-on-surface-variant); }
+body.android .fmt-bar button svg.btn-ico { width: 22px; height: 22px; }
+body.android .fmt-sep { height: 24px; margin: 0 4px; background: var(--md-outline-variant); flex: none; }
+
+/* ---------- tables ---------- */
+body.android .sheets-detail.panel { padding: 4px 16px 16px !important; }
+body.android #sh-back { margin: 8px 0 0 -12px; }
+body.android .sheet-head .title-input { padding: 4px 0; }
+body.android .sheet-tools { gap: 8px; flex-wrap: nowrap; overflow-x: auto; margin: 12px -16px; padding: 0 16px; }
+body.android .sheet-tools button { flex: none; height: 32px; padding: 0 12px 0 8px; border-radius: 8px; font-size: 14px; }
+body.android .tbl-wrap { border-radius: 16px; border-color: var(--md-outline-variant); background: var(--md-surface-container-lowest); }
+body.android .tbl-h { background: var(--md-surface-container-high); color: var(--md-on-surface-variant); font-family: var(--sans); }
+/* width 0 + min-width 100%: the cell fills its track without reporting the
+ * input's intrinsic ~20ch width, which made every column 230px wide */
+body.android #sheet-grid .tbl-cell { width: 0; min-width: 100%; height: 48px; padding: 0 12px; font-size: 15px; background: transparent; border-radius: 0; }
+body.android #sheet-grid .tbl-h { height: auto; min-height: 40px; }
+body.android #sheet-grid .tbl-cell:focus { box-shadow: none; background: var(--md-primary-12); outline: 2px solid var(--md-primary); outline-offset: -2px; }
+body.android .tbl-head-cell { background: var(--md-surface-container); }
+
+/* ---------- web (graph) ---------- */
+body.android .graph-head { padding: 12px 64px 8px 16px; gap: 8px; background: var(--md-surface); border: none; }
+body.android .graph-webs select { height: 40px; border-radius: 20px; padding-left: 16px; font-size: 14px; font-weight: 500; background-color: var(--md-surface-container-high); }
+body.android .graph-webs .ghost, body.android .graph-toolbar .ghost {
+  width: 40px; height: 40px; padding: 0; border: none; border-radius: 20px; color: var(--md-on-surface-variant); background: transparent;
+}
+body.android .graph-webs svg.btn-ico, body.android #g-fit svg.btn-ico, body.android #g-link svg.btn-ico, body.android #g-layout svg.btn-ico { width: 22px; height: 22px; }
+body.android .graph-toolbar .lbl { display: none; }
+body.android .graph-toolbar input { height: 40px; border-radius: 20px; font-size: 14px; }
+body.android .graph-toolbar .search > svg { left: 14px; }
+body.android .graph-toolbar .search > input { padding-left: 40px; }
+body.android #g-help, body.android #g-empty-add { display: none; }
+body.android #g-mode { left: 16px; border-radius: 8px; font-family: var(--sans); background: var(--md-surface-container-high); border: none; }
+body.android .graph-legend { left: 16px; right: 140px; bottom: 16px; row-gap: 4px; }
+body.android #view-graph:has(#g-inspector:not(.hidden)) .graph-legend { visibility: hidden; }
+body.android .graph-results { border: none; border-radius: 16px; background: var(--md-surface-container); -webkit-backdrop-filter: none; backdrop-filter: none; }
+/* the inspector is a bottom sheet */
+body.android .graph-inspector {
+  position: fixed; left: var(--safe-left); right: var(--safe-right); top: auto;
+  bottom: calc(var(--nav-h) + var(--safe-bottom)); z-index: 46;
+  width: auto; max-height: 50vh; overflow-y: auto; overscroll-behavior: contain;
+  padding: 32px 24px 24px !important; border: none; border-radius: 28px 28px 0 0;
+  background: var(--md-surface-container-low); box-shadow: var(--md-shadow-3);
+  animation: m3-sheet-up 380ms var(--md-dec) backwards;
+}
+body.android .graph-inspector::before {
+  content: ""; position: absolute; top: 12px; left: 50%; width: 32px; height: 4px; margin-left: -16px;
+  border-radius: 2px; background: var(--md-on-surface-variant); opacity: .4;
+}
+body.android .neighbor { min-height: 48px; border-radius: 12px; font-size: 14px; }
+body.android .graph-inspector textarea { min-height: 96px; height: 96px; }
+body.android .graph-inspector .panel-title { padding: 0; margin: 16px 0 4px; }
+body.android textarea { resize: none; }
+
+/* ---------- settings and sync: titled sections ---------- */
+body.android .sync-col, body.android .settings-col { gap: 12px; padding: 0 16px calc(32px + var(--nav-h)); }
+body.android .settings-col > .panel, body.android .sync-col > .panel {
+  padding: 16px 20px 20px; border: none; border-radius: 24px;
+  background: var(--md-surface-container-low);
+  animation: m3-rise 360ms var(--md-dec) backwards;
+}
+body.android .settings-col > .panel > .panel-title, body.android .sync-col > .panel > .panel-title {
+  margin: 0 0 4px; font-size: 14px; line-height: 20px; font-weight: 500; letter-spacing: .01em; color: var(--md-primary);
+}
+body.android .settings-col p, body.android .sync-col p { color: var(--md-on-surface-variant); }
+body.android .settings-col .ed-row, body.android .sync-col .ed-row { gap: 8px; }
+body.android .settings-col .ed-row button { flex: none; }
+body.android .log { border: none; border-radius: 12px; background: var(--md-surface-container); font-family: var(--sans); font-size: 13px; }
+body.android .log-row { border-bottom-color: var(--md-outline-variant); }
+body.android .stats { gap: 8px; background: transparent; border: none; border-radius: 0; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+body.android .stat { border-radius: 16px; background: var(--md-surface-container); padding: 16px; }
+body.android .stat .v { font-size: 22px; line-height: 28px; font-weight: 400; }
+body.android .stat .k { font-size: 12px; color: var(--md-on-surface-variant); }
+body.android .sas-box { border: none; border-radius: 20px; background: var(--md-surface-container-high); box-shadow: none; color: var(--md-on-surface); }
+body.android .trusted-item { border-bottom-color: var(--md-outline-variant); min-height: 56px; }
+body.android .pxfer-bar { background: var(--md-surface-container-highest); }
+body.android .sync-card > .primary.big { width: 100%; }
+body.android #sync-all, body.android #sync-send-all { color: var(--md-primary); }
+
+/* ---------- menus ---------- */
+body.android .ctx-menu {
+  padding: 8px 0; min-width: 200px; border: none; border-radius: 16px;
+  background: var(--md-surface-container); box-shadow: var(--md-shadow-2);
+  -webkit-backdrop-filter: none; backdrop-filter: none;
+  animation: m3-menu-in 280ms var(--md-dec) backwards;
+}
+body.android .ctx-menu.closing { animation: m3-menu-out 150ms var(--md-acc) both; }
+body.android .ctx-menu .ctx-title { padding: 8px 16px 12px; margin: 0 0 8px; border-bottom-color: var(--md-outline-variant); color: var(--md-on-surface-variant); font-size: 14px; }
+body.android .ctx-menu button {
+  height: 48px; padding: 0 16px; gap: 12px; border-radius: 0; font-size: 15px;
+  background: transparent; color: var(--md-on-surface);
+}
+body.android .ctx-menu button:active { border-radius: 0; background: var(--md-state-press); }
+body.android .ctx-menu .ctx-sep { margin: 8px 0; background: var(--md-outline-variant); }
+body.android .ctx-menu button.danger { border: none; color: var(--md-error); }
+/* formatting menu docks above the keyboard */
+body.android #fmt-ctx {
+  left: calc(12px + var(--safe-left)); right: calc(12px + var(--safe-right));
+  top: auto !important; bottom: calc(12px + var(--safe-bottom));
+  max-width: 520px; margin: 0 auto;
+  max-height: calc(100vh - var(--safe-top) - var(--safe-bottom) - 24px);
+  overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; z-index: 60;
+  border-radius: 28px; transform-origin: bottom center;
+}
+body.android.kb-open #fmt-ctx { bottom: calc(var(--kb, 0px) + 8px); max-height: calc(100vh - var(--kb, 0px) - var(--safe-top) - 24px); }
+body.android #fmt-ctx > * { flex: 0 0 auto; }
+body.android #fmt-ctx [data-act="copy"] { order: 1; }
+body.android #fmt-ctx [data-act="paste"] { order: 2; }
+body.android #fmt-ctx [data-act="selectall"] { order: 3; }
+body.android #fmt-ctx .ctx-sep { order: 4; }
+body.android #fmt-ctx [data-fmt] { order: 5; }
+body.android #fmt-ctx [data-act="cut"] { order: 14; border-top: 1px solid var(--md-outline-variant); }
+body.android #fmt-ctx [data-act="image"] { order: 15; }
+
+/* ---------- dialogs ---------- */
+body.android .modal-back {
+  background: var(--scrim); -webkit-backdrop-filter: none; backdrop-filter: none;
+  animation: fade 220ms var(--md-std) backwards;
+}
+body.android .modal {
+  max-width: 400px; padding: 24px; border: none; border-radius: 28px;
+  background: var(--md-surface-container-high); box-shadow: var(--md-shadow-3);
+  transform-origin: top center;
+  animation: m3-dialog-in 420ms var(--md-dec) backwards;
+}
+body.android .modal.modal-wide { max-width: 560px; }
+body.android .modal-back.closing { animation: fade-out 160ms var(--md-acc) both; }
+body.android .modal-back.closing .modal { animation: m3-dialog-out 160ms var(--md-acc) both; }
+body.android .modal h3 { margin: 0 0 16px; font-size: 24px; line-height: 32px; font-weight: 400; color: var(--md-on-surface); }
+body.android .modal p { font-size: 14px; line-height: 20px; color: var(--md-on-surface-variant); }
+body.android .modal .actions { gap: 8px; margin-top: 24px; flex-wrap: wrap; }
+/* dialog actions are text buttons */
+body.android .modal .actions button,
+body.android .modal .actions button.primary,
+body.android .modal .actions button.danger {
+  height: 40px; min-width: 64px; padding: 0 12px; border: none; background: transparent; color: var(--md-primary); box-shadow: none;
+}
+body.android .modal .actions button.danger { color: var(--md-error); }
+body.android .link-confirm-url { border: none; border-radius: 12px; background: var(--md-surface-container); }
+body.android.kb-open .modal-back { bottom: var(--kb, 0px); align-items: flex-end; padding-bottom: 12px; }
+body.android.kb-open .modal { max-height: 100%; overscroll-behavior: contain; }
+
+/* ---------- snackbars ---------- */
+body.android #toasts {
+  left: calc(12px + var(--safe-left)); right: calc(12px + var(--safe-right));
+  bottom: calc(var(--nav-h) + var(--safe-bottom) + 12px); align-items: stretch; gap: 8px;
+}
+body.android.editing #toasts { bottom: calc(var(--safe-bottom) + 84px); }
+body.android .toast {
+  min-width: 0; max-width: none; min-height: 48px; padding: 6px 8px 6px 16px; gap: 8px;
+  border: none; border-radius: 8px; background: var(--md-inverse-surface); color: var(--md-inverse-on-surface);
+  -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: var(--md-shadow-3);
+  font-size: 14px; line-height: 20px;
+  animation: m3-snack-in 360ms var(--md-dec) backwards;
+  transition: opacity 160ms var(--md-acc), transform 160ms var(--md-acc);
+}
+body.android .toast::before { display: none; }
+body.android .toast .toast-msg { padding: 8px 0; }
+body.android .toast.err { background: var(--md-error-container); color: var(--md-on-error-container); }
+body.android .toast button { height: 40px; padding: 0 12px; border-radius: 20px; background: transparent; color: var(--md-inverse-primary); }
+body.android .toast.leaving { opacity: 0; transform: translateY(8px); }
+
+/* ---------- soft keyboard: MainActivity reports its height in --kb ---------- */
+body.android.kb-open #main { padding-bottom: var(--kb, 0px); }
+body.android.kb-open #sidebar { transform: translateY(100%); transition-duration: 0ms; }
+body.android.kb-open #toasts { bottom: calc(var(--kb, 0px) + 12px); }
+body.android.kb-open .start { padding-bottom: calc(var(--kb, 0px) + 12px); }
+body.android.kb-open .start-logo { width: 56px; height: 56px; margin-bottom: 16px; border-radius: 18px; }
+body.android.kb-open .start .lede { display: none; }
+body.android.kb-open .start h1 { margin-bottom: 16px; }
+
+/* ---------- motion ---------- */
+/* fade through between destinations; shared axis X into and out of detail screens */
+@keyframes m3-fade-through { from { opacity: 0; transform: scale(.98); } to { opacity: 1; transform: none; } }
+@keyframes m3-push-in { from { opacity: 0; transform: translateX(32px); } to { opacity: 1; transform: none; } }
+@keyframes m3-pop-in { from { opacity: 0; transform: translateX(-32px); } to { opacity: 1; transform: none; } }
+@keyframes m3-rise { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
+@keyframes m3-sheet-up { from { transform: translateY(100%); } to { transform: none; } }
+@keyframes m3-menu-in { from { opacity: 0; transform: scaleY(.8); } to { opacity: 1; transform: none; } }
+@keyframes m3-menu-out { to { opacity: 0; } }
+@keyframes m3-dialog-in { from { opacity: 0; transform: translateY(-16px) scale(.92); } to { opacity: 1; transform: none; } }
+@keyframes m3-dialog-out { to { opacity: 0; transform: scale(.96); } }
+@keyframes m3-snack-in { from { opacity: 0; transform: translateY(24px) scale(.96); } to { opacity: 1; transform: none; } }
+@keyframes m3-check-in { from { opacity: 0; transform: scale(.4) rotate(-30deg); } to { opacity: 1; transform: none; } }
+body.android .view.m3-push .notes-editor, body.android .view.m3-push .sheets-detail { animation: m3-push-in 360ms var(--md-dec) backwards; }
+body.android .view.m3-pop .notes-list, body.android .view.m3-pop .sheets-list { animation: m3-pop-in 360ms var(--md-dec) backwards; }
+/* cards rise in one after another when a list screen opens */
+body.android .view.m3-enter .cards > * { animation: m3-rise 420ms var(--md-dec) backwards; }
+body.android .view.m3-enter .cards > :nth-child(2) { animation-delay: 30ms; }
+body.android .view.m3-enter .cards > :nth-child(3) { animation-delay: 60ms; }
+body.android .view.m3-enter .cards > :nth-child(4) { animation-delay: 90ms; }
+body.android .view.m3-enter .cards > :nth-child(5) { animation-delay: 120ms; }
+body.android .view.m3-enter .cards > :nth-child(n+6) { animation-delay: 150ms; }
+body.android .settings-col > .panel:nth-child(n+5) { animation-delay: 120ms; }
+body.android #app.arriving { animation: m3-fade-through 420ms var(--md-dec) backwards; }
+
+@media (prefers-reduced-motion: reduce) {
+  body.android .m3-ripple { animation: none; transform: scale(1); }
+  body.android .view, body.android .view * { animation-duration: 1ms !important; }
+}

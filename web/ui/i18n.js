@@ -103,6 +103,7 @@
     'Типы узлов': 'Node types',
     'Паутина: отдельный граф со своими узлами и связями': 'Web: a separate graph with its own nodes and links',
     'Тема': 'Theme',
+    'Цвета': 'Colors', 'Из обоев (Material You)': 'From wallpaper (Material You)',
     'Как в системе': 'System',
     'Тёмная': 'Dark',
     'Светлая': 'Light',
@@ -594,6 +595,8 @@
     'будет удалён': 'will be deleted',
     'безвозвратно': 'permanently',
     ': хранилище, заметки,': ': the vault, notes,',
+    ': хранилище, заметки, узлы паутины, таблицы и доверенные устройства. Остальные профили не пострадают.':
+      ': the vault, notes, web nodes, tables and trusted devices. Other profiles will not be affected.',
     'узлы паутины, таблицы и доверенные устройства. Остальные профили не пострадают.':
       'web nodes, tables and trusted devices. Other profiles will not be affected.',
     'Неверный пароль или файл-ключ. Профиль НЕ удалён.': 'Wrong password or key file. The profile was NOT deleted.',
