@@ -162,11 +162,12 @@ and Android that works without a server and does not lose data.
   reduced-motion support.
 
 **Open and not yet verified (honest status)**
-- Real Android hardware: the phone is disconnected, so live BLE pairing and
-  sync, haptics, biometrics, keyboard behaviour, safe areas, file picker and
-  handing links to the system browser are covered by code review, CDP checks and builds,
-  not by a device test. Close these as soon as a device is available.
-- Bluetooth sync on real hardware has not been completed end to end.
+- A Windows release build and an Android debug build completed BLE pairing
+  with matching codes, note transfers in both directions and reconnection after
+  restarting Windows NoteClean on real hardware. Test vaults showed conflicts
+  on cardSize and actionLog settings. Profile transfer remains unverified.
+- Android haptics, biometrics, safe areas, file picker and handing links to
+  the system browser still need dedicated device tests.
 - VirusTotal: 1.2.11 was checked (APK 0/65, EXE 1/68 Microsoft ML heuristic);
   newer builds have not been submitted.
 - GitHub publishing is local: the work environment has no git/gh auth, so

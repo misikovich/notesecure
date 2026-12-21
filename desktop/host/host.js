@@ -99,6 +99,8 @@
 
   /* =================== BLE-централь (UI выбора устройства) =================== */
   var bt = {
+    attempt: 0,
+    frames: [],
     active: false,
     connected: false,
     phase: 'idle',        /* idle | scan | connect | connected */
@@ -121,6 +123,12 @@
     link.rel = 'stylesheet';
     link.href = '/host/picker.css';
     doc.head.appendChild(link);
+  }
+
+  // Load the themed picker before its first frame, even on a cold start.
+  if (doc) {
+    if (doc.readyState === 'loading') doc.addEventListener('DOMContentLoaded', ensurePickerCss, { once: true });
+    else ensurePickerCss();
   }
 
   function mk(tag, cls, text) {
@@ -222,6 +230,7 @@
     closePickerDom();
     devices = [];
     rpc('btCancel', null).catch(function () {});
+    btFail('User cancelled the requestDevice() chooser.');
   }
 
   function clearTimer() {
@@ -257,6 +266,8 @@
     var log = typeof onLog === 'function' ? onLog : function () {};
     var all = !!(opts && opts.all);
     devices = [];
+    var attempt = ++bt.attempt;
+    bt.frames = [];
     bt.active = true;
     bt.connected = false;
     bt.phase = 'scan';
@@ -272,15 +283,22 @@
       bt.reject = reject;
       bt.timer = setTimeout(function () {
         if (bt.active && bt.phase !== 'connected') {
-          rpc('btCancel', null).catch(function () {});
+          rpc(bt.phase === 'scan' ? 'btCancel' : 'btClose', null).catch(function () {});
           btFail('Не удалось подключиться: время ожидания истекло');
         }
       }, 120000);
-      rpc('btStart', { all: all }).catch(function (e) { btFail(errText(e)); });
+      rpc('btStart', { all: all, attempt: attempt }).catch(function (e) { if (attempt === bt.attempt) btFail(errText(e)); });
     });
   }
 
+  function stopConnection() {
+    if (!bt.active) return;
+    rpc('btClose', null).catch(function () {});
+    btFail('Синхронизация отменена');
+  }
+
   function btEvent(ev) {
+    if (!bt.active || ev.attempt !== bt.attempt) return;
     if (ev.t === 'devices') {
       if (picker) { devices = Array.isArray(ev.list) ? ev.list : []; renderPicker(); }
       return;
@@ -311,10 +329,13 @@
       return;
     }
     if (ev.t === 'frame') {
-      pushEvent({ t: 'frame', d: String(ev.d || '') });
+      if (!bt.connected && bt.frames.length < 256) bt.frames.push(String(ev.d || ''));
+      else pushEvent({ t: 'frame', d: String(ev.d || '') });
       return;
     }
     if (ev.t === 'connected') {
+      clearTimer();
+      var attempt = bt.attempt;
       bt.phase = 'connected';
       bt.connected = true;
       if (typeof bt.onLog === 'function') { try { bt.onLog('соединение установлено'); } catch (e) {} }
@@ -323,10 +344,11 @@
       bt.reject = null;
       if (res) {
         res({
+          frames: bt.frames,
           mtu: bt.mtu || 23,
           send: function (b64) {
             return new Promise(function (resolve, reject) {
-              if (!bt.connected) { reject(new Error('Соединение закрыто')); return; }
+              if (!bt.connected || attempt !== bt.attempt) { reject(new Error('Соединение закрыто')); return; }
               var id = bt.sendSeq++;
               bt.sendPending[id] = { resolve: resolve, reject: reject };
               rpc('btSend', { id: id, d: String(b64) }).catch(function (e) {
@@ -336,25 +358,15 @@
             });
           },
           close: function () {
-            if (!bt.connected && bt.phase !== 'connect') return;
-            rpc('btClose', null).catch(function () {});
+            if (attempt === bt.attempt) stopConnection();
           }
         });
       }
       return;
     }
     if (ev.t === 'closed') {
-      closePickerDom();
-      clearTimer();
       var wasActive = bt.active || bt.connected;
-      bt.active = false;
-      bt.connected = false;
-      bt.phase = 'idle';
-      bt.onLog = null;
-      bt.resolve = null;
-      bt.reject = null;
-      bt.mtu = 0;
-      rejectSends('Соединение закрыто');
+      btFail('Соединение закрыто');
       if (wasActive) pushEvent({ t: 'closed' });
       return;
     }
@@ -383,7 +395,7 @@
     btConnect: btConnect,
     btStop: function () {
       if (picker) { cancelPicker(); return; }
-      if (bt.active || bt.connected) rpc('btClose', null).catch(function () {});
+      stopConnection();
     },
     /* сохранение экспорта напрямую в data/exports (без браузерного download-
      * механизма WebView2: иначе при нескольких сохранениях он показывает

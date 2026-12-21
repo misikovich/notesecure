@@ -50,7 +50,7 @@ fn notify_uuid() -> GUID {
 }
 
 pub enum BtIn {
-    Start { all: bool },
+    Start { all: bool, attempt: u64 },
     Select { id: String },
     Cancel,
     Send { id: u64, data: Vec<u8> },
@@ -76,13 +76,17 @@ fn gatt_status_text(s: GattCommunicationStatus) -> &'static str {
 /// .join() WinRT-операции в отдельном потоке с ограничением ожидания.
 fn join_timeout<T: RuntimeType + Send + 'static>(op: IAsyncOperation<T>, ms: u64) -> Result<T, String> {
     let (tx, rx) = mpsc::channel();
+    let cancel = op.clone();
     thread::spawn(move || {
         let r = op.join().map_err(emsg);
         let _ = tx.send(r);
     });
     match rx.recv_timeout(Duration::from_millis(ms)) {
         Ok(r) => r,
-        Err(_) => Err("превышено время ожидания операции Bluetooth".to_string()),
+        Err(_) => {
+            let _ = cancel.Cancel();
+            Err("превышено время ожидания операции Bluetooth".to_string())
+        }
     }
 }
 
@@ -237,7 +241,7 @@ fn write_packet(ch: &GattCharacteristic, data: &[u8]) -> Result<(), String> {
     writer.WriteBytes(data).map_err(emsg)?;
     let buf = writer.DetachBuffer().map_err(emsg)?;
     let op = ch
-        .WriteValueWithOptionAsync(&buf, GattWriteOption::WriteWithoutResponse)
+        .WriteValueWithOptionAsync(&buf, GattWriteOption::WriteWithResponse)
         .map_err(emsg)?;
     let st = join_timeout(op, 8000).map_err(|e| format!("Ошибка записи GATT: {e}"))?;
     if st == GattCommunicationStatus::Success {
@@ -245,6 +249,21 @@ fn write_packet(ch: &GattCharacteristic, data: &[u8]) -> Result<(), String> {
     } else {
         Err(format!("Ошибка записи GATT: {}", gatt_status_text(st)))
     }
+}
+
+// Release WinRT resources in reverse order, including on setup errors.
+struct Cleanup<F: Fn()>(F);
+impl<F: Fn()> Drop for Cleanup<F> {
+    fn drop(&mut self) { (self.0)(); }
+}
+
+fn check_cancel(rx: &Receiver<BtIn>) -> Result<(), String> {
+    while let Ok(msg) = rx.try_recv() {
+        if matches!(msg, BtIn::Close | BtIn::Cancel) {
+            return Err("Синхронизация отменена".into());
+        }
+    }
+    Ok(())
 }
 
 /// Полный цикл подключения к выбранному устройству; блокирует рабочий поток
@@ -269,8 +288,8 @@ fn run_connection(
     if device.as_raw().is_null() {
         return Err(format!("Устройство {display} не найдено"));
     }
-    // если пользователь уже нажал «Отмена»/закрыл окно, пока шло открытие
-    // (сообщения обработаются в цикле соединения, как Close)
+    let _device_guard = Cleanup(|| { let _ = device.Close(); });
+    check_cancel(rx)?;
 
     let op = device
         .GetGattServicesForUuidWithCacheModeAsync(service_uuid(), BluetoothCacheMode::Uncached)
@@ -285,25 +304,32 @@ fn run_connection(
         ));
     }
     let services = services_res.Services().map_err(emsg)?;
-    if services.Size().unwrap_or(0) == 0 {
+    if services.Size().map_err(emsg)? == 0 {
         return Err(
             "Это устройство не поддерживает NoteClean — выберите NoteClean в списке".to_string(),
         );
     }
     let service = services.GetAt(0).map_err(emsg)?;
 
-    // удерживаем сессию и постоянное подключение, пока жива связь
-    let session: Option<GattSession> = match service.Session() {
-        Ok(s) => {
-            let _ = s.SetMaintainConnection(true);
-            Some(s)
-        }
-        Err(_) => None,
-    };
+    let _service_guard = Cleanup(|| { let _ = service.Close(); });
+    // Keep the session for MTU discovery without requesting background reconnection.
+    let session: Option<GattSession> = service.Session().ok();
 
+    let _session_guard = Cleanup(|| { if let Some(s) = &session { let _ = s.Close(); } });
     let get_char = |uuid: GUID| -> Result<GattCharacteristic, String> {
-        let list = service.GetCharacteristics(uuid).map_err(emsg)?;
-        if list.Size().unwrap_or(0) == 0 {
+        // GetCharacteristics читает только кэш, который может быть пустым
+        // даже после успешного поиска сервиса с Uncached.
+        check_cancel(rx)?;
+        let op = service
+            .GetCharacteristicsForUuidWithCacheModeAsync(uuid, BluetoothCacheMode::Uncached)
+            .map_err(emsg)?;
+        let result = join_timeout(op, 15000)?;
+        let status = result.Status().map_err(emsg)?;
+        if status != GattCommunicationStatus::Success {
+            return Err(gatt_status_text(status).to_string());
+        }
+        let list = result.Characteristics().map_err(emsg)?;
+        if list.Size().map_err(emsg)? == 0 {
             return Err(
                 "Это устройство не поддерживает NoteClean — выберите NoteClean в списке"
                     .to_string(),
@@ -316,6 +342,8 @@ fn run_connection(
 
     // входящие уведомления → фреймы
     let emit_frame = emit.clone();
+    let received = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let activity = received.clone();
     let _vtok = notify
         .ValueChanged(&TypedEventHandler::<GattCharacteristic, GattValueChangedEventArgs>::new(
             move |_sender, args| {
@@ -336,12 +364,14 @@ fn run_connection(
                     }
                 }
                 let d = base64::engine::general_purpose::STANDARD.encode(&v);
+                activity.store(true, std::sync::atomic::Ordering::Relaxed);
                 emit_frame(json!({ "t": "frame", "d": d }));
                 Ok(())
             },
         ))
         .map_err(emsg)?;
 
+    let _notify_guard = Cleanup(|| { let _ = notify.RemoveValueChanged(_vtok); });
     // обрыв связи → сигнал рабочему циклу
     let tx_conn = tx.clone();
     let _ctok = device
@@ -353,6 +383,8 @@ fn run_connection(
         ))
         .map_err(emsg)?;
 
+    let _conn_guard = Cleanup(|| { let _ = device.RemoveConnectionStatusChanged(_ctok); });
+    check_cancel(rx)?;
     // подписка на уведомления (CCCD = Notify)
     let op = notify
         .WriteClientCharacteristicConfigurationDescriptorAsync(
@@ -379,19 +411,36 @@ fn run_connection(
 
     emit(json!({ "t": "connected", "name": display }));
 
-    let cleanup = |device: &BluetoothLEDevice, service: &windows::Devices::Bluetooth::GenericAttributeProfile::GattDeviceService| {
-        let _ = device.Close();
-        let _ = service.Close();
-    };
-
     loop {
-        match rx.recv() {
+        match rx.recv_timeout(Duration::from_secs(5)) {
+            Err(RecvTimeoutError::Timeout) => {
+                // The OS link can outlive the phone's GATT server (e.g. another
+                // app is using it). Only probe after an idle interval.
+                if received.swap(false, std::sync::atomic::Ordering::Relaxed) {
+                    continue;
+                }
+                let alive = device
+                    .GetGattServicesForUuidWithCacheModeAsync(service_uuid(), BluetoothCacheMode::Uncached)
+                    .map_err(emsg)
+                    .and_then(|op| join_timeout(op, 5000))
+                    .and_then(|res| res.Services().and_then(|list| list.Size()).map_err(emsg))
+                    .is_ok_and(|count| count > 0);
+                if !alive {
+                    emit(json!({ "t": "closed" }));
+                    return Ok(());
+                }
+            }
             Ok(BtIn::Send { id, data }) => match write_packet(&write, &data) {
                 Ok(()) => emit(json!({ "t": "sendDone", "id": id, "ok": true })),
                 Err(e) => emit(json!({ "t": "sendDone", "id": id, "ok": false, "err": e })),
             },
             Ok(BtIn::Close) => {
-                cleanup(&device, &service);
+                // Release the subscription even when Windows keeps the physical link open.
+                if let Ok(op) = notify.WriteClientCharacteristicConfigurationDescriptorAsync(
+                    GattClientCharacteristicConfigurationDescriptorValue::None,
+                ) {
+                    let _ = join_timeout(op, 2000);
+                }
                 emit(json!({ "t": "closed" }));
                 return Ok(());
             }
@@ -401,7 +450,6 @@ fn run_connection(
                     .map(|s| s == BluetoothConnectionStatus::Connected)
                     .unwrap_or(false);
                 if !connected {
-                    cleanup(&device, &service);
                     emit(json!({ "t": "closed" }));
                     return Ok(());
                 }
@@ -409,7 +457,6 @@ fn run_connection(
             // во время соединения поиск/выбор/отмена не актуальны
             Ok(BtIn::Adv) | Ok(BtIn::Start { .. }) | Ok(BtIn::Select { .. }) | Ok(BtIn::Cancel) => {}
             Err(_) => {
-                cleanup(&device, &service);
                 emit(json!({ "t": "closed" }));
                 return Ok(());
             }
@@ -417,7 +464,8 @@ fn run_connection(
     }
 }
 
-fn worker(rx: Receiver<BtIn>, tx: Sender<BtIn>, emit: Emit) {
+fn worker(rx: Receiver<BtIn>, tx: Sender<BtIn>, output: Emit) {
+    let mut emit = output.clone();
     let mut scan: Option<ScanState> = None;
 
     loop {
@@ -446,7 +494,12 @@ fn worker(rx: Receiver<BtIn>, tx: Sender<BtIn>, emit: Emit) {
 
         match m {
             BtIn::Adv => {}
-            BtIn::Start { all } => {
+            BtIn::Start { all, attempt } => {
+                let sink = output.clone();
+                emit = Arc::new(move |mut event| {
+                    event["attempt"] = json!(attempt);
+                    sink(event);
+                });
                 if scan.is_some() {
                     emit(json!({ "t": "error", "msg": "Bluetooth: поиск или подключение уже выполняется" }));
                     continue;
@@ -478,8 +531,6 @@ fn worker(rx: Receiver<BtIn>, tx: Sender<BtIn>, emit: Emit) {
             BtIn::Cancel => {
                 if let Some(st) = scan.take() {
                     st.stop();
-                    emit(json!({ "t": "error", "msg": "User cancelled the requestDevice() chooser." }));
-                } else {
                     emit(json!({ "t": "error", "msg": "User cancelled the requestDevice() chooser." }));
                 }
             }

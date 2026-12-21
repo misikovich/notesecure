@@ -4,7 +4,7 @@ import android.util.Base64;
 
 /**
  * Handle транспорта для JS (transport.adapt ожидает send/close).
- * send(b64) — отправить фрейм подключённому central-устройству
+ * send(b64, id) — отправить фрейм подключённому central-устройству
  * (уведомление на CHAR_NOTIFY). close() — остановить периферию.
  */
 public class BleHandle {
@@ -16,10 +16,10 @@ public class BleHandle {
     }
 
     @android.webkit.JavascriptInterface
-    public boolean send(String b64) {
+    public boolean send(String b64, int id) {
         try {
             byte[] data = Base64.decode(b64, Base64.DEFAULT);
-            return activity.ble().send(data);
+            return activity.ble().send(data, id);
         } catch (Exception e) {
             return false;
         }

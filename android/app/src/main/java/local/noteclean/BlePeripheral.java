@@ -22,6 +22,8 @@ import android.os.ParcelUuid;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Arrays;
+import java.util.HashMap;
 import java.util.UUID;
 
 /**
@@ -61,45 +63,98 @@ public class BlePeripheral {
     private boolean running;
     private int mtu = 23; /* согласованный ATT MTU; 23 — минимум по спецификации */
 
-    private final AdvertiseCallback advCallback = new AdvertiseCallback() {
+    private AdvertiseCallback advCallback;
+    private int pendingSend;
+    private final class Advertising extends AdvertiseCallback {
         @Override
         public void onStartSuccess(AdvertiseSettings settingsInEffect) {
+            if (advCallback != this) return;
             sink.accept("{\"t\":\"state\",\"s\":\"listening\",\"msg\":\"рекламируюсь, жду подключения\"}");
         }
 
         @Override
         public void onStartFailure(int errorCode) {
             synchronized (BlePeripheral.this) {
+                if (advCallback != this) return;
                 running = false;
                 cleanup();
             }
             sink.accept("{\"t\":\"error\",\"msg\":\"Реклама BLE не запустилась (код " + errorCode + ")\"}");
         }
-    };
+    }
 
-    private final BluetoothGattServerCallback gattCallback = new BluetoothGattServerCallback() {
+    // Android reports existing BLE connections as well. Only a subscription
+    // to our notification characteristic identifies the NoteClean central.
+    private final HashMap<BluetoothDevice, Integer> mtus = new HashMap<>();
+    private ServerCallback callback;
+
+    private final class ServerCallback extends BluetoothGattServerCallback {
+        @Override
+        public void onNotificationSent(BluetoothDevice device, int status) {
+            synchronized (BlePeripheral.this) {
+                if (callback != this || !device.equals(central) || pendingSend == 0) return;
+                int id = pendingSend;
+                pendingSend = 0;
+                sink.accept("{\"t\":\"notifyDone\",\"id\":" + id + ",\"ok\":" +
+                        (status == BluetoothGatt.GATT_SUCCESS) + "}");
+            }
+        }
+
+        @Override
+        public void onServiceAdded(int status, BluetoothGattService service) {
+            synchronized (BlePeripheral.this) {
+                if (callback != this || !SERVICE.equals(service.getUuid())) return;
+                try {
+                    if (status != BluetoothGatt.GATT_SUCCESS) throw new Exception("Не удалось добавить GATT-сервис");
+                    advertise();
+                } catch (Exception e) {
+                    cleanup();
+                    sink.accept("{\"t\":\"error\",\"msg\":" + MainActivity.jsonString(e.getMessage()) + "}");
+                }
+            }
+        }
+
+        @Override
+        public void onDescriptorReadRequest(BluetoothDevice device, int id, int offset, BluetoothGattDescriptor desc) {
+            synchronized (BlePeripheral.this) {
+                if (callback != this) return;
+                byte[] value = device.equals(central) ? BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE
+                        : BluetoothGattDescriptor.DISABLE_NOTIFICATION_VALUE;
+                boolean ok = CCCD.equals(desc.getUuid()) && offset >= 0 && offset <= value.length;
+                server.sendResponse(device, id, ok ? BluetoothGatt.GATT_SUCCESS : BluetoothGatt.GATT_FAILURE,
+                        offset, ok ? Arrays.copyOfRange(value, offset, value.length) : null);
+            }
+        }
+
+        @Override
+        public void onCharacteristicReadRequest(BluetoothDevice device, int id, int offset, BluetoothGattCharacteristic ch) {
+            synchronized (BlePeripheral.this) {
+                if (callback == this) server.sendResponse(device, id, BluetoothGatt.GATT_READ_NOT_PERMITTED, offset, null);
+            }
+        }
+
         @Override
         public void onConnectionStateChange(BluetoothDevice device, int status, int newState) {
-            if (newState == BluetoothProfile.STATE_CONNECTED) {
-                central = device;
+            synchronized (BlePeripheral.this) {
+                if (callback != this || newState != BluetoothProfile.STATE_DISCONNECTED) return;
+                mtus.remove(device);
+                if (!device.equals(central)) return;
+                central = null;
                 mtu = 23;
-                // MTU запрашивает central (Windows); периферия только отвечает
-                sink.accept("{\"t\":\"state\",\"s\":\"connected\",\"msg\":"
-                        + MainActivity.jsonString(device.getName()) + "}");
-            } else if (newState == BluetoothProfile.STATE_DISCONNECTED) {
-                if (device.equals(central)) {
-                    central = null;
-                    mtu = 23;
-                }
                 sink.accept("{\"t\":\"closed\"}");
             }
         }
 
         @Override
         public void onMtuChanged(BluetoothDevice device, int newMtu) {
-            if (device != null && device.equals(central)) mtu = newMtu;
-            sink.accept("{\"t\":\"mtu\",\"mtu\":" + newMtu + "}");
-            sink.accept("{\"t\":\"state\",\"s\":\"mtu\",\"msg\":\"" + newMtu + "\"}");
+            synchronized (BlePeripheral.this) {
+                if (callback != this || device == null) return;
+                mtus.put(device, newMtu);
+                if (device.equals(central)) {
+                    mtu = newMtu;
+                    sink.accept("{\"t\":\"mtu\",\"mtu\":" + mtu + "}");
+                }
+            }
         }
 
         @Override
@@ -107,12 +162,16 @@ public class BlePeripheral {
                                                  BluetoothGattCharacteristic characteristic,
                                                  boolean preparedWrite, boolean responseNeeded,
                                                  int offset, byte[] value) {
-            if (CHAR_WRITE.equals(characteristic.getUuid()) && offset == 0 && value != null && value.length > 0) {
-                if (responseNeeded) server.sendResponse(device, requestId, BluetoothGatt.GATT_SUCCESS, 0, value);
-                String b64 = android.util.Base64.encodeToString(value, android.util.Base64.NO_WRAP);
-                sink.accept("{\"t\":\"frame\",\"d\":\"" + b64 + "\"}");
-            } else if (responseNeeded) {
-                server.sendResponse(device, requestId, BluetoothGatt.GATT_FAILURE, offset, null);
+            synchronized (BlePeripheral.this) {
+                if (callback != this) return;
+                boolean valid = device.equals(central) && CHAR_WRITE.equals(characteristic.getUuid())
+                        && !preparedWrite && offset == 0 && value != null && value.length > 0;
+                if (responseNeeded) server.sendResponse(device, requestId,
+                        valid ? BluetoothGatt.GATT_SUCCESS : BluetoothGatt.GATT_FAILURE, offset, null);
+                if (valid) {
+                    String b64 = android.util.Base64.encodeToString(value, android.util.Base64.NO_WRAP);
+                    sink.accept("{\"t\":\"frame\",\"d\":\"" + b64 + "\"}");
+                }
             }
         }
 
@@ -125,16 +184,28 @@ public class BlePeripheral {
                     && CCCD.equals(descriptor.getUuid())
                     && descriptor.getCharacteristic() != null
                     && CHAR_NOTIFY.equals(descriptor.getCharacteristic().getUuid());
-            if (isCccd && offset == 0 && value != null && value.length > 0) {
-                descriptor.setValue(value);
-                if (responseNeeded) {
-                    server.sendResponse(device, requestId, BluetoothGatt.GATT_SUCCESS, 0, value);
+            synchronized (BlePeripheral.this) {
+                if (callback != this) return;
+                boolean enable = Arrays.equals(value, BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE);
+                boolean disable = Arrays.equals(value, BluetoothGattDescriptor.DISABLE_NOTIFICATION_VALUE);
+                boolean valid = isCccd && !preparedWrite && offset == 0 && (enable || disable)
+                        && (central == null || device.equals(central));
+                if (responseNeeded && !server.sendResponse(device, requestId,
+                        valid ? BluetoothGatt.GATT_SUCCESS : BluetoothGatt.GATT_FAILURE, offset, null)) return;
+                if (!valid) return;
+                if (enable && central == null) {
+                    central = device;
+                    mtu = mtus.getOrDefault(device, 23);
+                    sink.accept("{\"t\":\"mtu\",\"mtu\":" + mtu + "}");
+                    sink.accept("{\"t\":\"state\",\"s\":\"connected\",\"msg\":"
+                            + MainActivity.jsonString(device.getName()) + "}");
+                } else if (disable && device.equals(central)) {
+                    central = null;
+                    sink.accept("{\"t\":\"closed\"}");
                 }
-            } else if (responseNeeded) {
-                server.sendResponse(device, requestId, BluetoothGatt.GATT_FAILURE, offset, null);
             }
         }
-    };
+    }
 
     public BlePeripheral(Context ctx, EventSink sink) {
         this.ctx = ctx;
@@ -169,7 +240,8 @@ public class BlePeripheral {
         if (adapter == null) throw new Exception("Bluetooth не поддерживается");
         if (!adapter.isEnabled()) throw new Exception("Bluetooth выключен — включите его в настройках");
 
-        server = mgr.openGattServer(ctx, gattCallback);
+        callback = new ServerCallback();
+        server = mgr.openGattServer(ctx, callback);
         if (server == null) throw new Exception("Не удалось открыть GATT-сервер");
 
         BluetoothGattService svc = new BluetoothGattService(SERVICE, BluetoothGattService.SERVICE_TYPE_PRIMARY);
@@ -190,8 +262,7 @@ public class BlePeripheral {
         svc.addCharacteristic(writeChar);
         svc.addCharacteristic(notifyChar);
         if (!server.addService(svc)) {
-            server.close();
-            server = null;
+            cleanup();
             throw new Exception("Не удалось добавить GATT-сервис");
         }
 
@@ -201,6 +272,12 @@ public class BlePeripheral {
             throw new Exception("Реклама BLE недоступна на этом устройстве");
         }
 
+        running = true;
+        return "ok";
+    }
+
+    private void advertise() {
+        advCallback = new Advertising();
         AdvertiseSettings settings = new AdvertiseSettings.Builder()
                 .setAdvertiseMode(AdvertiseSettings.ADVERTISE_MODE_LOW_LATENCY)
                 .setConnectable(true)
@@ -215,18 +292,18 @@ public class BlePeripheral {
         AdvertiseData scanResp = new AdvertiseData.Builder()
                 .setIncludeDeviceName(true)
                 .build();
-        try {
-            advertiser.startAdvertising(settings, main, scanResp, advCallback);
-        } catch (Exception e) {
-            cleanup();
-            throw e;
-        }
-        running = true;
-        return "ok";
+        advertiser.startAdvertising(settings, main, scanResp, advCallback);
     }
 
     /** Отправка фрейма central-устройству (notify). */
-    public synchronized boolean send(byte[] data) {
+    public synchronized boolean send(byte[] data, int id) {
+        if (pendingSend != 0 || id <= 0) return false;
+        if (!enqueue(data)) return false;
+        pendingSend = id;
+        return true;
+    }
+
+    private boolean enqueue(byte[] data) {
         if (server == null || central == null || data == null || data.length == 0) return false;
         /* уведомление несёт не больше MTU-3 байт; больше — молча обрежется */
         if (data.length > mtu - 3) return false;
@@ -255,11 +332,17 @@ public class BlePeripheral {
     }
 
     private void cleanup() {
+        running = false;
+        pendingSend = 0;
+        callback = null;
+        mtus.clear();
+        mtu = 23;
         if (advertiser != null) {
             try {
-                advertiser.stopAdvertising(advCallback);
+                if (advCallback != null) advertiser.stopAdvertising(advCallback);
             } catch (Exception ignored) {
             }
+            advCallback = null;
             advertiser = null;
         }
         if (server != null) {

@@ -372,7 +372,12 @@ public class MainActivity extends Activity {
     }
 
     /** Старт периферии BLE из VaultBridge: при нехватке разрешений — запрос. */
-    void startBleFromJs() {
+    synchronized void stopBleFromJs() {
+        pendingBleStart = null;
+        ble.stop();
+    }
+
+    synchronized void startBleFromJs() {
         String[] need = BlePeripheral.missingPermissions(this);
         if (need.length > 0) {
             pendingBleStart = () -> deliverBleStart();
@@ -395,12 +400,13 @@ public class MainActivity extends Activity {
     }
 
     @Override
-    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+    public synchronized void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
         if (requestCode != REQ_BT_PERMISSIONS) return;
         boolean all = grantResults.length > 0;
         for (int r : grantResults) if (r != PackageManager.PERMISSION_GRANTED) all = false;
-        if (all && pendingBleStart != null) {
+        if (pendingBleStart == null) return;
+        if (all) {
             pendingBleStart.run();
         } else {
             pushBtEvent("{\"t\":\"error\",\"msg\":\"Bluetooth: разрешение не выдано\"}");
