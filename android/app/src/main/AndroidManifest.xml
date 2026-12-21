@@ -1,8 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
   NoteClean — манифест.
-  No INTERNET permission: the app never touches the network. Links in notes
-  are handed to the system browser. Bluetooth is only used for local sync.
+  2.3: как в нашем 1.3.1 — INTERNET нужен ТОЛЬКО встроенному просмотрщику
+  ссылок (overlay WebView без JavascriptInterface и доступа к данным
+  приложения): он открывает http/https-ссылки, которые пользователь явно
+  выбрал в заметке. Основной UI и заметки в сеть не ходят (CSP
+  connect-src 'none', мост только для локальных файлов).
+  Bluetooth — только для локальной синхронизации по кнопке.
 -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
@@ -33,6 +37,14 @@
         android:name="android.permission.USE_FINGERPRINT"
         android:maxSdkVersion="28" />
 
+    <!-- Тактильный отклик (2.3, порт из нашего 1.3.0): короткие вибрации на
+         действия. Normal-разрешение, диалога не вызывает; отключается галкой
+         «Вибрация при действиях» в настройках. -->
+    <uses-permission android:name="android.permission.VIBRATE" />
+
+    <!-- Встроенный просмотрщик ссылок (http/https) — единственный потребитель сети -->
+    <uses-permission android:name="android.permission.INTERNET" />
+
     <!-- Разрешения на локацию/камеру/микрофон и пр. ОТСУТСТВУЮТ. -->
 
     <uses-feature
@@ -51,6 +63,7 @@
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
         android:theme="@style/Theme.NoteClean"
+        android:usesCleartextTraffic="true"
         android:hardwareAccelerated="true">
 
         <activity

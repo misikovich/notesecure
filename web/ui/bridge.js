@@ -222,6 +222,24 @@
     return Promise.resolve(null);
   };
 
+  /* Орфография (из нашего 1.3.1): вкл/выкл проверки + молодёжные и
+   * интернет-слова из core/spell.js — в системный словарь Android
+   * (UserDictionary). Windows — атрибут spellcheck на <html>. */
+  B.setSpellCheck = function (on, words) {
+    var arr = Array.isArray(words) ? words : [];
+    try {
+      if (B.platform === 'win' && global.ncWin && typeof global.ncWin.spell === 'function') {
+        global.ncWin.spell(!!on, arr);
+        return true;
+      }
+      if (B.platform === 'android' && global.ncAndroid && global.ncAndroid.setSpellCheck) {
+        global.ncAndroid.setSpellCheck(!!on, JSON.stringify(arr));
+        return true;
+      }
+    } catch (e) { /* мост недоступен — проверка работает без кастомного словаря */ }
+    return false;
+  };
+
   /* ---------- Буфер обмена (Android): Java ClipboardManager ----------
    * Нужен для контекст-меню форматирования на телефоне: navigator.clipboard
    * в WebView может быть недоступен, а document.execCommand('paste') запрещён.
@@ -257,6 +275,42 @@
       else global.open(url, '_blank', 'noopener,noreferrer');
       return true;
     } catch (e) { return false; }
+  };
+
+  /* ============ Встроенный просмотрщик ссылок (из нашего 1.3.1) ============
+   * openInApp(url) → Promise<true|false>; closeInApp()/inAppBack() — команды
+   * нативной оболочке. События (url/closed/error) оболочка присылает в
+   * NC.inapp._event(...). Windows — Rust IPC, Android — overlay WebView. */
+  B.openInApp = function (url) {
+    url = String(url == null ? '' : url).trim();
+    if (!/^https?:\/\//i.test(url)) return Promise.reject(new Error('разрешены только ссылки http/https'));
+    if (B.platform === 'win' && global.ncWin && typeof global.ncWin.openInApp === 'function') {
+      try { return Promise.resolve(global.ncWin.openInApp(url)); } catch (e) { return Promise.reject(e); }
+    }
+    if (B.platform === 'android' && global.ncAndroid && typeof global.ncAndroid.openInApp === 'function') {
+      try { global.ncAndroid.openInApp(url); return Promise.resolve(true); } catch (e) { return Promise.reject(e); }
+    }
+    return Promise.reject(new Error('встроенный просмотрщик недоступен'));
+  };
+  B.closeInApp = function () {
+    try {
+      if (B.platform === 'win' && global.ncWin && typeof global.ncWin.closeInApp === 'function') {
+        var r = global.ncWin.closeInApp();
+        if (r && typeof r.catch === 'function') r.catch(function () {});
+      } else if (B.platform === 'android' && global.ncAndroid && typeof global.ncAndroid.closeInApp === 'function') {
+        global.ncAndroid.closeInApp();
+      }
+    } catch (e) { /* ignore */ }
+  };
+  B.inAppBack = function () {
+    try {
+      if (B.platform === 'win' && global.ncWin && typeof global.ncWin.inAppBack === 'function') {
+        var r = global.ncWin.inAppBack();
+        if (r && typeof r.catch === 'function') r.catch(function () {});
+      } else if (B.platform === 'android' && global.ncAndroid && typeof global.ncAndroid.inAppBack === 'function') {
+        global.ncAndroid.inAppBack();
+      }
+    } catch (e) { /* ignore */ }
   };
 
   /* ---------- Bluetooth ----------

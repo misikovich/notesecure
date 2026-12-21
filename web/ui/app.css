@@ -927,11 +927,11 @@ body.splitting * { cursor: col-resize !important; }
   #sidebar .logo-row { padding: 0; justify-content: center; }
   #sidebar nav button, #btn-lock { width: 44px; justify-content: center; padding: 0; }
   #toasts { left: 16px; right: 16px; align-items: center; }
-  .notes-list, .sheets-list { width: 100%; border-right: none; }
-  body.editing .notes-list, body.editing .sheets-list { display: none; }
-  body:not(.editing) .notes-editor, body:not(.editing) .sheets-detail { display: none; }
+  .notes-list, .sheets-list, .chains-list { width: 100%; border-right: none; }
+  body.editing .notes-list, body.editing .sheets-list, body.editing .chains-list { display: none; }
+  body:not(.editing) .notes-editor, body:not(.editing) .sheets-detail, body:not(.editing) .chains-detail { display: none; }
   #editor { padding: 16px; }
-  .sheets-detail { padding: 16px !important; }
+  .sheets-detail, .chains-detail { padding: 16px !important; }
   .ed-back { display: inline-flex; }
   .graph-inspector { position: absolute; right: 8px; top: 64px; bottom: 8px; width: 280px; z-index: 5; border: 1px solid var(--line-2); border-radius: var(--r-card); box-shadow: var(--shadow); }
   .graph-toolbar { margin-left: 0; }
@@ -966,3 +966,47 @@ body.splitting * { cursor: col-resize !important; }
 }
 
 /* Android (Material 3) lives in android.css. */
+
+/* ============================================================
+ * 2.3: возвращённые из нашего 1.3.1 разделы и встроенный просмотрщик
+ * ============================================================ */
+/* ---------- цепочки ---------- */
+.chains-list { width: 300px; flex: none; display: flex; flex-direction: column; background: var(--bg); }
+.chains-detail { flex: 1; min-width: 0; display: flex; flex-direction: column; background: var(--surface); padding: 24px 32px !important; }
+.chain-card .x { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.chain-head { display: flex; gap: 8px; align-items: center; }
+.chain-head .title-input { flex: 1 1 auto; min-width: 0; }
+.chain-head .icon-btn { flex: none; }
+.chain-desc { margin-top: 8px; width: 100%; resize: vertical; min-height: 44px; }
+#chain-items { display: flex; flex-direction: column; gap: 8px; margin: 12px 0; }
+.chain-item { background: var(--raised); border: 1px solid var(--line); border-radius: var(--r-card); padding: 10px 12px; }
+.chain-item .row1 { display: flex; gap: 8px; align-items: center; }
+.chain-item .ref { flex: 1; min-width: 0; font-size: 13px; color: var(--fg2); cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chain-item .ref:hover { color: var(--accent); }
+.chain-item .ref.muted { color: var(--muted); }
+.chain-item textarea { margin-top: 8px; font-size: 13px; min-height: 40px; }
+.chain-order { display: flex; flex-direction: column; gap: 3px; }
+.chain-order button { padding: 1px 7px; min-height: 26px; font-size: 11px; }
+.chain-item .status-todo { color: var(--warn); }
+.chain-item .status-done { color: var(--ok); }
+.chain-item .status-lead { color: var(--accent); }
+#chain-add-item { align-self: flex-start; margin-top: 4px; }
+
+/* ---------- экспорт/импорт .ncdata ---------- */
+.dx-types { display: flex; flex-direction: column; gap: 2px; margin: 8px 0 10px; }
+
+/* ---------- встроенный просмотрщик ссылок (#inapp) ---------- */
+#inapp {
+  position: fixed; z-index: 80; top: 0; left: 0; right: 0; box-sizing: border-box;
+  height: calc(52px + var(--safe-top)); padding-top: var(--safe-top);
+  display: flex; background: var(--surface); border-bottom: 1px solid var(--line-2);
+  box-shadow: var(--shadow-sm);
+}
+#inapp.hidden { display: none !important; }
+#inapp-bar { flex: 1; min-width: 0; height: 52px; display: flex; align-items: center; gap: 6px; padding: 0 10px; }
+#inapp-url { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: var(--fg2); }
+#inapp-bar button.icon-btn { flex: none; }
+#inapp-bar button.icon-btn:disabled { opacity: .35; pointer-events: none; }
+body.inapp-open #app { padding-top: calc(52px + var(--safe-top)); }
+body.inapp-open #toasts { z-index: 95; }
+.inapp-confirm-url { background: var(--bg); border: 1px solid var(--line); border-radius: var(--r-sm); padding: 8px 10px; font-size: 12px; word-break: break-all; margin-top: 6px; }

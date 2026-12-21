@@ -20,5 +20,12 @@ One portable exe: a tao window with a wry (WebView2) view. The web UI from
 
 IPC messages are JSON `{id, cmd, a}`, and replies go back through
 `window.NC_HOST._reply`. Commands: `read`, `write`, `list`, `delete`,
-`saveExport`, `clipRead`, `clipWrite`, `monoNow`, `openExternal`, `btInfo`,
-`btStart`, `btSelect`, `btCancel`, `btSend`, `btClose`, `ready`.
+`saveExport`, `clipRead`, `clipWrite`, `monoNow`, `openExternal`, `inAppOpen`,
+`inAppBack`, `inAppClose`, `btInfo`, `btStart`, `btSelect`, `btCancel`,
+`btSend`, `btClose`, `ready`.
+
+The built-in link viewer (2.3.0, ported from our 1.3.1) creates a separate
+child WebView2 with its own profile in `data/browser`; it has no IPC bridge,
+allows only http/https and reports navigation/close events into the page as
+`NC.inapp._event(...)`. Downloads, new windows and permission requests are
+denied there.

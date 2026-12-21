@@ -719,6 +719,8 @@
     setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 2000);
     return 'blob';
   }
+  /* 2.3: тем же путём сохраняет .ncdata-экспорт (dataxfer.js, порт из 1.3.1). */
+  App.downloadExport = download;
 
   /* Запрос №27: перед экспортом DOCX просим пароль профиля и проверяем
    * его через открытие vault.nce — чужой пароль файл не зашифрует. */
@@ -898,6 +900,16 @@
 
     /* размер карточек заметок на Android */
     $('st-theme').onchange = function () { App.applyTheme(this.value); };
+    /* дизайн интерфейса (2.3, порт из нашего 1.3.0/1.3.1): Ink / Material 3 /
+     * Office — локальная настройка устройства, в профиль не пишется */
+    if ($('st-design')) {
+      $('st-design').onchange = function () {
+        var mode = NC.theme ? NC.theme.apply(this.value) : this.value;
+        if ($('st-design-note')) $('st-design-note').textContent = NC.theme ? NC.theme.note(mode) : '';
+        var label = this.options[this.selectedIndex] ? this.options[this.selectedIndex].text : mode;
+        App.toast('Дизайн интерфейса: ' + label, 'ok');
+      };
+    }
     $('st-palette').onchange = function () { if (NC.m3) NC.m3.setPalette(this.value); };
     $('st-card-size').onchange = function () {
       App.setCardSize(this.value);
@@ -1018,7 +1030,7 @@
       App.logAction(on ? 'Скриншоты разрешены' : 'Скриншоты запрещены');
     };
 
-    /* орфография: вкл/выкл проверки */
+    /* орфография: вкл/выкл проверки (словарь — core/spell.js, см. App.applySpell) */
     $('st-spell').onchange = function () {
       var on = this.checked;
       App.store.set('spellOn', on ? 1 : 0);
@@ -1030,6 +1042,18 @@
       App.toast(on ? 'Орфография включена' : 'Орфография выключена', 'ok');
       App.logAction(on ? 'Орфография включена' : 'Орфография выключена');
     };
+
+    /* тактильный отклик (2.3, порт из нашего 1.3.0, только Android):
+     * хранится локально на устройстве и не синхронизируется */
+    if ($('st-haptic')) {
+      $('st-haptic').onchange = function () {
+        var on = NC.haptics.setEnabled(this.checked);
+        $('st-haptic-note').textContent = on
+          ? 'Включено: нажатия, переключения и перетаскивание сопровождаются короткой вибрацией.'
+          : 'Выключено: приложение не вибрирует.';
+        App.toast(on ? 'Вибрация включена' : 'Вибрация выключена', 'ok');
+      };
+    }
     $('st-export').onclick = exportVault;
     /* автобэкап раз в месяц: переключатель + немедленная попытка при включении */
     $('st-auto-backup').onchange = function () {
@@ -1106,6 +1130,10 @@
       if (!isPreset) $('st-autolock-custom').value = Math.max(1, Math.round(sec / 60));
       if ($('st-card-size')) $('st-card-size').value = App.store.get('cardSize', 'medium');
       $('st-theme').value = document.body.getAttribute('data-theme') || '';
+      if ($('st-design') && NC.theme) {
+        $('st-design').value = NC.theme.current();
+        $('st-design-note').textContent = NC.theme.note();
+      }
       /* Material You: only where the system has a wallpaper palette (Android 12+) */
       var dyn = !!(NC.m3 && NC.m3.dynamicAvailable());
       $('st-palette-row').classList.toggle('hidden', !dyn);
@@ -1137,6 +1165,17 @@
         }
       }
       if ($('st-auto-backup')) renderAutoBackup();
+      if ($('st-haptic-panel')) {
+        var hap = !!(NC.haptics && NC.haptics.supported());
+        $('st-haptic-panel').classList.toggle('hidden', !hap);
+        if (hap) {
+          var hOn = NC.haptics.isEnabled();
+          $('st-haptic').checked = hOn;
+          $('st-haptic-note').textContent = hOn
+            ? 'Включено: нажатия, переключения и перетаскивание сопровождаются короткой вибрацией.'
+            : 'Выключено: приложение не вибрирует.';
+        }
+      }
       if ($('st-spell')) {
         var sp = !!App.store.get('spellOn', 1);
         $('st-spell').checked = sp;

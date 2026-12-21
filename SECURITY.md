@@ -5,12 +5,19 @@
 NoteClean does not send your data anywhere. There is no server, account,
 telemetry, crash reporting or auto-update.
 
-- The UI runs under a CSP with `connect-src 'none'`, so it cannot make
+- The main UI runs under a CSP with `connect-src 'none'`, so it cannot make
   network requests.
-- The Android app has no INTERNET permission.
-- The Windows exe has no network code.
-- Links in notes open in the system browser after a confirmation that shows
-  the address. The app itself never loads them.
+- The Android app asks for `INTERNET` only for the built-in link viewer
+  (restored in 2.3.0 from our 1.3.1): an isolated overlay WebView with no
+  `JavascriptInterface` and no access to app assets or data. It opens only
+  http/https links the user explicitly confirmed and blocks other schemes,
+  downloads and new windows.
+- The Windows exe has no network code of its own: links open in a separate
+  child WebView2 with its own `data/browser` profile, no IPC bridge and only
+  http/https allowed (camera, microphone, geolocation, downloads and new
+  windows are denied).
+- `mailto:` and other non-http links go to the system handler after the same
+  confirmation that shows the address.
 
 ## Encryption
 
@@ -64,15 +71,23 @@ If you lose the password, you lose the data. There is no recovery by design.
 
 **Android**
 - Permissions are limited to Bluetooth (scan with `neverForLocation`,
-  connect, advertise) and biometrics.
+  connect, advertise), biometrics, `VIBRATE` (haptic feedback, 2.3.0) and
+  `INTERNET` — the last one is used only by the built-in link viewer.
 - `FLAG_SECURE` is on by default: no screenshots, and the content is hidden in
   recents. Settings can turn it off. Debug builds (`local.noteclean.debug`)
   leave it off so the UI can be tested on emulators. Release builds never
   do.
 - `allowBackup="false"`, so the OS does not copy the vault.
-- The WebView loads only bundled assets. Other URLs go to the system.
+- The main WebView loads only bundled assets; `connect-src 'none'` stays on.
+  Other URLs go to the system, except http/https: those open in the built-in
+  overlay viewer (2.3.0). It has no `JavascriptInterface`, file access is
+  off, only http/https navigation is allowed, `mailto:`/`intent:` links and
+  JavaScript dialogs are blocked, and downloads / new windows are not
+  offered. `usesCleartextTraffic="true"` exists so the viewer can open plain
+  http links the user chose.
 - The `ncAndroid` bridge exposes file IO, Bluetooth, biometrics, the
-  clipboard, settings and `openExternal`, nothing more.
+  clipboard, settings, haptics, the spell dictionary, `openExternal` and the
+  viewer commands (`openInApp` / `closeInApp` / `inAppBack`), nothing more.
 - Biometric sign-in stores the password encrypted with an Android Keystore
   key that requires biometrics. Each profile has its own key.
 

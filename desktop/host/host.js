@@ -397,7 +397,14 @@
     /* внешняя ссылка — в системный браузер */
     openExternal: function (url) {
       return rpc('openExternal', { url: String(url == null ? '' : url) }).catch(function () { return false; });
-    }
+    },
+    /* встроенный просмотрщик ссылок (дочерний WebView2 в Rust-хосте; 2.3) */
+    openInApp: function (url) {
+      return rpc('inAppOpen', { url: String(url == null ? '' : url) })
+        .then(function (r) { return r !== false; });
+    },
+    closeInApp: function () { return rpc('inAppClose', null).catch(function () { return false; }); },
+    inAppBack: function () { return rpc('inAppBack', null).catch(function () { return false; }); }
   };
   global.ncWin = ncWin;
 

@@ -1,5 +1,11 @@
 package local.noteclean;
 
+import android.content.Context;
+import android.os.Build;
+import android.os.VibrationEffect;
+import android.os.Vibrator;
+import android.os.VibratorManager;
+import android.provider.Settings;
 import android.util.Base64;
 
 import java.io.ByteArrayOutputStream;
@@ -279,6 +285,35 @@ public class VaultBridge {
         });
     }
 
+    /**
+     * Орфография (2.3, порт из нашего 1.3.1): вкл/выкл + молодёжные слова в
+     * словарь. WebView не даёт API переключения проверки — это делает JS
+     * (атрибут spellcheck на &lt;html&gt;). Слова кладём в системный словарь
+     * пользователя (UserDictionary): на чужих прошивках может бросить
+     * исключение — просто молчим.
+     */
+    @android.webkit.JavascriptInterface
+    public void setSpellCheck(boolean on, String wordsJson) {
+        if (!on) return;
+        try {
+            org.json.JSONArray arr = new org.json.JSONArray(wordsJson == null ? "[]" : wordsJson);
+            java.util.Locale def = java.util.Locale.getDefault();
+            int n = 0;
+            for (int i = 0; i < arr.length() && n < 400; i++) {
+                String w = arr.optString(i, "").trim().toLowerCase(java.util.Locale.ROOT);
+                if (w.isEmpty() || w.length() > 64) continue;
+                try {
+                    android.provider.UserDictionary.Words.addWord(activity, w, 0, null, def);
+                    n++;
+                } catch (Throwable ignore) {
+                    break;
+                }
+            }
+        } catch (Throwable ignore) {
+            /* некорректный JSON и прочие сбои не должны ломать мост */
+        }
+    }
+
     /* ---------- монотонное время (1.2.15): якорь тайм-аута входа ----------
      * SystemClock.elapsedRealtime() — мс с загрузки ОС (включая глубокий сон),
      * не зависит от перевода системных часов; переживает перезапуск
@@ -292,6 +327,25 @@ public class VaultBridge {
     @android.webkit.JavascriptInterface
     public void openExternal(String url) {
         activity.openExternal(url);
+    }
+
+    /* ---------- встроенный просмотрщик ссылок (2.3, порт из нашего 1.3.1) ----------
+     * Команды из UI (#inapp): openInApp(url) → overlay WebView в MainActivity,
+     * closeInApp()/inAppBack() — закрыть/шаг назад. События (url/closed/error)
+     * MainActivity присылает в NC.inapp._event(...). */
+    @android.webkit.JavascriptInterface
+    public void openInApp(String url) {
+        activity.openInApp(url);
+    }
+
+    @android.webkit.JavascriptInterface
+    public void closeInApp() {
+        activity.closeInApp();
+    }
+
+    @android.webkit.JavascriptInterface
+    public void inAppBack() {
+        activity.inAppBack();
     }
 
     /* ---------- буфер обмена (Android, контекст-меню форматирования) ----------
@@ -343,6 +397,88 @@ public class VaultBridge {
             } catch (Throwable ignored) {
             }
         });
+    }
+
+    /* ---------- тактильный отклик (2.3, порт из нашего 1.3.0/1.3.1) ----------
+     * Вызывается из JS: NC.haptics.play(kind) → ncAndroid.haptic(kind).
+     * Виды: tick | click | toggle | longpress | confirm | reject | edge | drag.
+     * На API 29+ используем системные примитивы VibrationEffect и амплитуду,
+     * на API 26–28 — короткие OneShot. Уважаем системную настройку
+     * «Вибрация при касании»; ошибки глушим: вибрация не критична. */
+    @android.webkit.JavascriptInterface
+    public void haptic(String kind) {
+        try {
+            if (!hapticAllowed()) return;
+            Vibrator v = vibrator();
+            if (v == null || !v.hasVibrator()) return;
+            String k = kind == null ? "click" : kind;
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                VibrationEffect e;
+                switch (k) {
+                    case "tick":
+                        e = VibrationEffect.createPredefined(VibrationEffect.EFFECT_TICK);
+                        break;
+                    case "click":
+                        e = VibrationEffect.createPredefined(VibrationEffect.EFFECT_CLICK);
+                        break;
+                    case "toggle":
+                        e = VibrationEffect.createWaveform(new long[]{0, 8, 34, 10},
+                                new int[]{0, 110, 0, 90}, -1);
+                        break;
+                    case "longpress":
+                        e = VibrationEffect.createOneShot(18, 160);
+                        break;
+                    case "confirm":
+                        e = VibrationEffect.createWaveform(new long[]{0, 10, 42, 14},
+                                new int[]{0, 120, 0, 170}, -1);
+                        break;
+                    case "reject":
+                        e = VibrationEffect.createWaveform(new long[]{0, 18, 50, 18},
+                                new int[]{0, 190, 0, 190}, -1);
+                        break;
+                    case "edge":
+                        e = VibrationEffect.createOneShot(9, 90);
+                        break;
+                    default: /* drag и неизвестные — самый лёгкий */
+                        e = VibrationEffect.createOneShot(7, 60);
+                }
+                v.vibrate(e);
+            } else {
+                v.vibrate(hapticMs(k));
+            }
+        } catch (Throwable ignored) {
+            /* нет разрешения/мотора — молча пропускаем */
+        }
+    }
+
+    private boolean hapticAllowed() {
+        try {
+            return Settings.System.getInt(activity.getContentResolver(),
+                    Settings.System.HAPTIC_FEEDBACK_ENABLED, 1) != 0;
+        } catch (Throwable e) {
+            return true;
+        }
+    }
+
+    private Vibrator vibrator() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            VibratorManager vm = (VibratorManager) activity.getSystemService(Context.VIBRATOR_MANAGER_SERVICE);
+            return vm != null ? vm.getDefaultVibrator() : null;
+        }
+        return (Vibrator) activity.getSystemService(Context.VIBRATOR_SERVICE);
+    }
+
+    private static long hapticMs(String kind) {
+        switch (kind) {
+            case "tick": return 8;
+            case "click": return 12;
+            case "toggle": return 18;
+            case "longpress": return 22;
+            case "confirm": return 26;
+            case "reject": return 34;
+            case "edge": return 10;
+            default: return 8;
+        }
     }
 
     /* ---------- вспомогательные (вызывает MainActivity) ---------- */

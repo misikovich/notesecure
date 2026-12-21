@@ -368,7 +368,8 @@
   var KINDS = ['person', 'place', 'event', 'document', 'note', 'other'];
   function readPalette() {
     var b = document.body;
-    var key = (b && (b.className + '|' + (b.getAttribute('data-theme') || ''))) +
+    var key = (b && (b.className + '|' + (b.getAttribute('data-theme') || '') +
+      '|' + (b.getAttribute('data-design') || ''))) +
       '|' + (global.matchMedia && global.matchMedia('(prefers-color-scheme: light)').matches);
     if (P && key === Pkey) return;
     Pkey = key;
@@ -1325,6 +1326,7 @@
     webs: function () { return App.store ? App.store.listWebs() : []; },
     activeWeb: function () { return activeWeb; },
     switchWeb: switchWeb,
+    redraw: function () { P = null; Pkey = null; draw(); },
     toScreen: function (x, y) {
       var r = cv.getBoundingClientRect();
       return { x: r.left + x * cam.scale + cam.x, y: r.top + y * cam.scale + cam.y };
