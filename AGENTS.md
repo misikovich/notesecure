@@ -9,6 +9,12 @@ people, places and events. One web UI (`web/`) runs in two thin hosts:
 
 There is no server and no network access. Two devices sync over Bluetooth LE.
 
+**Before you branch, commit or open a pull request, read
+[CONTRIBUTING.md](CONTRIBUTING.md).** In short: branches follow Conventional
+Branch (`feat/…`, `fix/…`, `chore/…`), commits and PR titles follow
+Conventional Commits (`feat(graph): …`), and the PR description says what
+changed and why. A PR that changes the UI must include an image of the change.
+
 ## Layout
 
 ```
@@ -49,7 +55,8 @@ Requirements: Node 20+ (24 is used), then `npm install` and
 | `npm run build:android` | Release APK |
 
 Before committing UI changes, run `npm test`, `npm run test:e2e` and
-`npm run check`.
+`npm run check`. `tools/pr-media.sh <files>` uploads screenshots for a PR
+description (see [CONTRIBUTING.md](CONTRIBUTING.md#ui-changes-need-pictures)).
 
 ## Building
 
