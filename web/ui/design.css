@@ -6,12 +6,12 @@
  *   html[data-design="m3"]      — Material 3 · Pixel (базовая тёмная схема
  *                                 Material 3: лавандовый акцент #D0BCFF,
  *                                 поверхности #141218–#36343B, 12–28 px, пилюли);
- *   html[data-design="classic"] — Office · классический (наш дизайн до 1.3.0:
- *                                 #1F1F1F + #0F6CBD / #60CDFF, 4 px, Segoe UI);
+ *   html[data-design="classic"] — Office · классический: полный скин 1.3
+ *                                 в отдельном classic.css (здесь не описан);
  *   html[data-design="ink"]     — NoteClean 2 · Ink (по умолчанию): без правок.
  *
- * Оба альтернативных дизайна тёмные: селекторы включают body[data-theme="light"]
- * и body:not([data-theme]) (в т.ч. системную светлую тему), чтобы палитра
+ * Material 3 тёмный: селекторы включают body[data-theme="light"] и
+ * body:not([data-theme]) (в т.ч. системную светлую тему), чтобы палитра
  * оставалась выбранной. Переменные объявлены с !important: на Android m3.js
  * пишет инлайновые --md-* в style элемента body (Material You), и только
  * !important в таблице стилей их перекрывает. */
@@ -126,124 +126,3 @@ html[data-design="m3"] body #g-add {
 /* лавандовое выделение и фокус */
 html[data-design="m3"] body ::selection { background: rgba(208, 188, 255, .35); color: #FFFFFF; }
 html[data-design="m3"] body :focus-visible { outline-color: #D0BCFF; }
-
-/* ============================================================
- * 2. Office · классический (наш дизайн до 1.3.0)
- * ============================================================ */
-html[data-design="classic"] body,
-html[data-design="classic"] body:not([data-theme]),
-html[data-design="classic"] body[data-theme="dark"],
-html[data-design="classic"] body[data-theme="light"] {
-  color-scheme: dark !important;
-  --deep: #181818 !important;
-  --bg: #1F1F1F !important;
-  --surface: #252526 !important;
-  --raised: #2D2D30 !important;
-  --hover: rgba(255, 255, 255, .055) !important;
-  --line: #3F3F46 !important;
-  --line-2: #55555E !important;
-  --fg: #F1F1F1 !important;
-  --fg2: #CFCFCF !important;
-  --muted: #9D9D9D !important;
-  --accent: #0F6CBD !important;
-  --accent-soft: rgba(15, 108, 189, .24) !important;
-  --btn: #0F6CBD !important;
-  --btn-ink: #FFFFFF !important;
-  --btn-hover: #1A7BD0 !important;
-  --ok: #6CCB5F !important;
-  --err: #F14C4C !important;
-  --err-soft: rgba(241, 76, 76, .14) !important;
-  --warn: #CCA700 !important;
-  --material: rgba(37, 37, 38, .94) !important;
-  --scrim: rgba(0, 0, 0, .5) !important;
-  --shadow: 0 2px 6px rgba(0, 0, 0, .4) !important;
-  --shadow-sm: 0 1px 2px rgba(0, 0, 0, .32) !important;
-  --graph-bg: #1F1F1F !important;
-  --graph-line: #55555E !important;
-  --graph-label: #CFCFCF !important;
-  --kind-person: #60CDFF !important;
-  --kind-place: #C792EA !important;
-  --kind-event: #DCDCAA !important;
-  --kind-document: #4EC9B0 !important;
-  --kind-note: #9CDCFE !important;
-  --kind-other: #9D9D9D !important;
-  --sans: "Segoe UI", Tahoma, system-ui, sans-serif !important;
-  --mono: Consolas, "Cascadia Mono", "Courier New", monospace !important;
-  --r-sm: 3px !important;
-  --r: 4px !important;
-  --r-card: 4px !important;
-  --r-panel: 4px !important;
-}
-/* Android: роли Material 3 из android.css в духе классического Office */
-html[data-design="classic"] body.android,
-html[data-design="classic"] body.android:not([data-theme]),
-html[data-design="classic"] body.android[data-theme="dark"],
-html[data-design="classic"] body.android[data-theme="light"] {
-  --md-primary: #60CDFF !important;
-  --md-on-primary: #0A2A3D !important;
-  --md-primary-container: #0F6CBD !important;
-  --md-on-primary-container: #FFFFFF !important;
-  --md-secondary-container: #2D3A44 !important;
-  --md-on-secondary-container: #CFE9F7 !important;
-  --md-tertiary: #C792EA !important;
-  --md-surface: #1F1F1F !important;
-  --md-surface-container-lowest: #181818 !important;
-  --md-surface-container-low: #252526 !important;
-  --md-surface-container: #2D2D30 !important;
-  --md-surface-container-high: #333337 !important;
-  --md-surface-container-highest: #3C3C41 !important;
-  --md-on-surface: #F1F1F1 !important;
-  --md-on-surface-variant: #CFCFCF !important;
-  --md-outline: #8A8A8A !important;
-  --md-outline-variant: #3F3F46 !important;
-  --md-inverse-surface: #F1F1F1 !important;
-  --md-inverse-on-surface: #252526 !important;
-  --md-inverse-primary: #0F6CBD !important;
-  --md-error: #F14C4C !important;
-  --md-error-container: #5A1D1D !important;
-  --md-on-error-container: #FFDAD6 !important;
-  --md-state-hover: rgba(255, 255, 255, .07) !important;
-  --md-state-press: rgba(255, 255, 255, .1) !important;
-  --md-primary-12: rgba(96, 205, 255, .12) !important;
-  --md-primary-24: rgba(96, 205, 255, .24) !important;
-  --ok: #6CCB5F !important;
-  --err-soft: rgba(241, 76, 76, .14) !important;
-  --warn: #CCA700 !important;
-  --graph-line: #55555E !important;
-  --graph-label: #CFCFCF !important;
-  --sans: "Segoe UI", Roboto, system-ui, sans-serif !important;
-  --mono: Consolas, "Cascadia Mono", monospace !important;
-  --r-sm: 3px !important;
-  --r: 4px !important;
-  --r-card: 4px !important;
-  --r-panel: 4px !important;
-}
-/* Office: прямоугольные элементы, тонкие рамки, без крупных скруглений */
-html[data-design="classic"] body .primary,
-html[data-design="classic"] body button.fab,
-html[data-design="classic"] body .fab,
-html[data-design="classic"] body .chip,
-html[data-design="classic"] body .chip-btn,
-html[data-design="classic"] body .pw-pill,
-html[data-design="classic"] body .panel,
-html[data-design="classic"] body .note-card,
-html[data-design="classic"] body .modal,
-html[data-design="classic"] body .toast,
-html[data-design="classic"] body .graph-inspector,
-html[data-design="classic"] body .fmt-bar,
-html[data-design="classic"] body .ctx-menu,
-html[data-design="classic"] body .graph-results,
-html[data-design="classic"] body .graph-empty,
-html[data-design="classic"] body .search,
-html[data-design="classic"] body .field-group,
-html[data-design="classic"] body input,
-html[data-design="classic"] body select,
-html[data-design="classic"] body textarea {
-  border-radius: 4px !important;
-}
-html[data-design="classic"] body .panel {
-  border: 1px solid #3F3F46 !important;
-  box-shadow: none !important;
-}
-html[data-design="classic"] body ::selection { background: rgba(15, 108, 189, .45); color: #fff; }
-html[data-design="classic"] body :focus-visible { outline-color: #60CDFF; }

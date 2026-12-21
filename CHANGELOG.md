@@ -1,5 +1,31 @@
 # Changelog
 
+## 2.4.0
+
+- **Office · classic now looks like 1.3.** The classic option is a separate
+  full skin, `web/ui/classic.css`, enabled only while Office is selected
+  (`#design-css-classic`; on the phone it also replaces `android.css` for
+  that mode): Outlook-like sidebar with the blue active row, 220 px menu,
+  `#2B2B2B` bordered panels with 10 px gaps, flat square buttons and boxed
+  inputs, native square checkboxes, note cards without dates, the 1.3 boxed
+  editor with its text-glyph formatting toolbar (`Ж К Ч З | H == aA …`),
+  1.3-style settings cards, logs, modals, toasts and context menus, the
+  graph panel with the two-row toolbar and `#171717` canvas, boxed title
+  fields for notes, tables and chains, and the 1.3 phone layout (bottom
+  navigation, grid cards, round blue FAB, full-screen editor without the
+  navigation bar, keyboard-aware layout).
+- Ink and Material 3 · Pixel are untouched: `design.css` keeps only the
+  Material 3 tokens, and `theme.js` only toggles the classic and
+  `android.css` stylesheets when Office is chosen.
+- Version 2.4.0: `App.VERSION`, `package.json`, `desktop/Cargo.toml` /
+  `Cargo.lock`, `desktop/assets/app.rc` (2,4,0,0), Android `versionCode 24` /
+  `versionName "2.4.0"`.
+- Screenshots: `docs/screenshots/2.3-design-classic-notes.png` (updated),
+  `2.4-classic-note.png`, `2.4-classic-chain.png`, `2.4-classic-sheet.png`,
+  `2.4-classic-settings.png`, `2.4-classic-android-notes.png`,
+  `2.4-classic-android-note.png`, `2.4-classic-android-chain.png`,
+  `2.4-classic-android-settings.png`, `2.3-android-classic-chains.png`.
+
 ## 2.3.0
 
 - Android: moved Sync from the bottom navigation bar to Settings.

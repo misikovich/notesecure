@@ -69,16 +69,16 @@ Your notes live in a `data` folder next to the exe, so moving that folder
 moves your notes.
 
 **Android 8 or newer:** download the `.apk` and open it. Allow installs from
-your browser if Android asks. 2.3.0 installs in place over 1.3.1 and 2.2.0
-(same signing key; `versionCode` 23).
+your browser if Android asks. 2.4.0 installs in place over 2.3.0, 2.2.0 and
+1.3.1 (same signing key; `versionCode` 24).
 
 > **Coming from 2.0.0 or 2.1.0 on Android?** Those two builds were signed with
-> a debug key, so 2.3.0 can't install over them. Export a `vault.nce` backup
-> first, uninstall the old app, install 2.3.0 and use "Restore from backup".
+> a debug key, so 2.4.0 can't install over them. Export a `vault.nce` backup
+> first, uninstall the old app, install 2.4.0 and use "Restore from backup".
 > Uninstalling deletes the app's local data.
 >
 > **Coming from 1.0–1.3.1?** The signing key is the original one again, so
-> 2.3.0 installs over 1.3.1 as a regular update. (If a very old 1.x build
+> 2.4.0 installs over 1.3.1 as a regular update. (If a very old 1.x build
 > refuses, export `vault.nce` in Settings → Backup and restore it after a
 > clean install.)
 
@@ -87,8 +87,9 @@ your browser if Android asks. 2.3.0 installs in place over 1.3.1 and 2.2.0
 - **Interface design** (Settings → Appearance → Interface design): the
   original 2.x **Ink** look (default), **Material 3 · Pixel** (baseline dark
   Material 3 palette: lavender `#D0BCFF` accent on `#141218`–`#36343B`
-  surfaces, 12–28 px radii, pill buttons) and our pre-1.3.0 **Office ·
-  classic** (`#1F1F1F`, `#0F6CBD` / `#60CDFF`, 4 px radii, Segoe UI). The
+  surfaces, 12–28 px radii, pill buttons) and **Office · classic** — the full
+  1.3 look: Outlook-like sidebar, `#2B2B2B` panels, boxed fields, the
+  text-glyph formatting toolbar and its own phone layout (in 2.4.0). The
   choice is local to the device and not synced.
 - **Chains** — several independent chains of steps with statuses, comments
   and links to notes/nodes.
@@ -99,7 +100,7 @@ your browser if Android asks. 2.3.0 installs in place over 1.3.1 and 2.2.0
 
 ## More
 
-- [What changed in 2.3](CHANGELOG.md)
+- [What changed in 2.4](CHANGELOG.md)
 - [How your data is protected](SECURITY.md)
 - [Building from source](AGENTS.md)
 - [Contributing](CONTRIBUTING.md)
