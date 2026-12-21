@@ -55,7 +55,6 @@
       if (r.t === 'note' && r.arch) continue;
       if (r.t === 'note') add(r.id, tokenize(r.title + ' ' + r.body + ' ' + (r.tags || []).join(' ')));
       else if (r.t === 'node') add(r.id, tokenize(r.label + ' ' + (r.desc || '') + ' ' + (r.kind || '')));
-      else if (r.t === 'chain') add(r.id, tokenize(r.title + ' ' + (r.desc || '')));
     }
     this._index = idx;
   };
@@ -547,98 +546,35 @@
     return true;
   };
 
-  /* ============ цепочки ============ */
-
-  Store.prototype.createChain = function (opts) {
-    opts = opts || {};
-    var c = { id: U.id(), t: 'chain', title: opts.title || 'Цепочка', desc: opts.desc || '', items: [], created: U.now() };
-    this.vault.put(c, this.deviceId);
-    this.reindex();
-    this._changed('chains');
-    return c;
-  };
-
-  Store.prototype.getChain = function (id) {
-    var c = this.vault.get(id);
-    return c && c.t === 'chain' && !c.del ? c : null;
-  };
-
-  Store.prototype.listChains = function () {
-    /* Порядок — по времени создания, а не по последнему изменению: иначе
-     * карточка «прыгает» наверх, пока пользователь печатает название или
-     * комментарий, и в списке нескольких цепочек теряется ориентир. */
-    return this.vault.byType('chain').filter(function (c) { return !c.del; })
-      .sort(function (a, b) {
-        var ca = a.created || a.ts || 0, cb = b.created || b.ts || 0;
-        if (cb !== ca) return cb - ca;
-        return (b.ts || 0) - (a.ts || 0);
+  /* ============ миграция цепочек (раздел удалён в 2.0) ============
+   * Каждая цепочка становится заметкой-чеклистом в папке «Цепочки».
+   * id заметки выводится из id цепочки, чтобы два устройства, мигрировавшие
+   * независимо, не плодили дубликаты при синхронизации. */
+  Store.prototype.migrateChains = function () {
+    var self = this, n = 0;
+    this.vault.byType('chain').forEach(function (c) {
+      if (c.del) return;
+      var lines = c.desc ? [c.desc, ''] : [];
+      (c.items || []).forEach(function (it) {
+        var r = it.ref ? self.vault.get(it.ref) : null;
+        var ref = r ? (r.t === 'node' ? r.label : r.title) : '';
+        var text = [ref, it.comment].filter(Boolean).join(' — ') || '…';
+        lines.push('- [' + (it.status === 'done' ? 'x' : ' ') + '] ' + text +
+          (it.status === 'lead' ? ' (зацепка)' : ''));
       });
-  };
-
-  Store.prototype.updateChain = function (id, patch) {
-    var c = this.getChain(id);
-    if (!c) return null;
-    if (patch.title !== undefined) c.title = patch.title;
-    if (patch.desc !== undefined) c.desc = patch.desc;
-    this.vault.put(c, this.deviceId);
-    this._changed('chains');
-    return c;
-  };
-
-  Store.prototype.deleteChain = function (id) {
-    var c = this.getChain(id);
-    if (!c) return false;
-    c.del = 1;
-    this.vault.put(c, this.deviceId);
-    this.reindex();
-    this._changed('chains');
-    return true;
-  };
-
-  Store.prototype.chainAddItem = function (chainId, item) {
-    var c = this.getChain(chainId);
-    if (!c) return null;
-    var it = {
-      ref: item.ref || '',         /* id заметки или узла */
-      refType: item.refType || '', /* 'note' | 'node' */
-      comment: item.comment || '',
-      status: item.status || 'todo' /* todo | done | lead */
-    };
-    c.items.push(it);
-    this.vault.put(c, this.deviceId);
-    this._changed('chains');
-    return it;
-  };
-
-  Store.prototype.chainUpdateItem = function (chainId, idx, patch) {
-    var c = this.getChain(chainId);
-    if (!c || !c.items[idx]) return null;
-    var it = c.items[idx];
-    ['comment', 'status', 'ref', 'refType'].forEach(function (k) {
-      if (patch[k] !== undefined) it[k] = patch[k];
+      var id = 'ch-' + c.id;
+      if (!self.vault.get(id)) {
+        self.vault.put({
+          id: id, t: 'note', title: c.title || 'Цепочка', body: lines.join('\n'),
+          tags: [], folder: 'Цепочки', pinned: 0, created: c.created || U.now()
+        }, self.deviceId);
+      }
+      c.del = 1;
+      self.vault.put(c, self.deviceId);
+      n++;
     });
-    this.vault.put(c, this.deviceId);
-    this._changed('chains');
-    return it;
-  };
-
-  Store.prototype.chainRemoveItem = function (chainId, idx) {
-    var c = this.getChain(chainId);
-    if (!c || idx < 0 || idx >= c.items.length) return false;
-    c.items.splice(idx, 1);
-    this.vault.put(c, this.deviceId);
-    this._changed('chains');
-    return true;
-  };
-
-  Store.prototype.chainMoveItem = function (chainId, from, to) {
-    var c = this.getChain(chainId);
-    if (!c || from < 0 || from >= c.items.length || to < 0 || to >= c.items.length) return false;
-    var it = c.items.splice(from, 1)[0];
-    c.items.splice(to, 0, it);
-    this.vault.put(c, this.deviceId);
-    this._changed('chains');
-    return true;
+    if (n) { this.reindex(); this._changed('notes'); }
+    return n;
   };
 
   /* ============ настройки (синхронизируются) ============ */

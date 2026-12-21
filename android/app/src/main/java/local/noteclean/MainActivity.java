@@ -32,10 +32,8 @@ import java.util.Locale;
  * NoteClean — главная (и единственная) Activity.
  *
  * - FLAG_SECURE: запрет скриншотов/выноса содержимого в recents.
- * - WebView загружает локальные assets (file:///android_asset/...);
- *   из основного WebView сеть недоступна (только локальные ассеты).
- *   http/https-ссылки по явному выбору пользователя открывает отдельный
- *   overlay WebView без моста к данным (см. openInApp/closeInApp).
+ * - WebView загружает только локальные assets (file:///android_asset/...);
+ *   сети нет. Внешние ссылки открывает система (Intent.ACTION_VIEW).
  * - Мост файлового IO и Bluetooth — VaultBridge (@JavascriptInterface).
  */
 public class MainActivity extends Activity {
@@ -45,9 +43,6 @@ public class MainActivity extends Activity {
 
     private WebView web;
     private FrameLayout root;
-    /* Встроенный просмотрщик ссылок (http/https): overlay WebView поверх
-     * основного, ниже панели #inapp основного UI. Без JavascriptInterface. */
-    private WebView browser;
     private VaultBridge bridge;
     private BlePeripheral ble;
     private BioAuth bio;
@@ -144,20 +139,12 @@ public class MainActivity extends Activity {
         } catch (Exception e) { /* прошивка без поддержки — остаётся системная тема */ }
 
         web.setWebViewClient(new WebViewClient() {
-            /* запрос №18: мост ncAndroid существует только для локальной
-             * asset-страницы. http/https-ссылки (если клик не перехватил JS)
-             * открываем во встроенном overlay-просмотрщике, остальные схемы
-             * (mailto:, tel:) — через системный Intent, а не внутри WebView. */
+            /* Мост ncAndroid существует только для локальной asset-страницы:
+             * любые другие адреса уходят системе, а не в этот WebView. */
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, String url) {
                 if (url != null && url.startsWith("file:///android_asset/")) return false;
-                if (isHttpUrl(url)) {
-                    openInApp(url.trim());
-                    return true;
-                }
-                try {
-                    startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
-                } catch (Exception e) { /* нет приложения для ссылки */ }
+                openExternal(url);
                 return true;
             }
 
@@ -329,8 +316,6 @@ public class MainActivity extends Activity {
     private void injectSafeArea(WebView w, int top, int right, int bottom, int left) {
         if (w == null) return;
         safeTop = top; safeRight = right; safeBottom = bottom; safeLeft = left;
-        /* панель встроенного просмотрщика учитывает safe-top — сдвигаем overlay */
-        updateInAppBounds();
         float d = getResources().getDisplayMetrics().density;
         String js = "(function(){var s=document.documentElement.style;"
                 + "s.setProperty('--safe-top','" + px(top, d) + "px');"
@@ -356,155 +341,13 @@ public class MainActivity extends Activity {
     WebView webView() { return web; }
     BlePeripheral ble() { return ble; }
 
-    /* ---------- встроенный просмотрщик ссылок (overlay WebView) ----------
-     * Страница ссылки открывается в отдельном WebView поверх основного,
-     * ниже панели #inapp (52 CSS-px + safe-top). У него НЕТ JavascriptInterface
-     * и доступа к file:///android_asset, поэтому он не может дотянуться до
-     * данных приложения. Внутри разрешены только http/https. */
-
-    private static boolean isHttpUrl(String u) {
-        if (u == null) return false;
-        String l = u.trim().toLowerCase(Locale.ROOT);
-        return l.startsWith("http://") || l.startsWith("https://");
-    }
-
-    private int inAppTopPx() {
-        float d = getResources().getDisplayMetrics().density;
-        return Math.round(52f * d) + Math.max(0, safeTop);
-    }
-
-    private void runInAppEvent(String json) {
-        if (web == null) return;
-        try {
-            web.evaluateJavascript("window.NC&&NC.inapp&&NC.inapp._event(" + json + ")", null);
-        } catch (Throwable ignored) { }
-    }
-
-    private void pushInAppUrl() {
-        if (browser == null) return;
-        String u = browser.getUrl();
-        if (u == null) u = "";
-        runInAppEvent("{\"t\":\"url\",\"url\":" + jsonString(u)
-                + ",\"canBack\":" + browser.canGoBack() + "}");
-    }
-
-    private void updateInAppBounds() {
-        if (browser == null) return;
-        android.view.ViewGroup.LayoutParams lp = browser.getLayoutParams();
-        if (lp instanceof FrameLayout.LayoutParams) {
-            int top = inAppTopPx();
-            if (((FrameLayout.LayoutParams) lp).topMargin != top) {
-                ((FrameLayout.LayoutParams) lp).topMargin = top;
-                browser.setLayoutParams(lp);
-            }
-        }
-    }
-
-    @SuppressLint("SetJavaScriptEnabled")
-    void openInApp(final String url) {
+    /** Открыть внешнюю ссылку в системном приложении (браузер, почта). */
+    void openExternal(String url) {
+        if (url == null) return;
         runOnUiThread(() -> {
             try {
-                if (!isHttpUrl(url)) {
-                    runInAppEvent("{\"t\":\"error\"}");
-                    return;
-                }
-                if (browser == null) {
-                    WebView b = new WebView(this);
-                    b.setBackgroundColor(Color.parseColor("#1F1F1F"));
-                    WebSettings s = b.getSettings();
-                    s.setJavaScriptEnabled(true);
-                    s.setDomStorageEnabled(true);
-                    s.setAllowFileAccess(false);
-                    s.setAllowContentAccess(false);
-                    s.setAllowFileAccessFromFileURLs(false);
-                    s.setAllowUniversalAccessFromFileURLs(false);
-                    s.setJavaScriptCanOpenWindowsAutomatically(false);
-                    s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
-                    s.setSupportZoom(true);
-                    s.setBuiltInZoomControls(true);
-                    s.setDisplayZoomControls(false);
-                    s.setMediaPlaybackRequiresUserGesture(true);
-                    s.setCacheMode(WebSettings.LOAD_DEFAULT);
-                    b.setWebViewClient(new WebViewClient() {
-                        @Override
-                        public boolean shouldOverrideUrlLoading(WebView view, String u) {
-                            /* только http/https; mailto/intent и пр. не запускаем */
-                            return !isHttpUrl(u);
-                        }
-                        @Override
-                        public void onPageStarted(WebView view, String u, android.graphics.Bitmap favicon) {
-                            super.onPageStarted(view, u, favicon);
-                            if (u != null && isHttpUrl(u)) {
-                                runInAppEvent("{\"t\":\"url\",\"url\":" + jsonString(u)
-                                        + ",\"canBack\":" + view.canGoBack() + "}");
-                            }
-                        }
-                        @Override
-                        public void onPageFinished(WebView view, String u) {
-                            super.onPageFinished(view, u);
-                            pushInAppUrl();
-                        }
-                    });
-                    b.setWebChromeClient(new WebChromeClient() {
-                        @Override
-                        public boolean onJsAlert(WebView view, String u, String message,
-                                                 android.webkit.JsResult result) {
-                            result.cancel();
-                            return true;
-                        }
-                        @Override
-                        public boolean onJsConfirm(WebView view, String u, String message,
-                                                   android.webkit.JsResult result) {
-                            result.cancel();
-                            return true;
-                        }
-                    });
-                    browser = b;
-                }
-                if (browser.getParent() == null) {
-                    FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
-                            FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT);
-                    lp.topMargin = inAppTopPx();
-                    root.addView(browser, lp);
-                } else {
-                    updateInAppBounds();
-                }
-                browser.setVisibility(View.VISIBLE);
-                browser.loadUrl(url.trim());
-            } catch (Throwable e) {
-                closeInAppView();
-                runInAppEvent("{\"t\":\"error\"}");
-            }
-        });
-    }
-
-    private void closeInAppView() {
-        if (browser != null) {
-            try {
-                if (browser.getParent() != null) root.removeView(browser);
-                browser.stopLoading();
-                browser.destroy();
-            } catch (Throwable ignored) { }
-            browser = null;
-        }
-    }
-
-    void closeInApp() {
-        runOnUiThread(() -> {
-            closeInAppView();
-            runInAppEvent("{\"t\":\"closed\"}");
-        });
-    }
-
-    void inAppBack() {
-        runOnUiThread(() -> {
-            if (browser == null) return;
-            if (browser.canGoBack()) {
-                browser.goBack();
-                pushInAppUrl();
-            } else {
-                closeInApp();
-            }
+                startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url.trim())));
+            } catch (Exception e) { /* нет приложения для ссылки */ }
         });
     }
 
@@ -559,13 +402,6 @@ public class MainActivity extends Activity {
 
     @Override
     public void onBackPressed() {
-        /* встроенный просмотрщик ссылок — верхний слой: назад по истории
-         * страницы, а если истории нет — закрываем просмотрщик */
-        if (browser != null) {
-            if (browser.canGoBack()) browser.goBack();
-            else closeInApp();
-            return;
-        }
         /* запрос №23: сначала спрашиваем JS — открыта заметка/модалка/раздел?
          * Если да, UI сам закрывает верхний уровень; иначе — обычное поведение. */
         if (web == null) { super.onBackPressed(); return; }
@@ -617,7 +453,6 @@ public class MainActivity extends Activity {
             filePathCallback = null;
         }
         if (ble != null) ble.stop();
-        closeInAppView();
         if (web != null) web.destroy();
         super.onDestroy();
     }

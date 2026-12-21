@@ -183,25 +183,6 @@
     }
   };
 
-  /* Орфография (запрос №13): вкл/выкл проверки + молодёжные слова в словарь.
-   * Сам переключатель — атрибут spellcheck на <html> (см. App.applySpell),
-   * здесь только мост к словарям платформы: Windows — main-процесс Electron,
-   * Android — системный словарь пользователя. */
-  B.setSpellCheck = function (on, words) {
-    var arr = Array.isArray(words) ? words : [];
-    try {
-      if (B.platform === 'win' && global.ncWin && typeof global.ncWin.spell === 'function') {
-        global.ncWin.spell(!!on, arr);
-        return true;
-      }
-      if (B.platform === 'android' && global.ncAndroid && global.ncAndroid.setSpellCheck) {
-        global.ncAndroid.setSpellCheck(!!on, JSON.stringify(arr));
-        return true;
-      }
-    } catch (e) { /* мост недоступен — проверка работает без кастомного словаря */ }
-    return false;
-  };
-
   /* ---------- Монотонное время с загрузки ОС (1.2.15) ----------
    * Android: SystemClock.elapsedRealtime() синхронно через ncAndroid.monoMs().
    * Windows: rpc ncWin.mono() → GetTickCount64(). Нет моста — null. */
@@ -243,40 +224,18 @@
     return Promise.resolve(false);
   };
 
-  /* ============ Встроенный просмотрщик ссылок ============
-   * openInApp(url) → Promise<true|false>; closeInApp()/inAppBack() — команды
-   * нативной оболочке. События (url/closed/error) оболочка присылает в
-   * NC.inapp._event(...). Windows — Rust IPC, Android — overlay WebView. */
-  B.openInApp = function (url) {
+  /* ---------- Внешние ссылки → системный браузер ----------
+   * Основной WebView никогда не уходит в сеть: http/https/mailto из заметок
+   * отдаём оболочке (Windows — ShellExecute, Android — Intent.ACTION_VIEW). */
+  B.openExternal = function (url) {
     url = String(url == null ? '' : url).trim();
-    if (!/^https?:\/\//i.test(url)) return Promise.reject(new Error('разрешены только ссылки http/https'));
-    if (B.platform === 'win' && global.ncWin && typeof global.ncWin.openInApp === 'function') {
-      try { return Promise.resolve(global.ncWin.openInApp(url)); } catch (e) { return Promise.reject(e); }
-    }
-    if (B.platform === 'android' && global.ncAndroid && typeof global.ncAndroid.openInApp === 'function') {
-      try { global.ncAndroid.openInApp(url); return Promise.resolve(true); } catch (e) { return Promise.reject(e); }
-    }
-    return Promise.reject(new Error('встроенный просмотрщик недоступен'));
-  };
-  B.closeInApp = function () {
+    if (!/^(https?:\/\/|mailto:)/i.test(url)) return false;
     try {
-      if (B.platform === 'win' && global.ncWin && typeof global.ncWin.closeInApp === 'function') {
-        var r = global.ncWin.closeInApp();
-        if (r && typeof r.catch === 'function') r.catch(function () {});
-      } else if (B.platform === 'android' && global.ncAndroid && typeof global.ncAndroid.closeInApp === 'function') {
-        global.ncAndroid.closeInApp();
-      }
-    } catch (e) { /* ignore */ }
-  };
-  B.inAppBack = function () {
-    try {
-      if (B.platform === 'win' && global.ncWin && typeof global.ncWin.inAppBack === 'function') {
-        var r = global.ncWin.inAppBack();
-        if (r && typeof r.catch === 'function') r.catch(function () {});
-      } else if (B.platform === 'android' && global.ncAndroid && typeof global.ncAndroid.inAppBack === 'function') {
-        global.ncAndroid.inAppBack();
-      }
-    } catch (e) { /* ignore */ }
+      if (B.platform === 'win' && global.ncWin && global.ncWin.openExternal) global.ncWin.openExternal(url);
+      else if (B.platform === 'android' && global.ncAndroid && global.ncAndroid.openExternal) global.ncAndroid.openExternal(url);
+      else global.open(url, '_blank', 'noopener,noreferrer');
+      return true;
+    } catch (e) { return false; }
   };
 
   /* ---------- Bluetooth ----------

@@ -1,13 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
   NoteClean — манифест.
-  Сеть: основной UI и заметки в сеть не ходят (CSP connect-src 'none',
-  мост только для локальных файлов). Разрешение INTERNET нужно ТОЛЬКО
-  встроенному просмотрщику ссылок (overlay WebView): он открывает
-  http/https-ссылки, которые пользователь явно выбрал в заметке, и не
-  имеет JavascriptInterface/доступа к данным приложения.
-  Bluetooth — только для локальной синхронизации по кнопке.
-  Авторы: Zентриzт, misikovich · СЕРКЕТНЫЙ ДИПСИК API
+  No INTERNET permission: the app never touches the network. Links in notes
+  are handed to the system browser. Bluetooth is only used for local sync.
 -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
@@ -38,9 +33,6 @@
         android:name="android.permission.USE_FINGERPRINT"
         android:maxSdkVersion="28" />
 
-    <!-- Встроенный просмотрщик ссылок (http/https) — единственный потребитель сети -->
-    <uses-permission android:name="android.permission.INTERNET" />
-
     <!-- Разрешения на локацию/камеру/микрофон и пр. ОТСУТСТВУЮТ. -->
 
     <uses-feature
@@ -59,7 +51,6 @@
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
         android:theme="@android:style/Theme.Material.NoActionBar"
-        android:usesCleartextTraffic="true"
         android:hardwareAccelerated="true">
 
         <activity

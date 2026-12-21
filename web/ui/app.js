@@ -18,16 +18,8 @@
    * старые профили с полем auto — случайный ключ — поддерживаются). */
   var PROFILES_FILE = 'profiles.json';
 
-  /* Защита от автоматики (запрос №9).
-   * Любой человеческий ввод (trusted- событие) обновляет humanAt.
-   * Гейты (кнопка входа, разблокировка, удаление профиля) проверяют,
-   * что человек был активен не ранее ms мс назад — иначе подозрение на
-   * автоматику → блокировка хранилища. */
-  var humanAt = 0;
-  function markHuman() { humanAt = Date.now(); }
-
   var App = global.App = {
-    VERSION: '1.2.15',    /* версия приложения — меняется с каждым апдейтом */
+    VERSION: '2.0.0',    /* версия приложения — меняется с каждым апдейтом */
     vault: null,
     store: null,
     ident: null,
@@ -46,18 +38,6 @@
     _attemptsP: null,
     _lkBusy: false,       /* идёт проверка пароля на экране блокировки */
     _pwTimer: null        /* таймер обратного отсчёта тайм-аута */
-  };
-
-  /* защита от автоматики (запрос №9): гейты проверяют, что человек был
-   * активен не ранее ms мс назад; иначе — подозрение и блокировка */
-  App.humanOk = function (ms) {
-    ms = ms || 3000;
-    return Date.now() - humanAt <= ms;
-  };
-  App.suspect = function (why) {
-    App.toast('Подозрение на автоматику: ' + why, 'err');
-    if (App.store) App.logAction('Предупреждение: подозрение на автоматику (' + why + ') — блокировка', 1);
-    App.lock(true);
   };
 
   function vaultFileFor(id) {
@@ -323,18 +303,10 @@
     return true;
   };
 
-  /* ============ Орфография (запрос №13) ============
-   * Переключатель = атрибут spellcheck на <html>: Chromium наследует его
-   * всем полям ввода (включая textarea заметок), работает и на Windows,
-   * и в Android WebView. Дополнительно мостим молодёжные слова в словари
-   * платформы (см. NC.bridge.setSpellCheck). */
+  /* Орфография: атрибут spellcheck на <html> наследуют все поля ввода;
+   * словари — системные (WebView2 / Android WebView). */
   App.applySpell = function (on) {
-    try {
-      document.documentElement.setAttribute('spellcheck', on ? 'true' : 'false');
-      var words = (typeof NC_SPELL !== 'undefined' && NC_SPELL && NC_SPELL.words)
-        ? NC_SPELL.words : [];
-      NC.bridge.setSpellCheck(!!on, words);
-    } catch (e) { /* мост недоступен — проверка работает «как есть» */ }
+    document.documentElement.setAttribute('spellcheck', on ? 'true' : 'false');
   };
 
   /* Модалка: opts {title, body(DOM|string), actions:[{label, primary, danger, onClick}], closable} */
@@ -490,7 +462,7 @@
     });
     /* контейнеры с расшифрованным содержимым */
     ['folder-list', 'note-cards', 'note-md', 'note-meta', 'gi-neighbors',
-      'chain-cards', 'chain-items', 'trusted-list', 'st-stats', 'trash-count',
+      'sheet-cards', 'trusted-list', 'st-stats', 'trash-count',
       'st-log-list'
     ].forEach(function (id) {
       var el = $(id);
@@ -499,8 +471,6 @@
   }
 
   App.lock = function (auto, skipSave) {
-    /* встроенный просмотрщик ссылок не должен оставаться поверх экрана блокировки */
-    try { if (NC.inapp && typeof NC.inapp.close === 'function') NC.inapp.close(); } catch (e) { /* ignore */ }
     if (!App.vault) return Promise.resolve();
     /* журнал — до обнуления store (иначе писать некуда) */
     App.logAction(auto ? 'Автоблокировка' : 'Блокировка вручную');
@@ -686,7 +656,6 @@
     }
     if (crPw1) crPw1.addEventListener('input', updateCrStrength);
     $('cr-go').onclick = function () {
-      if (!App.humanOk()) { App.suspect('создание хранилища без человеческого ввода'); return; }
       var err = $('cr-err');
       function fail(msg) { err.textContent = msg; err.classList.remove('hidden'); }
       var noPw = $('cr-nopw').checked;
@@ -874,7 +843,6 @@
        * пароля нет, поэтому гейт «человеческий ввод» не применяем.
        * viaBio — пароль пришёл из биометрии (запрос №34): если он не подходит
        * к этому профилю, привязку профиля надо сбросить, а не путать с «неверным паролем». */
-      if (!quick && !App.humanOk()) { App.suspect('разблокировка без человеческого ввода'); return Promise.resolve(false); }
       var pw = pwOverride != null ? pwOverride : $('lk-pw').value;
       var attemptId = App.profileId;
       var err = $('lk-err');
@@ -999,7 +967,6 @@
     /* вход по биометрии (запросы №22, №34, только Android): Java расшифровывает
      * пароль ТЕКУЩЕГО профиля ключом Android Keystore и возвращает его сюда */
     App.unlockWithPassword = function (pw, viaBio) {
-      markHuman();
       $('lk-pw').value = pw;
       return unlock(pw, false, !!viaBio);
     };
@@ -1085,6 +1052,8 @@
         App.vault.needsUpgrade = false;
         App.save(true);
       }
+      /* раздел «Цепочки» удалён в 2.0: старые цепочки становятся заметками */
+      if (App.store.migrateChains()) App.save(true);
       /* размер карточек заметок на Android (запрос №25) */
       App.setCardSize(App.store.get('cardSize', 'medium'));
       /* ширины колонок разделов из профиля (запрос №3) */
@@ -1115,7 +1084,7 @@
   /* ============ Навигация ============ */
   function renderView(force) {
     var v = App.view;
-    ['notes', 'sheets', 'graph', 'chains', 'sync', 'settings'].forEach(function (name) {
+    ['notes', 'sheets', 'graph', 'sync', 'settings'].forEach(function (name) {
       var el = $('view-' + name);
       if (el) el.classList.toggle('hidden', name !== v);
     });
@@ -1154,11 +1123,6 @@
    * Порядок: верхняя модалка → контекст-меню → открытая заметка →
    * другой раздел → только потом выход из приложения (см. MainActivity). */
   App.handleBack = function () {
-    /* встроенный просмотрщик ссылок — самый верхний слой: сначала закрываем его */
-    if (NC.inapp && typeof NC.inapp.isOpen === 'function' && NC.inapp.isOpen()) {
-      NC.inapp.close();
-      return true;
-    }
     var box = $('modals');
     var top = box && box.lastElementChild;
     if (top && typeof top._ncClose === 'function') {
@@ -1437,10 +1401,6 @@
   function initEnter() {
     document.addEventListener('keydown', function (e) {
       if (e.key !== 'Enter' || e.defaultPrevented) return;
-      /* Enter — доверенный ввод: отмечаем присутствие человека ДО клика по
-       * кнопке (иначе гейт №9 в unlock/cr-go, повешенный раньше, видит
-       * устаревший humanAt и блокирует «подозрение на автоматику») */
-      if (e.isTrusted) markHuman();
       var t = e.target;
       if (!t || typeof t.closest !== 'function') return;
       var tag = String(t.tagName || '').toUpperCase();
@@ -1473,7 +1433,6 @@
   var SPLIT_CFG = {
     'notes-folders':   { sel: '.notes-folders', side: 'prev', min: 140, max: 380 },
     'notes-list':      { sel: '.notes-list',    side: 'prev', min: 200, max: 520 },
-    'chains-list':     { sel: '.chains-list',   side: 'prev', min: 200, max: 520 },
     'sheets-list':     { sel: '.sheets-list',   side: 'prev', min: 200, max: 520 },
     'graph-inspector': { sel: '#g-inspector',   side: 'next', min: 220, max: 480 }
   };
@@ -1566,12 +1525,6 @@
     /* активность сбрасывает автоблокировку */
     ['pointerdown', 'keydown', 'wheel'].forEach(function (ev) {
       document.addEventListener(ev, function () { App.resetLock(); }, { passive: true });
-    });
-    /* защита от автоматики (запрос №9): только isTrusted-ввод считается человеческим */
-    ['mousemove', 'pointerdown', 'mousedown', 'keydown', 'touchstart'].forEach(function (ev) {
-      document.addEventListener(ev, function (e) {
-        if (e && e.isTrusted) markHuman();
-      }, { passive: true });
     });
 
     /* сохранение перед уходом */

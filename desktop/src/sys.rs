@@ -1,24 +1,18 @@
-/* NoteClean — sys.rs (Rust-хост)
- * Нативные мелочи Windows: рабочие области мониторов (окно на втором
- * мониторе по центру), иконка окна из assets/app.ico (WM_SETICON),
- * текстовый буфер обмена и открытие внешних ссылок в системном браузере. */
+// Small Win32 helpers: DPI awareness, window icon from the embedded .ico,
+// plain-text clipboard, opening external links, export file names.
 
 use std::ptr;
 use std::thread;
 use std::time::Duration;
 
 use windows::core::{HSTRING, PCWSTR};
-use windows::Win32::Foundation::{HANDLE, HGLOBAL, HWND, LPARAM, RECT, WPARAM};
-use windows::Win32::Graphics::Gdi::{
-    EnumDisplayMonitors, GetMonitorInfoW, HDC, HMONITOR, MONITORINFO,
-};
+use windows::Win32::Foundation::{HANDLE, HGLOBAL, HWND, LPARAM, WPARAM};
 use windows::Win32::System::DataExchange::{
     CloseClipboard, EmptyClipboard, GetClipboardData, OpenClipboard, SetClipboardData,
 };
 use windows::Win32::System::Memory::{GlobalAlloc, GlobalLock, GlobalSize, GlobalUnlock, GMEM_MOVEABLE};
 use windows::Win32::UI::HiDpi::{
-    GetDpiForMonitor, SetProcessDpiAwarenessContext, MDT_EFFECTIVE_DPI,
-    DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2,
+    SetProcessDpiAwarenessContext, DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2,
 };
 use windows::Win32::UI::Shell::ShellExecuteW;
 use windows::Win32::UI::WindowsAndMessaging::{
@@ -36,71 +30,6 @@ pub fn enable_dpi_awareness() {
     unsafe {
         let _ = SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
     }
-}
-
-/* ---------- мониторы ---------- */
-
-#[derive(Clone, Copy, Debug)]
-pub struct WorkArea {
-    pub x: i32,
-    pub y: i32,
-    pub w: i32,
-    pub h: i32,
-    pub dpi: u32,
-    pub primary: bool,
-}
-
-unsafe extern "system" fn monitor_cb(
-    hmon: HMONITOR,
-    _hdc: HDC,
-    _rect: *mut RECT,
-    lparam: LPARAM,
-) -> windows::core::BOOL {
-    let list = &mut *(lparam.0 as *mut Vec<WorkArea>);
-    let mut mi = MONITORINFO {
-        cbSize: std::mem::size_of::<MONITORINFO>() as u32,
-        ..Default::default()
-    };
-    if GetMonitorInfoW(hmon, &mut mi).as_bool() {
-        let mut dx: u32 = 96;
-        let mut dy: u32 = 96;
-        let dpi = if GetDpiForMonitor(hmon, MDT_EFFECTIVE_DPI, &mut dx, &mut dy).is_ok() && dx > 0 {
-            dx
-        } else {
-            96
-        };
-        let wa = mi.rcWork;
-        list.push(WorkArea {
-            x: wa.left,
-            y: wa.top,
-            w: (wa.right - wa.left).max(1),
-            h: (wa.bottom - wa.top).max(1),
-            dpi,
-            primary: mi.dwFlags & 1 != 0, /* MONITORINFOF_PRIMARY */
-        });
-    }
-    true.into()
-}
-
-/// Рабочие области всех мониторов. Приоритет — второй (не основной) монитор.
-pub fn pick_work_area() -> Option<WorkArea> {
-    let mut list: Vec<WorkArea> = Vec::new();
-    unsafe {
-        let _ = EnumDisplayMonitors(
-            None,
-            None,
-            Some(monitor_cb),
-            LPARAM(&mut list as *mut Vec<WorkArea> as isize),
-        );
-    }
-    if list.is_empty() {
-        return None;
-    }
-    list.iter()
-        .copied()
-        .find(|m| !m.primary)
-        .or_else(|| list.iter().copied().find(|m| m.primary))
-        .or_else(|| list.first().copied())
 }
 
 /* ---------- иконка окна ---------- */

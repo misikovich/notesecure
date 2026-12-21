@@ -242,37 +242,6 @@ public class VaultBridge {
         });
     }
 
-    /**
-     * Орфография (запрос №13): вкл/выкл + молодёжные слова в словарь.
-     * WebView не даёт API переключения проверки — это делает JS (атрибут
-     * spellcheck на &lt;html&gt;, наследуется всем полям ввода). Слова кладём
-     * в системный словарь пользователя: провайдер UserDictionary в AOSP открыт
-     * без отдельных разрешений; на чужих прошивках может бросить исключение —
-     * тогда просто молчим (слово не добавится, остальное работает).
-     */
-    @android.webkit.JavascriptInterface
-    public void setSpellCheck(boolean on, String wordsJson) {
-        if (!on) return;
-        try {
-            org.json.JSONArray arr = new org.json.JSONArray(wordsJson == null ? "[]" : wordsJson);
-            java.util.Locale def = java.util.Locale.getDefault();
-            int n = 0;
-            for (int i = 0; i < arr.length() && n < 400; i++) {
-                String w = arr.optString(i, "").trim().toLowerCase(java.util.Locale.ROOT);
-                if (w.isEmpty() || w.length() > 64) continue;
-                try {
-                    android.provider.UserDictionary.Words.addWord(activity, w, 0, null, def);
-                    n++;
-                } catch (Throwable ignore) {
-                    /* нет доступа к словарю — прекращаем, слова не критичны */
-                    break;
-                }
-            }
-        } catch (Throwable ignore) {
-            /* некорректный JSON и прочие сбои не должны ломать мост */
-        }
-    }
-
     /* ---------- монотонное время (1.2.15): якорь тайм-аута входа ----------
      * SystemClock.elapsedRealtime() — мс с загрузки ОС (включая глубокий сон),
      * не зависит от перевода системных часов; переживает перезапуск
@@ -282,24 +251,10 @@ public class VaultBridge {
         return android.os.SystemClock.elapsedRealtime();
     }
 
-    /* ---------- встроенный просмотрщик ссылок ----------
-     * Команды из UI (#inapp): openInApp(url) → overlay WebView в MainActivity,
-     * closeInApp()/inAppBack() — закрыть/шаг назад. События (url/closed/error)
-     * MainActivity присылает в NC.inapp._event(...). */
-
+    /* Внешняя ссылка из заметки → системное приложение (браузер, почта). */
     @android.webkit.JavascriptInterface
-    public void openInApp(String url) {
-        activity.openInApp(url);
-    }
-
-    @android.webkit.JavascriptInterface
-    public void closeInApp() {
-        activity.closeInApp();
-    }
-
-    @android.webkit.JavascriptInterface
-    public void inAppBack() {
-        activity.inAppBack();
+    public void openExternal(String url) {
+        activity.openExternal(url);
     }
 
     /* ---------- буфер обмена (Android, контекст-меню форматирования) ----------

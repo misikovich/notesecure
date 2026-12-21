@@ -18,7 +18,6 @@
   <defs>
     <symbol id="ico-notes" viewBox="0 0 24 24"><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4"/><path d="M9 12h6M9 16h6"/></symbol>
     <symbol id="ico-web" viewBox="0 0 24 24"><circle cx="5.5" cy="7" r="2.5"/><circle cx="18.5" cy="5.5" r="2.5"/><circle cx="12" cy="17.5" r="2.5"/><path d="M7.8 8.2l8.4-1.7M6.9 9.2l3.8 6.3M16.9 7.6l-3.6 7.7"/></symbol>
-    <symbol id="ico-chain" viewBox="0 0 24 24"><path d="M9.5 14.5l5-5"/><path d="M7.5 10.5L5.6 12.4a3.4 3.4 0 004.8 4.8l1.9-1.9"/><path d="M16.5 13.5l1.9-1.9a3.4 3.4 0 00-4.8-4.8l-1.9 1.9"/></symbol>
     <symbol id="ico-sync" viewBox="0 0 24 24"><path d="M4 12a8 8 0 0113.6-5.7L20 8.5"/><path d="M20 4.5v4h-4"/><path d="M20 12a8 8 0 01-13.6 5.7L4 15.5"/><path d="M4 19.5v-4h4"/></symbol>
     <symbol id="ico-settings" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v3M12 18.2v3M2.8 12h3M18.2 12h3M5.5 5.5l2.1 2.1M16.4 16.4l2.1 2.1M18.5 5.5l-2.1 2.1M7.6 16.4l-2.1 2.1"/></symbol>
     <symbol id="ico-lock" viewBox="0 0 24 24"><rect x="5.5" y="10.5" width="13" height="9.5" rx="1.5"/><path d="M8.5 10.5V8a3.5 3.5 0 017 0v2.5"/></symbol>
@@ -68,7 +67,7 @@
     <button id="cr-import" class="ghost big" type="button" title="Импортировать резервную копию vault.nce"><svg class="btn-ico"><use href="#ico-download"/></svg>Войти по импорту</button>
     <p class="muted small" id="cr-sync-hint">Уже есть профиль на другом устройстве? Передайте его по Bluetooth — пароль введёте здесь (если он у профиля есть).</p>
     <p class="muted small" id="cr-import-hint">Есть резервная копия vault.nce? Выберите файл — хранилище восстановится в выбранном профиле, пароль от копии введёте здесь (если он у профиля есть).</p>
-    <p class="muted small">Данные шифруются AES-256-GCM, ключ — Argon2id. Приложение не содержит телеметрии; в сеть выходят только ссылки, которые вы открываете во встроенном просмотрщике.</p>
+    <p class="muted small">Данные шифруются AES-256-GCM, ключ — Argon2id. Приложение не обращается в сеть и не содержит телеметрии.</p>
   </div>
 </div>
 
@@ -105,7 +104,6 @@
       <button data-view="notes" class="active" title="Заметки"><svg class="ico"><use href="#ico-notes"/></svg><span class="nav-label" data-short="Заметки">Заметки</span></button>
       <button data-view="sheets" title="Таблицы"><svg class="ico"><use href="#ico-table"/></svg><span class="nav-label" data-short="Табл.">Таблицы</span></button>
       <button data-view="graph" title="Паутина"><svg class="ico"><use href="#ico-web"/></svg><span class="nav-label" data-short="Паутина">Паутина</span></button>
-      <button data-view="chains" title="Цепочки"><svg class="ico"><use href="#ico-chain"/></svg><span class="nav-label" data-short="Цепочки">Цепочки</span></button>
       <button data-view="sync" title="Синхронизация"><svg class="ico"><use href="#ico-sync"/></svg><span class="nav-label" data-short="Синхр.">Синхронизация</span></button>
       <button data-view="settings" title="Настройки"><svg class="ico"><use href="#ico-settings"/></svg><span class="nav-label" data-short="Настройки">Настройки</span></button>
     </nav>
@@ -261,35 +259,6 @@
     </section>
 
     <!-- ---------- Цепочки ---------- -->
-    <section id="view-chains" class="view hidden">
-      <div class="chains-list panel">
-        <div class="list-head">
-          <span class="panel-title">Цепочки <span id="chains-count" class="muted"></span></span>
-          <button id="btn-new-chain" class="primary" title="Создать новую цепочку (их может быть несколько)">+ Новая</button>
-        </div>
-        <div id="chain-cards" class="cards"></div>
-        <div id="chains-empty" class="empty hidden">
-          <div>Цепочек нет. Создайте первую — например, ход расследования.</div>
-          <button id="btn-new-chain-empty" class="primary" type="button">+ Создать цепочку</button>
-        </div>
-      </div>
-      <div class="splitter" data-split="chains-list" title="Тяните для изменения ширины"></div>
-      <div class="chains-detail panel">
-        <div id="chain-empty" class="empty">Выберите цепочку слева</div>
-        <div id="chain-view" class="hidden">
-          <button id="ch-back" class="ghost ed-back">← К списку</button>
-          <div class="chain-head">
-            <input id="chain-title" class="title-input" placeholder="Название цепочки">
-            <button id="chain-del" class="icon-btn danger" type="button" title="Удалить цепочку">✕</button>
-          </div>
-          <textarea id="chain-desc" class="chain-desc" placeholder="Описание / цель" rows="2"></textarea>
-          <div id="chain-items"></div>
-          <button id="chain-add-item" class="ghost">+ Шаг</button>
-        </div>
-      </div>
-    </section>
-
-    <!-- ---------- Синхронизация ---------- -->
     <section id="view-sync" class="view hidden">
       <div class="sync-col">
         <div class="panel sync-card">
@@ -399,7 +368,7 @@
 
         <div class="panel" id="st-links-panel">
           <div class="panel-title">Ссылки</div>
-          <p class="muted small">Ссылки из заметок открываются во встроенном просмотрщике внутри приложения — без перехода в системный браузер. Перед открытием показывается адрес ссылки.</p>
+          <p class="muted small">Ссылки из заметок открываются в системном браузере. Перед открытием показывается адрес ссылки.</p>
           <label class="check"><input type="checkbox" id="st-link-confirm"> Спрашивать перед открытием ссылок</label>
           <div id="st-link-note" class="muted small"></div>
         </div>
@@ -424,9 +393,6 @@
           <div class="panel-title">Орфография</div>
           <label class="check"><input type="checkbox" id="st-spell"> Проверка правописания (русский + английский)</label>
           <div id="st-spell-note" class="muted small"></div>
-          <p id="st-spell-desc" class="muted small">Встроенная проверка орфографии: русский и английский, словари из системы,
-            интернет не используется. Список молодёжных слов (краш, вайб, рилс, кринж, bruh, rizz…)
-            хранится локально в приложении; возможность добавить его в системный словарь зависит от платформы.</p>
         </div>
 
         <div class="panel">
@@ -486,7 +452,6 @@
           <div class="panel-title">О приложении</div>
           <p class="muted small">
             NoteClean — локальное приложение. <b>Телеметрии нет</b>: заметки и интерфейс не обращаются в сеть (в Windows-сборке отключены auto-update и crash-reporter, CSP connect-src 'none').
-            Отдельный встроенный просмотрщик открывает только выбранные вами ссылки http/https и не имеет доступа к данным приложения.
             Шифрование: AES-256-GCM (256 бит), ключ из пароля — Argon2id (64 МиБ, t=3) с автоматическим переходом на PBKDF2-SHA512 (600k),
             накладные расходы — 36 байт на запись. Синхронизация — только вручную по кнопке через Bluetooth LE,
             первое сопряжение подтверждается 8-значным SAS-кодом.
@@ -536,16 +501,6 @@
   <button role="menuitem" data-act="image">Вставить изображение…</button>
   <button role="menuitem" data-act="selectall">Выделить всё</button>
 </div>
-<!-- встроенный просмотрщик ссылок: панель с адресом остаётся в основном UI,
-     саму страницу показывает изолированный дочерний WebView (Windows — wry,
-     Android — overlay WebView) под этой панелью -->
-<div id="inapp" class="inapp hidden">
-  <div id="inapp-bar" class="inapp-bar" role="toolbar" aria-label="Встроенный просмотрщик">
-    <button id="inapp-back" class="icon-btn" type="button" title="Назад" disabled><svg class="btn-ico" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
-    <div id="inapp-url" class="inapp-url mono" data-nc-notr></div>
-    <button id="inapp-close" class="icon-btn" type="button" title="Закрыть"><svg class="btn-ico" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
-  </div>
-</div>
 <div id="toasts"></div>
 
 <!-- ================= СКРИПТЫ ================= -->
@@ -555,24 +510,20 @@
 <script src="../core/crypto.js"></script>
 <script src="../core/vault.js"></script>
 <script src="../core/store.js"></script>
-<script src="../core/spell.js"></script>
 <script src="../core/sync.js"></script>
 <script src="bridge.js"></script>
-<script src="win.js"></script>
 <script src="md.js"></script>
 <script src="fmt.js"></script>
 <script src="transport.js"></script>
 <script src="app.js"></script>
 <script src="notes.js"></script>
 <script src="noteimport.js"></script>
-<script src="inapp.js"></script>
+<script src="links.js"></script>
 <script src="graph.js"></script>
-<script src="chains.js"></script>
 <script src="sheets.js"></script>
 <script src="syncui.js"></script>
 <script src="profilexfer.js"></script>
 <script src="i18n.js"></script>
-<script src="sha512.js"></script>
 <script src="docxcrypt.js"></script>
 <script src="settings.js"></script>
 </body>

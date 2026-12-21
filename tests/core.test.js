@@ -333,62 +333,23 @@ test('store: несколько паутин — независимые узлы
   assert.equal(s2.deleteWeb(w2.id), false); /* последнюю нельзя */
 });
 
-test('store: цепочки — добавление, порядок, статусы', async () => {
+test('store: цепочки (до 2.0) мигрируют в заметки-чеклисты', async () => {
   const v = await NC.vault.create('pw', null, FAST_KDF);
   const s = new NC.store(v, 'devA');
-  const n = s.createNote({ title: 'Шаг 1' });
-  const c = s.createChain({ title: 'Расследование №1' });
-  s.chainAddItem(c.id, { ref: n.id, refType: 'note', comment: 'начало' });
-  s.chainAddItem(c.id, { ref: '', refType: '', comment: 'второй шаг' });
-  s.chainAddItem(c.id, { ref: '', refType: '', comment: 'третий шаг' });
-  assert.equal(s.getChain(c.id).items.length, 3);
-  s.chainMoveItem(c.id, 2, 0);
-  assert.equal(s.getChain(c.id).items[0].comment, 'третий шаг');
-  s.chainUpdateItem(c.id, 1, { status: 'done' });
-  assert.equal(s.getChain(c.id).items[1].status, 'done');
-  s.chainRemoveItem(c.id, 2);
-  assert.equal(s.getChain(c.id).items.length, 2);
-});
-
-test('store: несколько цепочек — независимость, сохранение, удаление', async () => {
-  const v = await NC.vault.create('pw', null, FAST_KDF);
-  const s = new NC.store(v, 'devA');
-  const a = s.createChain({ title: 'Цепочка A' });
-  const b = s.createChain({ title: 'Цепочка B' });
-  const c = s.createChain({ title: 'Цепочка C' });
-  s.chainAddItem(a.id, { comment: 'A-1' });
-  s.chainAddItem(a.id, { comment: 'A-2' });
-  s.chainAddItem(b.id, { comment: 'B-1' });
-  s.chainAddItem(c.id, { comment: 'C-1' });
-  s.chainAddItem(c.id, { comment: 'C-2' });
-  s.chainAddItem(c.id, { comment: 'C-3' });
-  assert.equal(s.listChains().length, 3, 'три цепочки в списке');
-  assert.deepEqual(new Set(s.listChains().map((x) => x.title)),
-    new Set(['Цепочка A', 'Цепочка B', 'Цепочка C']));
-
-  /* правка одной не затрагивает шаги других */
-  s.updateChain(b.id, { title: 'Цепочка B (изм.)' });
-  s.chainUpdateItem(a.id, 0, { status: 'done' });
-  assert.equal(s.getChain(a.id).items[0].status, 'done');
-  assert.equal(s.getChain(b.id).items[0].status, 'todo');
-  assert.equal(s.getChain(c.id).items.length, 3);
-
-  /* все цепочки переживают сохранение и повторное открытие */
-  const bytes = await v.serialize();
-  const v2 = await NC.vault.open(bytes, 'pw');
-  const s2 = new NC.store(v2, 'devB');
-  assert.equal(s2.listChains().length, 3);
-  const byTitle = {};
-  s2.listChains().forEach((x) => { byTitle[x.title] = x; });
-  assert.equal(byTitle['Цепочка A'].items.length, 2);
-  assert.equal(byTitle['Цепочка B (изм.)'].items.length, 1);
-  assert.equal(byTitle['Цепочка C'].items.length, 3);
-
-  /* удаление одной не трогает остальные */
-  s2.deleteChain(byTitle['Цепочка B (изм.)'].id);
-  assert.equal(s2.listChains().length, 2);
-  assert.equal(s2.listChains().filter((x) => x.title === 'Цепочка A')[0].items.length, 2);
-  assert.equal(s2.listChains().filter((x) => x.title === 'Цепочка C')[0].items.length, 3);
+  const n = s.createNote({ title: 'Источник' });
+  v.put({ id: 'c1', t: 'chain', title: 'Расследование', desc: 'цель', created: 5, items: [
+    { ref: n.id, refType: 'note', comment: 'начало', status: 'done' },
+    { ref: '', refType: '', comment: 'второй шаг', status: 'lead' },
+  ] }, 'devA');
+  v.put({ id: 'c2', t: 'chain', title: 'Удалённая', items: [], del: 1 }, 'devA');
+  assert.equal(s.migrateChains(), 1);
+  const note = s.getNote('ch-c1');
+  assert.equal(note.title, 'Расследование');
+  assert.equal(note.folder, 'Цепочки');
+  assert.equal(note.body, 'цель\n\n- [x] Источник — начало\n- [ ] второй шаг (зацепка)');
+  assert.equal(v.get('c1').del, 1);
+  assert.equal(s.migrateChains(), 0, 'повторный вызов ничего не делает');
+  assert.equal(s.listNotes().length, 2);
 });
 
 test('vault: профиль без пароля — пустой пароль, открытие, установка пароля', async () => {
@@ -628,24 +589,4 @@ test('sync: кадрирование — сообщение больше MTU с�
   assert.deepEqual(out.bytes, big);
   /* мусор в заголовке */
   assert.throws(() => d.push(new Uint8Array([2, 0, 0, 1, 9, 0, 1, 0])));
-});
-
-/* ============ spell (орфография, запрос №13) ============ */
-
-test('spell: словарь EN + RU + молодёжные слова', () => {
-  const spell = require(path.join(__dirname, '..', 'web', 'core', 'spell.js'));
-  const w = spell.words;
-  assert.ok(Array.isArray(w) && w.length >= 100, 'минимум 100 слов');
-  assert.equal(new Set(w).size, w.length, 'без дублей');
-  for (const x of w) {
-    assert.equal(x, x.toLowerCase(), 'слово в нижнем регистре: ' + x);
-    assert.ok(/^[a-zа-яё0-9-]+$/.test(x), 'допустимые символы: ' + x);
-    assert.ok(x.length <= 32, 'разумная длина: ' + x);
-  }
-  /* контрольные слова из запроса: новые и молодёжные */
-  for (const x of ['краш', 'вайб', 'рилс', 'кринж', 'стрим', 'хайп', 'bruh', 'rizz', 'skibidi', 'delulu']) {
-    assert.ok(w.includes(x), 'есть слово: ' + x);
-  }
-  /* не должно попасться мусора/матов */
-  for (const x of w) assert.ok(!/^(да|нет|и|в|на)$/.test(x), 'не мешает базовому словарю: ' + x);
 });

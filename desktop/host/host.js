@@ -1,23 +1,18 @@
 /* NoteClean — host/host.js (Rust-хост, WebView2)
  *
- * Инициализационный скрипт (выполняется до скриптов страницы). Заменяет
- * Electron-preload: даёт странице тот же контракт window.ncWin / window.ncFmt,
- * что и preload.js + win.js вместе, но поверх IPC wry (postMessage → Rust).
+ * Инициализационный скрипт (выполняется до скриптов страницы): даёт
+ * странице window.ncWin / window.ncFmt поверх IPC wry (postMessage → Rust).
  *
  *   окно.ncWin:
  *     read(name) -> Promise<Uint8Array|null>   (base64 по IPC)
  *     write(name, bytes) -> Promise<true>
  *     list() -> Promise<string[]>
  *     delete(name) -> Promise<bool>
- *     spell(on, words) -> Promise<{ok,...}>    (вкл/выкл орфографии)
+ *     openExternal(url)                        (ссылка → системный браузер)
  *     btAvailable: bool
  *     btConnect(onLog, opts) -> Promise<{send(b64), close()}>
  *     btStop()
  *   window.ncFmt: clipRead() -> Promise<string>, clipWrite(text) -> Promise<bool>
- *
- * Важно: window.ncFile НЕ определяется намеренно — shared/ui/win.js видит
- * отсутствие Electron-preload и не перетирает ncWin своим Web Bluetooth
- * (Web Bluetooth chooser в WebView2 не поддерживается, BLE-централь делает Rust).
  *
  * Выбор BLE-устройства (аналог requestDevice + chooser Web Bluetooth):
  * Rust сканирует эфир (WinRT BluetoothLEAdvertisementWatcher) и присылает
@@ -384,10 +379,6 @@
     },
     list: function () { return rpc('list', null); },
     delete: function (name) { return rpc('delete', { name: String(name) }); },
-    spell: function (on, words) {
-      return rpc('spell', { on: !!on, words: Array.isArray(words) ? words : [] })
-        .catch(function () { return { ok: false }; });
-    },
     btAvailable: true,
     btConnect: btConnect,
     btStop: function () {
@@ -403,13 +394,10 @@
     },
     /* монотонное время с загрузки ОС (GetTickCount64) — якорь тайм-аута входа */
     mono: function () { return rpc('monoNow', null).catch(function () { return null; }); },
-    /* встроенный просмотрщик ссылок (дочерний WebView2 в Rust-хосте) */
-    openInApp: function (url) {
-      return rpc('inAppOpen', { url: String(url == null ? '' : url) })
-        .then(function (r) { return r !== false; });
-    },
-    closeInApp: function () { return rpc('inAppClose', null).catch(function () { return false; }); },
-    inAppBack: function () { return rpc('inAppBack', null).catch(function () { return false; }); }
+    /* внешняя ссылка — в системный браузер */
+    openExternal: function (url) {
+      return rpc('openExternal', { url: String(url == null ? '' : url) }).catch(function () { return false; });
+    }
   };
   global.ncWin = ncWin;
 

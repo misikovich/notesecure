@@ -1,8 +1,8 @@
 [package]
 name = "noteclean"
-version = "1.2.15"
+version = "2.0.0"
 edition = "2021"
-description = "NoteClean — локальное зашифрованное хранилище заметок (Rust-хост + WebView2)"
+description = "NoteClean desktop host (Rust + WebView2)"
 license = "UNLICENSED"
 publish = false
 build = "build.rs"
@@ -29,12 +29,10 @@ windows = { version = "0.62", features = [
   "Win32_Security",
   "Win32_System_DataExchange",
   "Win32_System_Memory",
-  "Win32_System_LibraryLoader",
   "Win32_System_SystemInformation",
   "Win32_UI_WindowsAndMessaging",
   "Win32_UI_HiDpi",
   "Win32_UI_Shell",
-  "Win32_Graphics_Gdi",
 ] }
 
 [build-dependencies]

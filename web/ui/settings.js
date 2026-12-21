@@ -43,7 +43,6 @@
       ['Накладные расходы', (overheadPct > 0 ? '+' : '') + overheadPct + '%', 'Прирост размера из-за шифрования: 36 байт на каждую запись (nonce + тег + номер)'],
       ['Заметок', App.store.listNotes().length, 'Количество созданных заметок'],
       ['Узлов графа', App.store.listNodes().length, 'Узлов «паутины» — сущностей, связанных нитями'],
-      ['Цепочек', App.store.listChains().length, 'Цепочек расследований — последовательностей узлов'],
       ['KDF', App.vault.header.kdf.alg, 'Алгоритм выделения ключа из пароля: Argon2id (или PBKDF2, если Argon2 недоступен)']
     ].forEach(function (kv) {
       var el = document.createElement('div');
@@ -912,7 +911,7 @@
       App.toast(this.value === 'en' ? 'Язык: English' : 'Язык: русский', 'ok');
     };
 
-    /* подтверждение перед открытием ссылок во встроенном просмотрщике */
+    /* подтверждение перед открытием ссылок */
     $('st-link-confirm').onchange = function () {
       var on = this.checked;
       App.store.set('linkConfirm', on ? 1 : 0);
@@ -1017,7 +1016,7 @@
       App.logAction(on ? 'Скриншоты разрешены' : 'Скриншоты запрещены');
     };
 
-    /* орфография: вкл/выкл проверки + молодёжные слова в словарь (запрос №13) */
+    /* орфография: вкл/выкл проверки */
     $('st-spell').onchange = function () {
       var on = this.checked;
       App.store.set('spellOn', on ? 1 : 0);
@@ -1057,7 +1056,6 @@
       this.value = '';
     };
     $('st-del-profile').onclick = function () {
-      if (!App.humanOk()) { App.suspect('удаление профиля без человеческого ввода'); return; }
       deleteProfileModal();
     };
 
@@ -1134,17 +1132,6 @@
         $('st-spell-note').textContent = sp
           ? 'Включено: подчёркиваются ошибки в русском и английском.'
           : 'Выключено: текст не проверяется.';
-        var desc = $('st-spell-desc');
-        if (desc) {
-          var wordsN = (typeof NC_SPELL !== 'undefined' && NC_SPELL && NC_SPELL.words)
-            ? NC_SPELL.words.length : 0;
-          var platformNote = NC.bridge.platform === 'android'
-            ? ' На Android слова добавляются в системный словарь пользователя — подчёркивание зависит от клавиатуры.'
-            : ' В WebView2 на Windows добавить свои слова в системный словарь нельзя — редкий сленг может подчёркиваться.';
-          desc.textContent = 'Встроенная проверка орфографии: русский и английский, словари из системы, ' +
-            'интернет не используется. Список молодёжных слов (' + wordsN + ' слов: краш, вайб, рилс, кринж, bruh, rizz…) ' +
-            'хранится локально в приложении.' + platformNote;
-        }
       }
       var pn = $('st-prof-name');
       if (pn) pn.textContent = App.profileName();

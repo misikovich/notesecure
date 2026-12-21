@@ -8,17 +8,12 @@
  *   - результат — OLE/CFB-контейнер с потоками EncryptionInfo и
  *     EncryptedPackage (как у Word «Зашифровать паролем»).
  *
- * Зависимость только одна — вендорный MIT-файл sha512.js (без сети).
- * AES и HMAC считает WebCrypto. CFB-писатель минимальный, только под
+ * Всё считает WebCrypto (SHA-512, AES-CBC, HMAC). CFB-писатель минимальный, только под
  * этот формат (без DIFAT: файл до ~7 МБ).
  */
 (function (global) {
   'use strict';
   var NC = global.NC || (global.NC = {});
-  var S = global.sha512;
-  if (!S && typeof require === 'function') {
-    try { S = require('./sha512.js'); } catch (e) { S = null; }
-  }
 
   var BLK_VERIFIER_INPUT = new Uint8Array([0xFE, 0xA7, 0xD2, 0x76, 0x3B, 0x4B, 0x9E, 0x79]);
   var BLK_VERIFIER_HASH = new Uint8Array([0xD7, 0xAA, 0x0F, 0x6D, 0x30, 0x61, 0x34, 0x4E]);
@@ -82,28 +77,25 @@
   function concat(a, b) { return cat(a, b); }
 
   /* ---------- SHA-512 и парольная деривация ---------- */
-  function sha512(bytes) {
-    var h = S.create();
-    h.update(bytes);
-    return new Uint8Array(h.array());
+  function sha512() {
+    return global.crypto.subtle.digest('SHA-512', cat.apply(null, arguments))
+      .then(function (b) { return new Uint8Array(b); });
   }
-  function sha512pair(a, b) {
-    var h = S.create();
-    h.update(a); h.update(b);
-    return new Uint8Array(h.array());
-  }
-  function spinHash(password, salt, spin) {
-    var h = sha512pair(salt, utf16le(password));
-    var ib = new Uint8Array(4);
+  async function spinHash(password, salt, spin) {
+    var h = await sha512(salt, utf16le(password));
+    var buf = new Uint8Array(68);
     for (var i = 0; i < spin; i++) {
-      ib[0] = i & 255; ib[1] = (i >>> 8) & 255; ib[2] = (i >>> 16) & 255; ib[3] = (i >>> 24) & 255;
-      h = sha512pair(ib, h);
+      buf[0] = i & 255; buf[1] = (i >>> 8) & 255; buf[2] = (i >>> 16) & 255; buf[3] = (i >>> 24) & 255;
+      buf.set(h, 4);
+      h = new Uint8Array(await global.crypto.subtle.digest('SHA-512', buf));
     }
     return h;
   }
-  function deriveKey(h, blockKey, hashAlgorithm) {
-    var full = sha512pair(h, blockKey);
-    return full.slice(0, 32);
+  function deriveKey(h, blockKey) {
+    return sha512(h, blockKey).then(function (full) { return full.slice(0, 32); });
+  }
+  function iv16(keySalt, block) {
+    return sha512(keySalt, block).then(function (d) { return d.slice(0, 16); });
   }
 
   /* ---------- AES-CBC без PKCS#7 (WebCrypto всегда добавляет блок) ---------- */
@@ -142,8 +134,7 @@
           var p = new Uint8Array(seg.length + (16 - (seg.length % 16)));
           p.set(seg); seg = p;
         }
-        var iv = sha512pair(keySalt, le32(idx)).slice(0, 16);
-        jobs.push(aesCbcRaw(secret, iv, seg));
+        jobs.push(iv16(keySalt, le32(idx)).then(function (iv) { return aesCbcRaw(secret, iv, seg); }));
       })(i);
     }
     return Promise.all(jobs).then(function (parts) {
@@ -157,13 +148,12 @@
 
   function makeIntegrity(pkg, secret, keySalt) {
     var hmacSalt = rand(64);
-    var iv1 = sha512pair(keySalt, BLK_INTEGRITY1).slice(0, 16);
-    var iv2 = sha512pair(keySalt, BLK_INTEGRITY2).slice(0, 16);
     return Promise.all([
-      aesCbcRaw(secret, iv1, hmacSalt),
-      hmac512(hmacSalt, pkg)
+      iv16(keySalt, BLK_INTEGRITY1).then(function (iv1) { return aesCbcRaw(secret, iv1, hmacSalt); }),
+      hmac512(hmacSalt, pkg),
+      iv16(keySalt, BLK_INTEGRITY2)
     ]).then(function (r) {
-      return aesCbcRaw(secret, iv2, r[1]).then(function (encVal) {
+      return aesCbcRaw(secret, r[2], r[1]).then(function (encVal) {
         return { key: r[0], value: encVal };
       });
     });
@@ -344,8 +334,7 @@
   }
 
   /* ---------- публичный API ---------- */
-  function encrypt(zipBytes, password, opts) {
-    if (!S) return Promise.reject(new Error('SHA-512 недоступен'));
+  async function encrypt(zipBytes, password, opts) {
     if (!global.crypto || !global.crypto.subtle) return Promise.reject(new Error('WebCrypto недоступен'));
     var zip = zipBytes instanceof Uint8Array ? zipBytes : new Uint8Array(zipBytes);
     var spin = (opts && opts.spin) || 100000;
@@ -354,11 +343,11 @@
     var verifier = rand(16);
     var secret = rand(32);
 
-    var h = spinHash(String(password), pwSalt, spin);
-    var key1 = deriveKey(h, BLK_VERIFIER_INPUT);
-    var key2 = deriveKey(h, BLK_VERIFIER_HASH);
-    var key3 = deriveKey(h, BLK_KEY_VALUE);
-    var verifierHash = sha512(verifier);
+    var h = await spinHash(String(password), pwSalt, spin);
+    var key1 = await deriveKey(h, BLK_VERIFIER_INPUT);
+    var key2 = await deriveKey(h, BLK_VERIFIER_HASH);
+    var key3 = await deriveKey(h, BLK_KEY_VALUE);
+    var verifierHash = await sha512(verifier);
 
     return Promise.all([
       aesCbcRaw(key1, pwSalt, verifier),
