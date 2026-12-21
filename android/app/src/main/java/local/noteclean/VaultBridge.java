@@ -187,19 +187,19 @@ public class VaultBridge {
         activity.ble().stop();
     }
 
-    /** Скриншоты и запись экрана (запрос №10): true — разрешить (снять FLAG_SECURE). */
+    /** Скриншоты и запись экрана: true — разрешить (снять FLAG_SECURE). */
     @android.webkit.JavascriptInterface
     public void setCapture(boolean on) {
         activity.setCaptureAllowed(on);
     }
 
-    /** Автоблокировка (запрос №24): секунды бездействия/фона; 0 — никогда. */
+    /** Автоблокировка: секунды бездействия/фона; 0 — никогда. */
     @android.webkit.JavascriptInterface
     public void setAutolock(int sec) {
         activity.setAutolockSec(sec);
     }
 
-    /* ---------- биометрия (запросы №22, №30, №34) ----------
+    /* ---------- биометрия ----------
      * Привязка своя на каждый профиль (profileId): WebView ищет метод
      * JavascriptInterface по имени И числу аргументов, поэтому JS обязан
      * передавать ровно столько аргументов, сколько объявлено здесь. */

@@ -11,7 +11,7 @@
   var running = false;
   var engine = null;
 
-  /* запрос №20: любое ожидание связи ограничено — иначе телефон «висит»
+  /* любое ожидание связи ограничено — иначе телефон «висит»
    * в бесконечном подключении и не показывает ошибку. */
   function withTimeout(p, ms, msg) {
     return new Promise(function (res, rej) {

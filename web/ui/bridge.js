@@ -87,7 +87,7 @@
   B.list = function () { return impl.list(); };
   B.remove = function (name) { return impl.remove(name); };
 
-  /* Разрешить/запретить скриншоты и запись экрана (запрос №10, только Android).
+  /* Разрешить/запретить скриншоты и запись экрана (только Android).
    * По умолчанию запрещено — FLAG_SECURE снят по явному решению пользователя. */
   B.setCapture = function (allow) {
     if (B.platform === 'android' && global.ncAndroid && global.ncAndroid.setCapture) {
@@ -97,7 +97,7 @@
     return false;
   };
 
-  /* Автоблокировка (запрос №24): одно значение управляет и бездействием,
+  /* Автоблокировка: одно значение управляет и бездействием,
    * и блокировкой после сворачивания на Android. */
   B.setAutolock = function (sec) {
     if (B.platform === 'android' && global.ncAndroid && global.ncAndroid.setAutolock) {
@@ -105,7 +105,7 @@
     }
   };
 
-  /* ============ Биометрия (запросы №22, №30, №34, только Android) ============
+  /* ============ Биометрия (только Android) ============
    * Java шифрует пароль профиля ключом Android Keystore (user-auth bound)
    * и расшифровывает его после успешного отпечатка/лица. Привязка — СВОЯ
    * на каждый профиль (profileId): у нескольких профилей они не перетирают

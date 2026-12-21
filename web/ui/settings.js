@@ -37,7 +37,7 @@
     var overheadPct = st.plain ? ((st.enc - st.plain) / st.plain * 100).toFixed(1) : '0';
     box.innerHTML = '';
     [
-      ['Записей', st.records, 'Всего зашифрованных кадров в файле хранилища: заметки, узлы, цепочки и настройки вместе'],
+      ['Записей', st.records, 'Всего зашифрованных кадров в файле хранилища: заметки, узлы, таблицы и настройки вместе'],
       ['Данные (чистые)', fmtBytes(st.plain), 'Сколько места занимают данные до шифрования (открытый размер)'],
       ['Файл (зашифровано)', fmtBytes(st.enc), 'Сколько занимает сам файл vault.nce на диске — уже с шифрованием'],
       ['Накладные расходы', (overheadPct > 0 ? '+' : '') + overheadPct + '%', 'Прирост размера из-за шифрования: 36 байт на каждую запись (nonce + тег + номер)'],
@@ -84,7 +84,7 @@
     if (btn) btn.textContent = nopw ? 'Установить пароль' : 'Сменить пароль';
   }
 
-  /* Панель биометрии Android (запросы №22, №34): статус и переключатель —
+  /* Панель биометрии Android: статус и переключатель —
    * строго по ТЕКУЩЕМУ профилю. У профиля без пароля вход по биометрии
    * не нужен (и старый auto-ключ тоже: он и так открывается без пароля). */
   function renderBioPanel() {
@@ -158,7 +158,7 @@
 
     App.confirm('Сменить пароль?',
       'Данные будут перешифрованы новым ключом. Старый пароль перестанет работать сразу. ' +
-      'Заметки, паутина, цепочки и журнал сохранятся.', false).then(function (ok) {
+      'Заметки, паутины, таблицы и журнал сохранятся.', false).then(function (ok) {
       if (!ok) return;
 
       $('st-apply-sec').disabled = true;
@@ -183,7 +183,7 @@
         return App.setNoPassword(false);
       }).then(function () {
         /* пароль профиля изменился — привязка биометрии к прежнему паролю
-         * этого профиля больше не подходит: сбрасываем её (запрос №34).
+         * этого профиля больше не подходит: сбрасываем её.
          * Привязки других профилей не трогаем — они хранятся отдельно. */
         if (!NC.bridge.bio) return false;
         return NC.bridge.bio.status(App.profileId).then(function (st) {
@@ -342,7 +342,7 @@
             return App.pwForget(App.profileId);
           }).then(function () {
             /* импорт заменил хранилище — прежняя привязка биометрии к старому
-             * паролю этого профиля больше не подходит (запрос №34) */
+             * паролю этого профиля больше не подходит */
             if (!NC.bridge.bio) return null;
             return NC.bridge.bio.disable(App.profileId).then(function () {
               if (App.store) App.store.set('bioEnabled', 0);
@@ -380,7 +380,7 @@
     App.logAction('Автоблокировка: ' + autolockLabel(sec));
   }
 
-  /* ============ журнал действий (запрос №5) ============ */
+  /* ============ журнал действий ============ */
   function fmtLogTime(ts) {
     var d = new Date(ts || 0);
     var p = function (x) { return x < 10 ? '0' + x : '' + x; };
@@ -420,7 +420,7 @@
     var body = document.createElement('div');
     body.innerHTML =
       '<p>Профиль <b id="del-name"></b> будет удалён <b>безвозвратно</b>: хранилище, заметки, ' +
-      'узлы паутины, цепочки и доверенные устройства. Остальные профили не пострадают.</p>' +
+      'узлы паутины, таблицы и доверенные устройства. Остальные профили не пострадают.</p>' +
       '<label id="del-pw-row">Пароль профиля <span class="muted">(подтверждение)</span>' +
       '<input type="password" id="del-pw" autocomplete="current-password" spellcheck="false" autocapitalize="off" autocorrect="off"></label>' +
       '<div id="del-kf-row" class="hidden"><label>Файл-ключ<input type="file" id="del-kf"></label></div>' +
@@ -855,7 +855,7 @@
     $('st-apply-sec').onclick = applySecurity;
     if ($('st-new-pw')) $('st-new-pw').oninput = updatePwStrength;
     if ($('st-new-pw2')) $('st-new-pw2').oninput = updatePwStrength;
-    /* Enter в полях панелей нажимает «Сохранить»/«Применить» (запрос №1) */
+    /* Enter в полях панелей нажимает «Сохранить»/«Применить» */
     function enterClick(sel, btnSel) {
       var el = $(sel);
       if (!el) return;
@@ -896,7 +896,8 @@
     $('st-autolock-custom').onchange = applyCustomAutolock;
     $('st-autolock-custom').onkeydown = function (e) { if (e.key === 'Enter') applyCustomAutolock(); };
 
-    /* размер карточек заметок на Android (запрос №25) */
+    /* размер карточек заметок на Android */
+    $('st-theme').onchange = function () { App.applyTheme(this.value); };
     $('st-card-size').onchange = function () {
       App.setCardSize(this.value);
       App.save(true);
@@ -904,7 +905,7 @@
       App.logAction('Размер карточек: ' + this.value);
     };
 
-    /* язык интерфейса RU/ENG (запрос №21) */
+    /* язык интерфейса RU/ENG */
     $('st-lang').onchange = function () {
       NC.i18n.apply(this.value);
       try { App.store.set('lang', this.value); App.save(); } catch (e) { /* ignore */ }
@@ -920,7 +921,7 @@
       App.toast(on ? 'Подтверждение ссылок включено' : 'Подтверждение ссылок выключено', 'ok');
     };
 
-    /* вход по биометрии (запросы №22, №34, Android): привязка своя на профиль */
+    /* вход по биометрии (Android): привязка своя на профиль */
     $('st-bio').onchange = function () {
       var cb = this;
       if (!NC.bridge.bio) { cb.checked = false; return; }
@@ -1003,7 +1004,7 @@
       void m;
     };
 
-    /* скриншоты/запись экрана: панель показывает render() только на Android (запрос №10) */
+    /* скриншоты/запись экрана: панель показывает render() только на Android */
     $('st-capture').onchange = function () {
       var on = this.checked;
       App.store.set('allowCapture', on ? 1 : 0);
@@ -1059,7 +1060,7 @@
       deleteProfileModal();
     };
 
-    /* журнал действий: вкл/выкл и очистка (запрос №5) */
+    /* журнал действий: вкл/выкл и очистка */
     $('st-log-on').onchange = function () {
       var on = this.checked;
       App.store.set('actionLogOn', on ? 1 : 0);
@@ -1103,6 +1104,8 @@
       $('st-autolock-custom-row').classList.toggle('hidden', isPreset);
       if (!isPreset) $('st-autolock-custom').value = Math.max(1, Math.round(sec / 60));
       if ($('st-card-size')) $('st-card-size').value = App.store.get('cardSize', 'medium');
+      $('st-theme').value = document.body.getAttribute('data-theme') || '';
+      $('st-theme-row').classList.toggle('hidden', NC.bridge.platform === 'android');
       if ($('st-lang')) $('st-lang').value = (NC.i18n && NC.i18n.lang) || 'ru';
       if ($('st-link-confirm')) {
         var lc = !!App.store.get('linkConfirm', 1);

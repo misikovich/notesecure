@@ -19,7 +19,7 @@
   };
 
   var cv, ctx, dpr = 1;
-  var FONT = "'Segoe UI', system-ui, sans-serif";
+  var FONT = '"Plex Sans", "Segoe UI", system-ui, sans-serif';
   var cam = { x: 0, y: 0, scale: 1 };
   var nodes = [], edges = [];   /*рабочие копии с физикой */
   var byId = {};
@@ -362,24 +362,48 @@
     return 11 + Math.min(9, degree(n.id) * 1.4);
   }
 
-  /* Фон канваса берётся из CSS (--graph-bg): так рисунок совпадает с фоном
-   * приложения на любой платформе (на Android действует палитра Keep). */
-  var BG = '#171717', BGkey = null;
-  function readBg() {
-    var key = (document.body && document.body.className) || '';
-    if (key === BGkey) return;          /* перечитываем только при смене класса */
-    BGkey = key;
-    var v = '';
-    try { v = getComputedStyle(document.body).getPropertyValue('--graph-bg').trim(); } catch (e) { v = ''; }
-    BG = v || '#171717';
+  /* Палитра из CSS: фон, нити, подписи, акцент (выделение и найденный путь)
+   * и цвет каждого типа узла. Перечитывается при смене темы/платформы. */
+  var P = null, Pkey = null;
+  var KINDS = ['person', 'place', 'event', 'document', 'note', 'other'];
+  function readPalette() {
+    var b = document.body;
+    var key = (b && (b.className + '|' + (b.getAttribute('data-theme') || ''))) +
+      '|' + (global.matchMedia && global.matchMedia('(prefers-color-scheme: light)').matches);
+    if (P && key === Pkey) return;
+    Pkey = key;
+    var cs = getComputedStyle(b);
+    function v(name, def) { return (cs.getPropertyValue(name) || '').trim() || def; }
+    P = {
+      bg: v('--graph-bg', '#111216'),
+      line: v('--graph-line', '#3b3e47'),
+      label: v('--graph-label', '#c9c7c1'),
+      muted: v('--muted', '#84868e'),
+      fg: v('--fg', '#ece9e2'),
+      accent: v('--accent', '#f26b4f'),
+      plate: v('--graph-bg', '#111216'),
+      kind: {}
+    };
+    KINDS.forEach(function (k) { P.kind[k] = v('--kind-' + k, P.muted); });
+  }
+  function kindColor(n) { return P.kind[n.kind] || P.kind.other; }
+  function alpha(hex, a) {
+    var m = /^#([0-9a-f]{6})$/i.exec(hex);
+    if (!m) return hex;
+    var x = parseInt(m[1], 16);
+    return 'rgba(' + (x >> 16 & 255) + ',' + (x >> 8 & 255) + ',' + (x & 255) + ',' + a + ')';
   }
 
   function draw() {
     if (!ctx) return;
     var w = cv.width / dpr, h = cv.height / dpr;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    readBg();
-    ctx.fillStyle = BG;
+    readPalette();
+    var empty = $('g-empty');
+    if (empty) empty.classList.toggle('hidden', nodes.length > 0);
+    var legend = document.querySelector('.graph-legend');
+    if (legend) legend.classList.toggle('hidden', !nodes.length);
+    ctx.fillStyle = P.bg;
     ctx.fillRect(0, 0, w, h);
     ctx.save();
     ctx.translate(cam.x, cam.y);
@@ -408,8 +432,8 @@
       ctx.moveTo(x1, y1);
       ctx.bezierCurveTo(x1 + dx, y1, x2 - dx, y2, x2, y2);
       ctx.lineWidth = (onPath ? 2.4 : 1.2) * inv;
-      ctx.globalAlpha = dim ? 0.10 : onPath ? 0.95 : 0.42;
-      ctx.strokeStyle = onPath ? '#60CDFF' : '#5A5A5A';
+      ctx.globalAlpha = dim ? 0.15 : 1;
+      ctx.strokeStyle = onPath ? P.accent : P.line;
       ctx.stroke();
       ctx.globalAlpha = 1;
       /* подпись связи — только у выделенного/найденного пути (как в референсе
@@ -421,9 +445,9 @@
         ctx.font = (10.5 * inv) + 'px ' + FONT;
         ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
         var tw = ctx.measureText(e.rel).width;
-        ctx.fillStyle = 'rgba(23,23,23,.9)';
+        ctx.fillStyle = P.plate;
         ctx.fillRect(mx - tw / 2 - 3 * inv, my - 7 * inv, tw + 6 * inv, 13 * inv);
-        ctx.fillStyle = onPath ? '#60CDFF' : '#8A8A8A';
+        ctx.fillStyle = onPath ? P.accent : P.muted;
         ctx.fillText(e.rel, mx, my);
       }
     });
@@ -440,8 +464,7 @@
       if (isSel || isLink || matched) {
         ctx.beginPath();
         ctx.arc(n.x, n.y, TREE_R + 4.5 * inv, 0, Math.PI * 2);
-        ctx.fillStyle = isSel ? 'rgba(96,205,255,.20)'
-          : isLink ? 'rgba(199,146,234,.24)' : 'rgba(255,255,255,.10)';
+        ctx.fillStyle = isSel || isLink ? alpha(P.accent, 0.22) : alpha(P.fg, 0.10);
         ctx.fill();
       }
       ctx.globalAlpha = dim ? 0.22 : 1;
@@ -449,12 +472,13 @@
        * цвет появляется только у выделенного/наведённого) */
       ctx.beginPath();
       ctx.arc(n.x, n.y, TREE_R, 0, Math.PI * 2);
-      ctx.fillStyle = BG;
+      ctx.fillStyle = kindColor(n);
       ctx.fill();
-      ctx.lineWidth = (isSel ? 2.2 : isHover ? 2 : 1.5) * inv;
-      ctx.strokeStyle = isLink ? '#C792EA' : isSel ? '#60CDFF'
-        : isHover ? '#C9CFDB' : '#6E7684';
-      ctx.stroke();
+      if (isSel || isLink || isHover) {
+        ctx.lineWidth = 2 * inv;
+        ctx.strokeStyle = isSel || isLink ? P.accent : P.fg;
+        ctx.stroke();
+      }
       ctx.globalAlpha = 1;
 
       /* подпись слева от кружка */
@@ -462,8 +486,7 @@
         ctx.font = (isSel || isHover ? '600 ' : '') + '12px ' + FONT;
         ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
         var lx = n.x - TREE_R - 7 * inv;
-        ctx.fillStyle = dim ? 'rgba(154,163,184,.40)'
-          : isSel || isHover ? '#FFFFFF' : matched ? '#60CDFF' : '#D0D0D0';
+        ctx.fillStyle = dim ? alpha(P.muted, 0.5) : isSel || isHover || matched ? P.fg : P.label;
         ctx.fillText(n.label || '', lx, n.y);
       }
 
@@ -473,10 +496,10 @@
         var tr = 4.6 * inv;
         ctx.beginPath();
         ctx.arc(tx, ty, tr, 0, Math.PI * 2);
-        ctx.fillStyle = BG;
+        ctx.fillStyle = P.bg;
         ctx.fill();
         ctx.lineWidth = 1.3 * inv;
-        ctx.strokeStyle = isHover || isSel ? '#60CDFF' : '#7A7A7A';
+        ctx.strokeStyle = isHover || isSel ? P.fg : P.muted;
         ctx.stroke();
         ctx.beginPath();
         ctx.moveTo(tx - tr * 0.55, ty); ctx.lineTo(tx + tr * 0.55, ty);
@@ -504,9 +527,10 @@
       ctx.beginPath();
       ctx.moveTo(a.x, a.y);
       ctx.quadraticCurveTo(cx, cy, b.x, b.y);
-      ctx.lineWidth = (onPath ? 2.6 : 1.3) * inv;
-      ctx.globalAlpha = dim ? 0.14 : onPath ? 0.95 : 0.45;
-      ctx.strokeStyle = onPath ? '#60CDFF' : '#5D6675';
+      var touch = selected && (e.from === selected || e.to === selected);
+      ctx.lineWidth = (onPath ? 2.6 : touch ? 1.8 : 1.3) * inv;
+      ctx.globalAlpha = dim ? 0.15 : 1;
+      ctx.strokeStyle = onPath || touch ? P.accent : P.line;
       ctx.stroke();
       ctx.globalAlpha = 1;
       /* подпись связи — только у выделенного/найденного пути */
@@ -518,9 +542,9 @@
         ctx.font = (11 * inv) + 'px ' + FONT;
         ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
         var tw = ctx.measureText(e.rel).width;
-        ctx.fillStyle = 'rgba(26,26,26,.88)';
+        ctx.fillStyle = P.plate;
         ctx.fillRect(mx - tw / 2 - 3 * inv, my - 8 * inv, tw + 6 * inv, 14 * inv);
-        ctx.fillStyle = onPath ? '#60CDFF' : '#9AA3B2';
+        ctx.fillStyle = onPath ? P.accent : P.muted;
         ctx.fillText(e.rel, mx, my);
       }
     });
@@ -536,21 +560,26 @@
       /* выделение: внешнее кольцо */
       if (matched || isSel || isLink) {
         ctx.beginPath();
-        ctx.arc(n.x, n.y, r + 7 * inv, 0, Math.PI * 2);
-        ctx.fillStyle = isSel ? 'rgba(96,205,255,.22)'
-          : isLink ? 'rgba(199,146,234,.26)' : 'rgba(255,255,255,.12)';
+        ctx.arc(n.x, n.y, r + 6 * inv, 0, Math.PI * 2);
+        ctx.fillStyle = isSel || isLink ? alpha(P.accent, 0.2) : alpha(P.fg, 0.10);
         ctx.fill();
       }
       ctx.globalAlpha = dim ? 0.25 : 1;
-      /* тело: тёмная заливка + тонкое нейтральное кольцо (единый вид) */
+      /* тело: заливка цветом типа на фоне холста, кольцо и ядро того же цвета */
+      var kc = kindColor(n);
       ctx.beginPath();
       ctx.arc(n.x, n.y, r, 0, Math.PI * 2);
-      ctx.fillStyle = BG;
+      ctx.fillStyle = P.bg;
       ctx.fill();
-      ctx.lineWidth = (isSel ? 2.4 : isHover ? 2 : 1.5) * inv;
-      ctx.strokeStyle = isLink ? '#C792EA' : isSel ? '#60CDFF'
-        : isHover ? '#C9CFDB' : '#6E7684';
+      ctx.fillStyle = alpha(kc, 0.16);
+      ctx.fill();
+      ctx.lineWidth = (isSel || isLink ? 2.4 : isHover ? 2 : 1.5) * inv;
+      ctx.strokeStyle = isSel || isLink ? P.accent : kc;
       ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(n.x, n.y, Math.max(2.5, r * 0.32), 0, Math.PI * 2);
+      ctx.fillStyle = kc;
+      ctx.fill();
       ctx.globalAlpha = 1;
 
       /* подпись справа от узла */
@@ -568,14 +597,13 @@
         }
         var tw = ctx.measureText(label).width;
         if (lx + tw > (w - cam.x) / cam.scale) { ctx.textAlign = 'right'; lx = n.x - r - 6 * inv; }
-        if (cam.scale < 0.85) {  /* тёмная подложка, чтобы читалось на любой плотности */
-          ctx.fillStyle = 'rgba(20,20,20,.78)';
+        if (cam.scale < 0.85) {  /* подложка, чтобы читалось на любой плотности */
+          ctx.fillStyle = alpha(P.bg, 0.8);
           var pad = 3 * inv;
           if (ctx.textAlign === 'left') ctx.fillRect(lx - pad, ly - 8 * inv, tw + pad * 2, 16 * inv);
           else ctx.fillRect(lx - tw - pad, ly - 8 * inv, tw + pad * 2, 16 * inv);
         }
-        ctx.fillStyle = dim ? 'rgba(154,163,184,.45)'
-          : isSel || isHover ? '#FFFFFF' : matched ? '#60CDFF' : '#D6D6D6';
+        ctx.fillStyle = dim ? alpha(P.muted, 0.5) : isSel || isHover || matched ? P.fg : P.label;
         ctx.fillText(label, lx, ly);
       }
     });
@@ -874,10 +902,17 @@
       minX = Math.min(minX, n.x); maxX = Math.max(maxX, n.x);
       minY = Math.min(minY, n.y); maxY = Math.max(maxY, n.y);
     });
-    var pad = 80;
-    var w = (maxX - minX) + pad * 2, h = (maxY - minY) + pad * 2;
-    var cw = cv.clientWidth, ch = cv.clientHeight;
-    cam.scale = Math.min(1.5, Math.max(0.15, Math.min(cw / w, ch / h)));
+    /* поля в экранных пикселях: по горизонтали хватает на самую длинную подпись */
+    ctx.font = '12px ' + FONT;
+    var lw = 0;
+    nodes.forEach(function (n) { lw = Math.max(lw, ctx.measureText(n.label || '').width); });
+    var cw = cv.clientWidth, ch = cv.clientHeight, padY = 64, scale = 1;
+    for (var i = 0; i < 2; i++) {  /* подписи масштабируются вместе с холстом */
+      var padX = Math.min(cw / 3, Math.max(64, lw * scale + 32));
+      var sx = (cw - padX * 2) / Math.max(1, maxX - minX), sy = (ch - padY * 2) / Math.max(1, maxY - minY);
+      scale = Math.min(1.5, Math.max(0.15, Math.min(sx, sy)));
+    }
+    cam.scale = scale;
     cam.x = cw / 2 - ((minX + maxX) / 2) * cam.scale;
     cam.y = ch / 2 - ((minY + maxY) / 2) * cam.scale;
     draw();
@@ -1024,6 +1059,7 @@
       draw();
     };
     $('g-fit').onclick = fit;
+    $('g-empty-add').onclick = function () { $('g-add').click(); };
     $('graph-search').oninput = function () {
       searchQ = this.value.trim();
       renderResults(searchQ);
@@ -1052,7 +1088,7 @@
       if (!inside || !t.closest('#g-ctx')) hideCtx();
     });
     $('gi-close').onclick = closeInspector;
-    /* Enter в «Название» сохраняет узел (запрос №1) */
+    /* Enter в «Название» сохраняет узел */
     $('gi-label').onkeydown = function (e) {
       if (e.key === 'Enter' && !e.defaultPrevented) { e.preventDefault(); $('gi-save').click(); }
     };
@@ -1085,7 +1121,7 @@
       pathMode = selected;
       $('g-mode').textContent = 'Кликните узел-цель для поиска пути (Esc — отмена)';
     };
-    /* ============ горячие клавиши паутины (запрос №7) ============ */
+    /* ============ горячие клавиши паутины ============ */
     function typingTarget(e) {
       var t = e.target;
       if (!t) return true;

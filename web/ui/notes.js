@@ -58,12 +58,12 @@
       tagBox.appendChild(el);
     });
 
-    $('trash-count').textContent = '(' + store.listTrash().length + ')';
+    $('trash-count').textContent = String(store.listTrash().length || '');
     $('folder-trash').classList.toggle('primary', state.folder === '__trash__');
     $('folder-trash').classList.toggle('ghost', state.folder !== '__trash__');
-    /* архив заметок (запрос №17) */
+    /* архив заметок */
     var ac = $('archive-count');
-    if (ac) ac.textContent = '(' + store.listArchive().length + ')';
+    if (ac) ac.textContent = String(store.listArchive().length || '');
     var fa = $('folder-archive');
     if (fa) {
       fa.classList.toggle('primary', state.folder === '__archive__');
@@ -101,6 +101,20 @@
     return '';
   }
 
+  /* Дата в карточке: время для сегодняшних, «12 мар» в этом году, иначе дд.мм.гг. */
+  function shortDate(ms) {
+    if (!ms) return '';
+    var dt = new Date(ms), now = new Date();
+    var loc = NC.i18n && NC.i18n.lang === 'en' ? 'en-GB' : 'ru-RU';
+    if (dt.toDateString() === now.toDateString()) {
+      return dt.toLocaleTimeString(loc, { hour: '2-digit', minute: '2-digit' });
+    }
+    if (dt.getFullYear() === now.getFullYear()) {
+      return dt.toLocaleDateString(loc, { day: 'numeric', month: 'short' }).replace('.', '');
+    }
+    return dt.toLocaleDateString(loc, { day: '2-digit', month: '2-digit', year: '2-digit' });
+  }
+
   function renderList() {
     var box = $('note-cards');
     box.innerHTML = '';
@@ -108,16 +122,22 @@
     $('notes-empty').classList.toggle('hidden', list.length > 0);
     list.forEach(function (n) {
       var el = document.createElement('div');
-      el.className = 'note-card' + (state.openId === n.id ? ' active' : '');
+      el.className = 'note-card' + (state.openId === n.id ? ' active' : '') + (n.pinned ? ' pinned' : '');
       el.setAttribute('data-id', n.id);
       var t = document.createElement('div');
       t.className = 't';
+      var tt = document.createElement('span');
+      tt.className = 'tt';
+      var d = document.createElement('span');
+      d.className = 'd';
+      d.textContent = shortDate(n.ts || n.created);
       /* Запросы №26/№31: в карточке всегда есть заголовок и следующая строка.
        * Если заголовка нет, его роль играет первая строка текста (жирным),
        * а превью — строки после неё. */
       var hasTitle = !!(n.title && n.title.trim());
       var fallback = firstLine(n.body).slice(0, 60) || '(без заголовка)';
-      t.textContent = (n.pinned ? '▪ ' : '') + (hasTitle ? n.title : fallback);
+      tt.textContent = hasTitle ? n.title : fallback;
+      t.appendChild(tt); t.appendChild(d);
       var x = document.createElement('div');
       x.className = 'x';
       x.textContent = hasTitle ? previewLine(n.body) : textAfterFirstLine(n.body);
@@ -188,7 +208,7 @@
     });
   }
 
-  /* Открыть архив (длинный свайп сверху вниз, запрос №17) */
+  /* Открыть архив (длинный свайп сверху вниз) */
   function openArchive() {
     state.folder = '__archive__'; state.tag = null; state.openId = null;
     document.body.classList.remove('editing');
@@ -245,11 +265,11 @@
     if ($('note-tags') && document.activeElement !== $('note-tags')) $('note-tags').value = (n.tags || []).join(', ');
     if ($('note-folder') && document.activeElement !== $('note-folder')) $('note-folder').value = n.folder || '';
     $('note-pin').classList.toggle('primary', !!n.pinned);
-    $('note-meta').textContent = 'Изменено: ' + new Date(n.ts || n.created).toLocaleString('ru-RU') +
+    $('note-meta').textContent = 'Изменено: ' + new Date(n.ts || n.created).toLocaleString(NC.i18n && NC.i18n.lang === 'en' ? 'en-GB' : 'ru-RU') +
       ' · версия ' + (n.v || 1) + (n.conf ? ' · копия при конфликте' : '');
     $('note-md').classList.toggle('hidden', !state.preview);
     $('note-body').classList.toggle('hidden', state.preview);
-    /* в предпросмотре тулбар форматирования не нужен (запрос №4) */
+    /* в предпросмотре тулбар форматирования не нужен */
     $('note-fmt').classList.toggle('hidden', state.preview);
     if (state.preview) $('note-md').innerHTML = NC.md.render(n.body || '', n.att);
     var dl = $('dl-folders');
@@ -297,7 +317,7 @@
     if (silent) { App.save(); renderList(); renderFolders(); }
   }
 
-  /* ============ вставка фото (запрос №8) ============
+  /* ============ вставка фото ============
    * Картинка в textarea вставляется как `![имя · mime](nc-att:ID)`,
    * а само изображение (base64) сохраняется в n.att[ID] = {n, m, d}.
    *_LIMIT: сторона > 4096 px или dataURL > 2 МБ → сжатие canvas → JPEG 0.85–0.5.
@@ -381,18 +401,30 @@
     App.logAction('Создана заметка');
   }
 
+  /* В корзину без подтверждения: действие обратимо, поэтому вместо вопроса
+   * «вы уверены?» — тост с «Отменить» на несколько секунд. */
   function deleteNote() {
     if (!state.openId) return;
-    App.confirm('В корзину?', 'Заметку можно восстановить из корзины.').then(function (ok) {
-      if (!ok) return;
-      App.store.deleteNote(state.openId);
+    commit(false);
+    var id = state.openId;
+    App.store.deleteNote(id);
+    App.save(true);
+    state.openId = null;
+    document.body.classList.remove('editing');
+    renderList(); renderEditor(); renderFolders();
+    App.logAction('Заметка перемещена в корзину');
+    App.toast('Заметка в корзине', null, { label: 'Отменить', onClick: function () {
+      if (!App.store) return;
+      App.store.restoreNote(id);
       App.save(true);
-      state.openId = null;
-      document.body.classList.remove('editing');
-      renderList(); renderEditor(); renderFolders();
-      App.toast('Заметка перемещена в корзину');
-      App.logAction('Заметка перемещена в корзину');
-    });
+      openNote(id);
+    } });
+  }
+
+  function openNote(id) {
+    state.openId = id;
+    document.body.classList.add('editing');
+    renderList(); renderEditor(); renderFolders();
   }
 
   function closeEditor() {
@@ -411,8 +443,13 @@
     document.body.classList.remove('editing');
     state.openId = null;
     renderList(); renderEditor(); renderFolders();
-    App.toast('Заметка перемещена в архив', 'ok');
     App.logAction('Заметка перемещена в архив');
+    App.toast('Заметка в архиве', null, { label: 'Отменить', onClick: function () {
+      if (!App.store) return;
+      App.store.unarchiveNote(id);
+      App.save(true);
+      openNote(id);
+    } });
   }
 
   /* ============ регистрация ============ */
@@ -428,7 +465,7 @@
       state.openId = null; state.preview = false;
       document.body.classList.remove('editing');
     },
-    handleBack: function () { /* запрос №23: «Назад» из заметки → к списку */
+    handleBack: function () { /* «Назад» из заметки → к списку */
       if (document.body.classList.contains('editing') || state.openId) {
         closeEditor();
         return true;
@@ -681,7 +718,7 @@
       state.q = this.value.trim();
       renderList();
     };
-    /* Enter в поиске открывает первую найденную заметку (запрос №1) */
+    /* Enter в поиске открывает первую найденную заметку */
     $('notes-search').onkeydown = function (e) {
       if (e.key !== 'Enter' || e.defaultPrevented) return;
       var first = $('note-cards').querySelector('.note-card');
@@ -716,7 +753,7 @@
       renderEditor();
     };
 
-    /* ---------- форматирование текста (запрос №4) ----------
+    /* ---------- форматирование текста ----------
      * Тулбар над текстом (как в Word) + контекст-меню по правому клику
      * на выделении. Операции — NC.fmt (Markdown-маркеры), после каждой
      * диспатчится 'input' → обычное автосохранение заметки. */
@@ -736,7 +773,7 @@
       }
     });
 
-    /* вставка выбранного файла изображения (запрос №8) */
+    /* вставка выбранного файла изображения */
     $('note-img-file').addEventListener('change', function () {
       var f = this.files[0];
       if (!f) return;
@@ -906,7 +943,7 @@
       if (e.key === 'Escape') hideFmtCtx();
     });
 
-    /* ============ архив: длинный свайп сверху вниз (запрос №17) ============
+    /* ============ архив: длинный свайп сверху вниз ============
      * Старт у верхней кромки экрана (≤ 48 px + --safe-top), ведём вниз
      * ≥ 100 px не дольше 900 мс. Работает мышью и пальцем. */
     var sw = null;

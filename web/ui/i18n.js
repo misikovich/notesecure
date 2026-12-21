@@ -1,4 +1,4 @@
-/* NoteClean UI — i18n.js (запрос №21: выбор RU/ENG)
+/* NoteClean UI — i18n.js: выбор RU/ENG
  *
  * Полная локализация интерфейса: словарь точных строк + правила для
  * строк, собранных из частей (тосты, журнал, ошибки, счётчики).
@@ -19,6 +19,75 @@
 
   /* ==================== словарь RU → EN ==================== */
   var EN = {
+    /* ---------- 2.0 ---------- */
+    'Столбец': 'Column',
+    'Строка': 'Row',
+    'Создать таблицу': 'Create table',
+    'Новый': 'New',
+    'Устройство не выбрано. Включите синхронизацию на телефоне и повторите — или нажмите «Показать все Bluetooth-устройства».':
+      'No device selected. Enable sync on the phone and try again — or press “Show all Bluetooth devices”.',
+    'Это устройство не поддерживает NoteClean — выберите NoteClean в списке':
+      'This device does not support NoteClean — choose NoteClean in the list',
+    'Устройство не выбрано. Включите «Передать профиль» на телефоне и повторите поиск — или нажмите «Показать все устройства».':
+      'No device selected. Enable “Transfer profile” on the phone and search again — or press “Show all devices”.',
+    'Устройство NoteClean не найдено. Проверьте, что на телефоне открыт раздел «Синхронизация» и нажата кнопка «Передать профиль».':
+      'No NoteClean device found. Check that the “Sync” section is open on the phone and the “Transfer profile” button is pressed.',
+    'На нём откройте Настройки → Синхронизация → «Передать профиль». После этого нажмите «Найти устройство».':
+      'On it, open Settings → Sync → “Transfer profile”. Then press “Find device”.',
+    'Данные будут перешифрованы новым ключом. Старый пароль перестанет работать сразу. Заметки, паутины, таблицы и журнал сохранятся.':
+      'Data will be re-encrypted with a new key. The old password will stop working immediately. Notes, webs, tables and the log are kept.',
+    'Файл копии сохраняет шифрование, но пароль у профиля не задан — копию можно открыть без пароля. Импорт заменит текущее хранилище. На Android сохраняется в Download/NoteClean (приложение «Файлы» → Загрузки → NoteClean), на Windows — в data/exports рядом с exe.':
+      'The backup keeps encryption, but the profile has no password — the backup can be opened without one. Import will replace the current vault. On Android it is saved to Download/NoteClean (Files app → Downloads → NoteClean); on Windows — to data/exports next to the exe.',
+    'Файл копии сохраняет шифрование, но пароль у профиля не задан — копию можно открыть без пароля. Импорт заменит текущее хранилище. На Windows сохраняется в data/exports рядом с exe.':
+      'The backup keeps encryption, but the profile has no password — the backup can be opened without one. Import will replace the current vault. On Windows it is saved to data/exports next to the exe.',
+    'Файл копии полностью зашифрован — открывается только вашим паролем. На Windows сохраняется в data/exports рядом с exe.':
+      'The backup file is fully encrypted — it opens only with your password. On Windows it is saved to data/exports next to the exe.',
+    'Введите текущий пароль и дважды новый. Данные перешифровываются новым ключом (AES-256-GCM, ключ из пароля через Argon2id) — старый пароль перестанет работать. Заметки, паутины, таблицы и журнал сохранятся.':
+      'Enter the current password and the new one twice. Data is re-encrypted with a new key (AES-256-GCM, key derived from the password via Argon2id) — the old password will stop working. Notes, webs, tables and the log are kept.',
+    'Отпечаток/лицо разблокирует профиль без ввода пароля. Пароль хранится в зашифрованном виде в Android Keystore и защищён биометрией устройства.':
+      'A fingerprint/face unlocks the profile without entering the password. The password is stored encrypted in the Android Keystore and protected by the device biometrics.',
+    'По умолчанию запрещены: содержимое нельзя снять скриншотом и увидеть в списке недавних приложений. Включите, чтобы показать, как работает приложение.':
+      'Disabled by default: the content cannot be captured in a screenshot or seen in the recent apps list. Enable it to show how the app works.',
+    'Только типы действий и время — без текста заметок. Хранится в профиле, синхронизируется и шифруется вместе с ним.':
+      'Action types and time only — no note text. Stored in the profile, synced and encrypted with it.',
+    '». Удалить — стирает хранилище профиля насовсем (с подтверждением паролем). Остальные профили не затрагиваются.':
+      '”. Delete erases the profile vault permanently (with password confirmation). Other profiles are not affected.',
+    'Войти по синхронизации': 'Sign in via sync',
+    'Профиль уже есть на другом устройстве? Его можно передать по Bluetooth': 'Already have a profile on another device? Transfer it over Bluetooth',
+    'Есть резервная копия vault.nce? Хранилище восстановится из неё': 'Have a vault.nce backup? Restore the vault from it',
+    'AES-256-GCM, ключ из пароля через Argon2id. Без сети и телеметрии': 'AES-256-GCM, key derived with Argon2id. No network, no telemetry',
+    'NoteClean работает без сети и не собирает телеметрию. Шифрование AES-256-GCM, ключ из пароля — Argon2id (64 МиБ, t=3), при нехватке памяти — PBKDF2-SHA512 (600 000 итераций). Синхронизация только вручную, по Bluetooth LE; первое сопряжение подтверждается 8-символьным кодом.': 'NoteClean works offline and collects no telemetry. Encryption is AES-256-GCM; the key is derived from your password with Argon2id (64 MiB, t=3), or PBKDF2-SHA512 (600,000 iterations) when memory is short. Sync is manual only, over Bluetooth LE; the first pairing is confirmed with an 8-character code.',
+    'Новая': 'New',
+    'Здесь пока пусто': 'Nothing here yet',
+    'Добавьте человека, место или событие и свяжите их нитью': 'Add a person, place or event and tie them together',
+    'Первый узел': 'First node',
+    'Типы узлов': 'Node types',
+    'Паутина: отдельный граф со своими узлами и связями': 'Web: a separate graph with its own nodes and links',
+    'Тема': 'Theme',
+    'Как в системе': 'System',
+    'Тёмная': 'Dark',
+    'Светлая': 'Light',
+    'Ссылки из заметок открываются в системном браузере. Перед открытием показывается адрес ссылки.': 'Links in notes open in your system browser. The address is shown before opening.',
+    'Ссылка откроется в браузере:': 'The link will open in your browser:',
+    'Обратная связь: через Issues репозитория.': 'Feedback: via the repository’s Issues.',
+    'Авторы: Zентриzт, misikovich': 'Authors: Zентриzт, misikovich',
+    'Жирный (Ctrl+B)': 'Bold (Ctrl+B)',
+    'Курсив (Ctrl+I)': 'Italic (Ctrl+I)',
+    'Подчёркнутый (Ctrl+U)': 'Underline (Ctrl+U)',
+    'Выделение цветом (==текст==)': 'Highlight (==text==)',
+    'Регистр: ПРОПИСНЫЕ ↔ строчные (aA)': 'Case: UPPER ↔ lower (aA)',
+    'Ссылка [текст](адрес)': 'Link [text](url)',
+    'Блокировка вручную': 'Locked manually',
+    'Хранилище заблокировано (бездействие)': 'Vault locked after inactivity',
+    'Автоблокировка отключена.': 'Auto-lock is off.',
+    'Неверный пароль': 'Wrong password',
+    'буфер обмена недоступен': 'clipboard unavailable',
+    '/ или Ctrl+F': '/ or Ctrl+F',
+    '? или F1': '? or F1',
+    'Заметка в корзине': 'Note moved to trash',
+    'Заметка в архиве': 'Note archived',
+    'Отменить': 'Undo',
+    '(зацепка)': '(lead)',
     /* ---------- навигация и общие ---------- */
     'Заметки': 'Notes', 'Паутина': 'Web', 'Цепочки': 'Chains',
     'Синхронизация': 'Sync', 'Настройки': 'Settings', 'Заблокировать': 'Lock',
@@ -37,14 +106,11 @@
     'Зачёркнутый': 'Strikethrough', 'Заголовок': 'Heading',
     'Выделение цветом': 'Highlight', 'Регистр (aA)': 'Case (aA)',
     'Ссылка…': 'Link…', 'Очистить форматирование': 'Clear formatting',
-    'Вырезать': 'Cut', 'Копировать': 'Copy', 'Скопировать': 'Copy', 'Вставить': 'Paste',
+    'Вырезать': 'Cut','Скопировать': 'Copy', 'Вставить': 'Paste',
     'Вставить изображение…': 'Insert image…', 'Выделить всё': 'Select all',
     'Назад': 'Back', 'Открыть': 'Open',
     /* ---------- встроенный просмотрщик ссылок ---------- */
-    'Встроенный просмотрщик': 'Built-in viewer',
     'Открыть ссылку?': 'Open link?',
-    'Ссылка откроется во встроенном просмотрщике внутри приложения:':
-      'The link will open in the built-in viewer inside the app:',
     'Не удалось открыть ссылку': 'Could not open the link',
     'Ж': 'B', 'К': 'I', 'Ч': 'U', 'З': 'S',
 
@@ -60,14 +126,7 @@
     'Дополнительный файл-ключ (второй фактор)': 'Additional key file (second factor)',
     'Файл-ключ': 'Key file',
     'Создать хранилище': 'Create vault',
-    '⇄ Войти по синхронизации': '⇄ Sign in via sync',
     'Войти по импорту': 'Sign in by import',
-    'Уже есть профиль на другом устройстве? Передайте его по Bluetooth — пароль введёте здесь (если он у профиля есть).':
-      'Already have a profile on another device? Transfer it over Bluetooth — enter its password here (if it has one).',
-    'Есть резервная копия vault.nce? Выберите файл — хранилище восстановится в выбранном профиле, пароль от копии введёте здесь (если он у профиля есть).':
-      'Have a vault.nce backup? Choose the file — the vault will be restored into the selected profile; enter the backup password here (if the profile has one).',
-    'Данные шифруются AES-256-GCM, ключ — Argon2id. Приложение не содержит телеметрии; в сеть выходят только ссылки, которые вы открываете во встроенном просмотрщике.':
-      'Data is encrypted with AES-256-GCM, the key is derived with Argon2id. The app contains no telemetry; only links you open in the built-in viewer access the network.',
     'Войти': 'Sign in',
     'Войти без пароля': 'Sign in without password',
     'Вход по биометрии': 'Biometric sign-in',
@@ -89,9 +148,8 @@
     'Текст заметки. Поддерживается Markdown: # заголовок, **жирный**, `код`, - список.':
       'Note text. Markdown is supported: # heading, **bold**, `code`, - list.',
     'Предпросмотр Markdown': 'Markdown preview',
-    'В архив': 'Archive', 'В архив (запрос №17)': 'Archive',
+    'В архив': 'Archive', 'В архив': 'Archive',
     'В корзину': 'Move to trash', 'Закрепить': 'Pin',
-    'Открыть архив: длинный свайп сверху вниз': 'Open archive: long swipe down from the top',
     '(без заголовка)': '(untitled)', '(без названия)': '(untitled)',
     'Заметка в архиве — не показывается в общем списке, но сохранена в хранилище.':
       'The note is archived — it is hidden from the main list but kept in the vault.',
@@ -111,8 +169,6 @@
     'Не удалось прочитать изображение': 'Could not read the image',
     'Не удалось прочитать файл': 'Could not read the file',
     'Создана заметка': 'Note created',
-    'В корзину?': 'Move to trash?',
-    'Заметку можно восстановить из корзины.': 'You can restore the note from the trash.',
     'Заметка перемещена в корзину': 'Note moved to trash',
     'Заметка перемещена в архив': 'Note moved to archive',
     'Выделите текст для форматирования': 'Select text to format',
@@ -122,7 +178,6 @@
     /* ---------- импорт заметок TXT/DOCX ---------- */
     'Импорт': 'Import',
     'Импорт заметок из TXT или DOCX': 'Import notes from TXT or DOCX',
-    'Импортировать заметки (TXT, DOCX)': 'Import notes (TXT, DOCX)',
     'Импортирована заметка': 'Note imported',
     'Файл пуст': 'The file is empty',
     'Неподдерживаемый формат файла': 'Unsupported file format',
@@ -134,16 +189,12 @@
 
     /* ---------- паутина ---------- */
     'Паутина:': 'Web:',
-    'Текущая паутина — независимый граф (узлы и связи не смешиваются)':
-      'Current web — an independent graph (nodes and connections are not mixed)',
-    'Создать новую паутину': 'Create a new web',
     'Переименовать паутину': 'Rename web',
     'Удалить паутину': 'Delete web',
     'Найти узел…': 'Find a node…',
     'Новый узел (N)': 'New node (N)',
     'Связь от выбранного узла (L)': 'Connection from the selected node (L)',
-    'Вписать целиком (0)': 'Fit to screen (0)', 'По размеру': 'Fit',
-    'Вид паутины: дерево / карта (T)': 'Web view: tree / map (T)',
+    'Вписать целиком (0)': 'Fit to screen (0)',    'Вид паутины: дерево / карта (T)': 'Web view: tree / map (T)',
     'Горячие клавиши (?)': 'Hotkeys (?)',
     'Название': 'Name', 'Тип': 'Type', 'Описание': 'Description',
     'Путь до…': 'Path to…', 'Связи': 'Connections',
@@ -180,7 +231,7 @@
     'Связей нет': 'No connections',
     'Узел': 'Node', 'Заметка': 'Note', 'Прочее': 'Other',
     'Персона': 'Person', 'Место': 'Place', 'Событие': 'Event', 'Документ': 'Document',
-    'Основная': 'Main', 'Основное': 'Main', 'Паутина': 'Web', 'Цепочка': 'Chain',
+    'Основная': 'Main', 'Основное': 'Main', 'Паутина': 'Web',
     'новый узел в центре': 'new node in the center',
     'переименовать: инспектор, фокус в «Название»': 'rename: inspector, focus on “Name”',
     'открыть выбранный узел': 'open the selected node',
@@ -196,29 +247,7 @@
     'Открыть узел': 'Open node', 'Удалить связь': 'Delete connection',
 
     /* ---------- цепочки ---------- */
-    'в плане': 'planned', 'сделано': 'done', 'зацепка': 'lead',
-    'Выше': 'Up', 'Ниже': 'Down',
-    'Ссылка на заметку или узел…': 'Link to a note or node…',
-    'Заменить ссылку': 'Replace link',
-    'Сменить статус': 'Change status',
-    'Удалить шаг': 'Delete step', 'Удалить шаг?': 'Delete step?',
-    'Комментарий / что сделано…': 'Comment / what was done…',
-    '— без ссылки —': '— no link —',
-    'Ссылка на запись:': 'Record link:',
-    'Шаг цепочки': 'Chain step',
-    'Новая цепочка': 'New chain',
-    'Удалить цепочку?': 'Delete chain?',
-    'Шаги будут удалены безвозвратно.': 'The steps will be deleted permanently.',
-    'Цепочек нет. Создайте первую — например, ход расследования.':
-      'No chains yet. Create the first one — for example, an investigation timeline.',
-    '+ Создать цепочку': '+ Create chain',
-    'Выберите цепочку слева': 'Select a chain on the left',
-    '+ Шаг': '+ Step',
-    'Название цепочки': 'Chain name',
-    'Описание / цель': 'Description / goal',
-    'Создать новую цепочку (их может быть несколько)': 'Create a new chain (there can be several)',
-    'Удалить цепочку': 'Delete chain',
-    '(удалённая запись)': '(deleted record)',
+'зацепка': 'lead',
 
     /* ---------- синхронизация ---------- */
     'Синхронизировать': 'Sync now',
@@ -230,7 +259,6 @@
     'Пока нет. Появятся после первого подтверждённого сопряжения.':
       'None yet. They will appear after the first confirmed pairing.',
     'Передать профиль': 'Transfer profile',
-    '⇄ Передать профиль': '⇄ Transfer profile',
     'Отправить зашифрованное хранилище на другое устройство — чтобы войти в этот профиль на новом устройстве. Пароль не передаётся: его вводят на принимающей стороне.':
       'Send the encrypted vault to another device — to sign in to this profile on a new device. The password is not transferred: it is entered on the receiving side.',
     'Устройство': 'Device', 'Забыть': 'Forget',
@@ -245,8 +273,6 @@
     'Устройство:': 'Device:',
     'Подтверждение сопряжения': 'Pairing confirmation',
     'Коды совпали — подтвердить': 'Codes match — confirm',
-    'Устройство не выбрано. Включите синхронизацию на телефоне и повторите — или нажмите «Показать все Bluetooth-устройства».':
-      'No device selected. Enable sync on the phone and try again — or press “Show all Bluetooth devices”.',
     'Хранилище заблокировано': 'The vault is locked',
     'Синхронизация…': 'Syncing…',
     'Синхронизация запущена': 'Sync started',
@@ -266,18 +292,12 @@
     'Web Bluetooth недоступен в этой системе': 'Web Bluetooth is unavailable on this system',
     'поиск среди всех Bluetooth-устройств…': 'searching all Bluetooth devices…',
     'поиск устройств NoteClean…': 'searching for NoteClean devices…',
-    'Это устройство не поддерживает NoteClean — выберите NoteClean в списке':
-      'This device does not support NoteClean — choose NoteClean in the list',
     'соединение установлено': 'connection established',
     'неизвестная': 'unknown',
     'Соединение закрыто': 'Connection closed',
     'Не удалось отправить BLE-пакет': 'Failed to send the BLE packet',
 
     /* ---------- передача профиля ---------- */
-    'Устройство не выбрано. Включите «Передать профиль» на телефоне и повторите поиск — или нажмите «Показать все устройства».':
-      'No device selected. Enable “Transfer profile” on the phone and search again — or press “Show all devices”.',
-    'Устройство NoteClean не найдено. Проверьте, что на телефоне открыт раздел «Синхронизация» и нажата кнопка «Передать профиль».':
-      'No NoteClean device found. Check that the “Sync” section is open on the phone and the “Transfer profile” button is pressed.',
     'Сначала войдите в профиль': 'Sign in to a profile first',
     'Передача профиля: старт': 'Profile transfer: start',
     'Файл хранилища не найден': 'Vault file not found',
@@ -287,8 +307,6 @@
     'Передача профиля: готово': 'Profile transfer: done',
     'Хранилище уже открыто — приём не нужен': 'The vault is already open — no need to receive',
     'Включите передачу на устройстве с профилем:': 'Enable transfer on the device that has the profile:',
-    'На нём откройте Настройки → Синхронизация → «Передать профиль». После этого нажмите «Найти устройство».':
-      'On it, open Settings → Sync → “Transfer profile”. Then press “Find device”.',
     'Найти устройство': 'Find device',
     'Вход по синхронизации': 'Sign in via sync',
     'Поиск среди всех Bluetooth-устройств…': 'Searching all Bluetooth devices…',
@@ -315,8 +333,6 @@
     /* ---------- настройки: устройство/пароль ---------- */
     'Имя устройства (видно собеседнику при сопряжении)': 'Device name (visible to the peer when pairing)',
     'Смена пароля': 'Change password',
-    'Введите текущий пароль и дважды новый. Данные перешифровываются новым ключом (AES-256-GCM, ключ из пароля через Argon2id) — старый пароль перестанет работать. Заметки, паутина, цепочки и журнал сохранятся.':
-      'Enter the current password and the new one twice. Data is re-encrypted with a new key (AES-256-GCM, key derived from the password via Argon2id) — the old password will stop working. Notes, webs, chains and the log are preserved.',
     'Текущий пароль': 'Current password',
     'Текущий файл-ключ': 'Current key file',
     'Новый пароль': 'New password',
@@ -343,8 +359,6 @@
     'Выберите текущий файл-ключ.': 'Choose the current key file.',
     'Выберите новый файл-ключ.': 'Choose a new key file.',
     'Сменить пароль?': 'Change the password?',
-    'Данные будут перешифрованы новым ключом. Старый пароль перестанет работать сразу. Заметки, паутина, цепочки и журнал сохранятся.':
-      'Data will be re-encrypted with a new key. The old password will stop working immediately. Notes, webs, chains and the log are preserved.',
     'Пароль обновлён': 'Password updated',
     '· биометрия отключена — включите её заново': '· biometrics disabled — enable it again',
     'Пароль/файл-ключ обновлены': 'Password/key file updated',
@@ -379,8 +393,6 @@
       'The choice is saved and applied on the next launch. Notes are not translated.',
     /* ---------- настройки: ссылки ---------- */
     'Ссылки': 'Links',
-    'Ссылки из заметок открываются во встроенном просмотрщике внутри приложения — без перехода в системный браузер. Перед открытием показывается адрес ссылки.':
-      'Links in notes open in the built-in viewer inside the app — without switching to the system browser. The link address is shown before opening.',
     'Спрашивать перед открытием ссылок': 'Ask before opening links',
     'Включено: перед открытием ссылки показывается подтверждение с её адресом.':
       'Enabled: a confirmation with the link address is shown before opening.',
@@ -408,7 +420,6 @@
     'Табл.': 'Tbl.',
     'Новая таблица': 'New table',
     'Название таблицы': 'Table name',
-    'Создать новую таблицу (их может быть несколько)': 'Create a new table (you can have several)',
     'Таблиц нет. Создайте первую — как лист в Excel.': 'No tables yet. Create the first one — like a sheet in Excel.',
     '+ Создать таблицу': '+ Create table',
     'Выберите таблицу слева': 'Select a table on the left',
@@ -427,8 +438,6 @@
       'Formulas: =A1+B1, =SUM(A1:A5), =AVERAGE(A1:A5), =MIN(A1:A5), =MAX(A1:A5), =COUNT(A1:A5), =PRODUCT(A1:A5), =ROUND(A1;2), =ABS(A1), =SQRT(A1), =IF(A1>10;1;0). A cell shows the result; click a cell to see its formula.',
 
     /* ---------- настройки: биометрия/скриншоты/орфография ---------- */
-    'Отпечаток/лицо разблокирует профиль без ввода пароля. Пароль хранится в зашифрованном виде в Android Keystore и защищён биометрией устройства.':
-      'A fingerprint/face unlocks the profile without entering the password. The password is stored encrypted in the Android Keystore and protected by the device biometrics.',
     'Включить вход по биометрии': 'Enable biometric sign-in',
     'Не требуется: профиль без пароля открывается сразу.': 'Not required: a passwordless profile opens immediately.',
     'На этом устройстве биометрия не настроена.': 'Biometrics are not set up on this device.',
@@ -442,8 +451,6 @@
     'не удалось подтвердить личность': 'could not verify identity',
     'не удалось открыть диалог': 'could not open the dialog',
     'Скриншоты и запись экрана': 'Screenshots and screen recording',
-    'По умолчанию запрещены: содержимое нельзя снять скриншотом и увидеть в списке недавних приложений. Включите, чтобы показать, как работает приложение.':
-      'Disabled by default: the content cannot be captured in a screenshot or seen in the recent apps list. Enable it to show how the app works.',
     'Разрешить скриншоты и запись экрана': 'Allow screenshots and screen recording',
     'Разрешено: экран можно снимать и записывать.': 'Allowed: the screen can be captured and recorded.',
     'Запрещено: экран закрыт для скриншотов и записи.': 'Forbidden: the screen is blocked for screenshots and recording.',
@@ -455,18 +462,10 @@
     'Выключено: текст не проверяется.': 'Disabled: the text is not checked.',
     'Орфография включена': 'Spell check enabled',
     'Орфография выключена': 'Spell check disabled',
-    'Встроенная проверка орфографии: русский и английский, словари из системы, интернет не используется. Список молодёжных слов (краш, вайб, рилс, кринж, bruh, rizz…) хранится локально в приложении; возможность добавить его в системный словарь зависит от платформы.':
-      'Built-in spell check: Russian and English, system dictionaries, no internet is used. The youth-slang list (краш, вайб, рилс, кринж, bruh, rizz…) is stored locally in the app; whether it can be added to the system dictionary depends on the platform.',
-    'На Android слова добавляются в системный словарь пользователя — подчёркивание зависит от клавиатуры.':
-      'On Android, words are added to the user dictionary — underlining depends on the keyboard.',
-    'В WebView2 на Windows добавить свои слова в системный словарь нельзя — редкий сленг может подчёркиваться.':
-      'In WebView2 on Windows, custom words cannot be added to the system dictionary — rare slang may be underlined.',
 
     /* ---------- настройки: журнал/бэкап/экспорт ---------- */
     'Журнал действий': 'Activity log',
     'Записывать действия в профиле': 'Record actions in profile',
-    'Только типы действий и время — без текста заметок. Хранится в профиле, синхронизируется и шифруется вместе с ним.':
-      'Action types and time only — no note text. Stored in the profile, synced and encrypted with it.',
     'Очистить журнал': 'Clear log',
     'Журнал действий включён': 'Activity log enabled',
     'Журнал действий выключен': 'Activity log disabled',
@@ -480,12 +479,6 @@
     'На Android сохраняется в Download/NoteClean (приложение «Файлы» → Загрузки → NoteClean), на Windows — в data/exports рядом с exe.':
       'On Android it is saved to Download/NoteClean (Files app → Downloads → NoteClean); on Windows — to data/exports next to the exe.',
     'На Windows сохраняется в data/exports рядом с exe.': 'On Windows it is saved to data/exports next to the exe.',
-    'Файл копии сохраняет шифрование, но пароль у профиля не задан — копию можно открыть без пароля. Импорт заменит текущее хранилище. На Android сохраняется в Download/NoteClean (приложение «Файлы» → Загрузки → NoteClean), на Windows — в data/exports рядом с exe.':
-      'The backup keeps encryption, but the profile has no password — the backup can be opened without one. Import will replace the current vault. On Android it is saved to Download/NoteClean (Files app → Downloads → NoteClean); on Windows — to data/exports next to the exe.',
-    'Файл копии сохраняет шифрование, но пароль у профиля не задан — копию можно открыть без пароля. Импорт заменит текущее хранилище. На Windows сохраняется в data/exports рядом с exe.':
-      'The backup keeps encryption, but the profile has no password — the backup can be opened without one. Import will replace the current vault. On Windows it is saved to data/exports next to the exe.',
-    'Файл копии полностью зашифрован — открывается только вашим паролем. На Windows сохраняется в data/exports рядом с exe.':
-      'The backup file is fully encrypted — it opens only with your password. On Windows it is saved to data/exports next to the exe.',
     'Файл копии полностью зашифрован — открывается только вашим паролем. На Android сохраняется в Download/NoteClean (приложение «Файлы» → Загрузки → NoteClean), на Windows — в data/exports рядом с exe.':
       'The backup file is fully encrypted — it opens only with your password. On Android it is saved to Download/NoteClean (Files app → Downloads → NoteClean); on Windows — to data/exports next to the exe.',
     'Экспорт vault.nce': 'Export vault.nce',
@@ -523,8 +516,8 @@
     /* ---------- настройки: статистика/о приложении/профили ---------- */
     'Статистика': 'Statistics',
     'Записей': 'Records',
-    'Всего зашифрованных кадров в файле хранилища: заметки, узлы, цепочки и настройки вместе':
-      'Total encrypted frames in the vault file: notes, nodes, chains and settings together',
+    'Всего зашифрованных кадров в файле хранилища: заметки, узлы, таблицы и настройки вместе':
+      'Total encrypted frames in the vault file: notes, nodes, tables and settings together',
     'Данные (чистые)': 'Data (plain)',
     'Сколько места занимают данные до шифрования (открытый размер)':
       'How much space the data takes before encryption (plain size)',
@@ -538,23 +531,15 @@
     'Количество созданных заметок': 'Number of notes created',
     'Узлов графа': 'Graph nodes',
     'Узлов «паутины» — сущностей, связанных нитями': '“Web” nodes — entities connected by threads',
-    'Цепочек': 'Chains',
-    'Цепочек расследований — последовательностей узлов': 'Investigation chains — sequences of nodes',
     'Алгоритм выделения ключа из пароля: Argon2id (или PBKDF2, если Argon2 недоступен)':
       'Key derivation algorithm: Argon2id (or PBKDF2 if Argon2 is unavailable)',
     'О приложении': 'About',
-    'NoteClean — локальное приложение.': 'NoteClean is a local-first app.',
-    'Телеметрии нет': 'No telemetry',
-    ': заметки и интерфейс не обращаются в сеть (в Windows-сборке отключены auto-update и crash-reporter, CSP connect-src \'none\'). Отдельный встроенный просмотрщик открывает только выбранные вами ссылки http/https и не имеет доступа к данным приложения. Шифрование: AES-256-GCM (256 бит), ключ из пароля — Argon2id (64 МиБ, t=3) с автоматическим переходом на PBKDF2-SHA512 (600k), накладные расходы — 36 байт на запись. Синхронизация — только вручную по кнопке через Bluetooth LE, первое сопряжение подтверждается 8-значным SAS-кодом.':
-      ': notes and the interface never access the network (the Windows build has auto-update and crash-reporter disabled, CSP connect-src \'none\'). A separate built-in viewer opens only http/https links you choose and has no access to app data. Encryption: AES-256-GCM (256 bit), key derived from the password with Argon2id (64 MiB, t=3) with an automatic fallback to PBKDF2-SHA512 (600k); overhead is 36 bytes per record. Sync is manual only, via a button over Bluetooth LE; the first pairing is confirmed by an 8-digit SAS code.',
     'Версия приложения:': 'App version:',
     '· версия данных: NoteCleanVault v1. Идентичность устройства:': '· data version: NoteCleanVault v1. Device identity:',
     'Обратная связь:': 'Feedback:',
     'Авторы: Zентриzт, misikovich ·': 'Authors: Zентриzт, misikovich ·',
     'Профили': 'Profiles',
     'Текущий профиль «': 'Current profile “',
-    '». Удалить — стирает хранилище профиля насовсем (с подтверждением паролем). Остальные профили не затрагиваются.':
-      '”. Delete erases the profile vault permanently (with password confirmation). Other profiles are not affected.',
     'Удалить профиль…': 'Delete profile…',
     'Новый профиль': 'New profile',
     'Название профиля': 'Profile name',
@@ -570,8 +555,8 @@
     'будет удалён': 'will be deleted',
     'безвозвратно': 'permanently',
     ': хранилище, заметки,': ': the vault, notes,',
-    'узлы паутины, цепочки и доверенные устройства. Остальные профили не пострадают.':
-      'web nodes, chains and trusted devices. Other profiles will not be affected.',
+    'узлы паутины, таблицы и доверенные устройства. Остальные профили не пострадают.':
+      'web nodes, tables and trusted devices. Other profiles will not be affected.',
     'Неверный пароль или файл-ключ. Профиль НЕ удалён.': 'Wrong password or key file. The profile was NOT deleted.',
     'Введите пароль профиля': 'Enter the profile password',
 
@@ -664,16 +649,12 @@
     'Неверный пароль или файл-ключ.': 'Wrong password or key file.',
     'файл повреждён или изменён': 'the file is corrupted or modified',
     'Ширина раздела сброшена': 'Section width reset',
-    'создание хранилища без человеческого ввода': 'creating a vault without human input',
-    'разблокировка без человеческого ввода': 'unlocking without human input',
-    'удаление профиля без человеческого ввода': 'deleting a profile without human input',
     'Windows-ПК': 'Windows PC',
     'плохой ответ': 'bad response',
     'пустой ответ биометрии': 'empty biometric response',
     'ответ биометрии относится к другому профилю': 'the biometric response belongs to another profile',
     'биометрия доступна только на Android': 'biometrics are available on Android only',
     'слишком большой DOCX для экспорта (нужен DIFAT)': 'DOCX too large to export (DIFAT required)',
-    'SHA-512 недоступен': 'SHA-512 unavailable',
     'WebCrypto недоступен': 'WebCrypto unavailable'
   };
 
@@ -681,6 +662,12 @@
   /* Каждое правило — [RegExp, функция(match) → строка]. Проверяются по
    * порядку; первое совпадение выигрывает. */
   var RULES = [
+    /* строка состояния в боковой панели: «имя устройства · ПЛАТФОРМА · профиль»;
+     * переводятся только имена по умолчанию */
+    [/^(.+) · (WIN|ANDROID|DEV) · (.+)$/, function (m) {
+      var d = m[1] === 'Устройство' ? 'Device' : m[1], p = m[3] === 'Основное' ? 'Main' : m[3];
+      return d + ' · ' + m[2] + ' · ' + p;
+    }],
     /* строка журнала: [12:34:56] текст */
     [/^\[([^\]]+)\]\s+(.+)$/, function (m) { return '[' + m[1] + '] ' + tr(m[2], 1); }],
 
@@ -869,6 +856,7 @@
 
   I.t = function (ru) { return I.lang === 'en' ? tr(ru) : norm(ru); };
   I.tr = tr;
+  I._dict = EN;  /* для tools/check.mjs */
 
   var SKIP_TEXT = '#note-title, #note-body, #note-md, #note-cards, #note-fields, textarea, input, #tag-list, #dl-folders, [data-nc-notr]';
   var SKIP_ATTR = '#note-md, #note-cards, #tag-list, #dl-folders, [data-nc-notr]';
@@ -971,7 +959,10 @@
 
   I.init = function () {
     var lang = 'ru';
-    try { lang = global.localStorage.getItem('nc.lang') || 'ru'; } catch (e) { /* ignore */ }
+    /* сохранённый выбор, иначе язык системы: русский для ru/uk/be/kk, английский для остальных */
+    var sys = String((global.navigator && global.navigator.language) || 'ru').toLowerCase();
+    var def = /^(ru|uk|be|kk)\b/.test(sys) ? 'ru' : 'en';
+    try { lang = global.localStorage.getItem('nc.lang') || def; } catch (e) { lang = def; }
     I.apply(lang);
     /* динамические обновления (журнал, статусы, модалки, тосты) */
     if (global.document && global.document.body && typeof global.MutationObserver === 'function') {

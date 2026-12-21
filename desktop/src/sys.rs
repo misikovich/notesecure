@@ -16,8 +16,8 @@ use windows::Win32::UI::HiDpi::{
 };
 use windows::Win32::UI::Shell::ShellExecuteW;
 use windows::Win32::UI::WindowsAndMessaging::{
-    CreateIconFromResourceEx, SendMessageW, HICON, ICON_BIG, ICON_SMALL, IMAGE_FLAGS, SW_SHOWNORMAL,
-    WM_SETICON,
+    CreateIconFromResourceEx, MessageBoxW, SendMessageW, HICON, ICON_BIG, ICON_SMALL, IMAGE_FLAGS,
+    MB_ICONERROR, MB_OK, SW_SHOWNORMAL, WM_SETICON,
 };
 
 const CF_UNICODETEXT: u32 = 13;
@@ -197,6 +197,15 @@ pub fn clip_write(text: &str) -> bool {
 }
 
 /* ---------- внешние ссылки ---------- */
+
+/// Startup failure the user must see: the exe has no console, so show a message box.
+pub fn fatal(text: &str) {
+    let text = HSTRING::from(text);
+    let title = HSTRING::from("NoteClean");
+    unsafe {
+        MessageBoxW(None, &text, &title, MB_OK | MB_ICONERROR);
+    }
+}
 
 /// Открыть http/https/mailto в системном браузере (ShellExecuteW).
 pub fn open_external(url: &str) {

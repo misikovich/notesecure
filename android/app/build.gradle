@@ -10,17 +10,21 @@ android {
         applicationId "local.noteclean"
         minSdk 26
         targetSdk 34
-        versionCode 19
-        versionName "1.2.15"
+        versionCode 20
+        versionName "2.0.0"
     }
 
+    // Release signing: android/noteclean.keystore (not in git). Passwords come from
+    // NC_STORE_PASSWORD / NC_KEY_PASSWORD, defaulting to the old local values.
+    // Without the keystore, release builds are signed with the debug key so they
+    // still install; such an APK cannot update one signed with the real key.
+    def releaseKeystore = rootProject.file("noteclean.keystore")
     signingConfigs {
         release {
-            // Локальный keystore для sideload-установки (см. README)
-            storeFile file("../noteclean.keystore")
-            storePassword "noteclean-local"
+            storeFile releaseKeystore
+            storePassword System.getenv("NC_STORE_PASSWORD") ?: "noteclean-local"
             keyAlias "noteclean"
-            keyPassword "noteclean-local"
+            keyPassword System.getenv("NC_KEY_PASSWORD") ?: "noteclean-local"
         }
     }
 
@@ -28,7 +32,7 @@ android {
         release {
             minifyEnabled false
             shrinkResources false
-            signingConfig signingConfigs.release
+            signingConfig releaseKeystore.exists() ? signingConfigs.release : signingConfigs.debug
         }
         debug {
             applicationIdSuffix ".debug"

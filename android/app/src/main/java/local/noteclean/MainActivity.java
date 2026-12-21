@@ -51,9 +51,9 @@ public class MainActivity extends Activity {
      * Без onShowFileChooser WebView не открывает выбор файла вообще. */
     private ValueCallback<Uri[]> filePathCallback;
 
-    /* Блокировка после сворачивания (запрос №24): интервал приходит из
+    /* Блокировка после сворачивания: интервал приходит из
      * настройки «Автоблокировка» (то же значение, что и для бездействия).
-     * 0 — никогда не блокировать. По умолчанию 30 с (запрос №11). */
+     * 0 — никогда не блокировать. По умолчанию 30 с. */
     private long bgLockMs = 30_000L;
     private final Handler bgLockHandler = new Handler(Looper.getMainLooper());
     private final Runnable bgLockRunnable = () -> {
@@ -76,7 +76,7 @@ public class MainActivity extends Activity {
     BioAuth bio() { return bio; }
 
     /** Результат биометрии → JS (window.NC.bridge._bioResult).
-     *  profileId — к какому профилю относится привязка (запрос №34). */
+     *  profileId — к какому профилю относится привязка. */
     void bioResult(String profileId, String kind, boolean ok, String password, String error) {
         if (web == null) return;
         try {
@@ -123,7 +123,7 @@ public class MainActivity extends Activity {
         s.setDomStorageEnabled(true);          // localStorage для состояния UI
         s.setAllowFileAccess(true);            // доступ к file:///android_asset
         s.setAllowContentAccess(false);
-        /* запрос №18: asset-страница не должна читать произвольные file:// */
+        /* asset-страница не должна читать произвольные file:// */
         s.setAllowFileAccessFromFileURLs(false);
         s.setAllowUniversalAccessFromFileURLs(false);
         s.setJavaScriptCanOpenWindowsAutomatically(false);
@@ -132,7 +132,7 @@ public class MainActivity extends Activity {
         s.setSupportZoom(false);
         s.setBuiltInZoomControls(false);
         s.setMediaPlaybackRequiresUserGesture(true);
-        /* запрос №16: никакого «форс-дарка» WebView — цвета как в Windows */
+        /* никакого «форс-дарка» WebView — цвета как в Windows */
         try {
             if (Build.VERSION.SDK_INT >= 33) s.setAlgorithmicDarkeningAllowed(false);
             else if (Build.VERSION.SDK_INT >= 29) s.setForceDark(WebSettings.FORCE_DARK_OFF);
@@ -244,7 +244,7 @@ public class MainActivity extends Activity {
 
     /** Последние отступы полос (в пикселях) — для повторной инъекции после load. */
     private int safeTop = -1, safeRight, safeBottom, safeLeft;
-    /** Высота экранной клавиатуры (px, запрос №32); -1 — ещё не измеряли. */
+    /** Высота экранной клавиатуры (px); -1 — ещё не измеряли. */
     private int kbPx = -1;
 
     /**
@@ -300,7 +300,7 @@ public class MainActivity extends Activity {
         });
     }
 
-    /** Высота клавиатуры → CSS --kb и класс kb-open (запрос №32). */
+    /** Высота клавиатуры → CSS --kb и класс kb-open. */
     private void injectKeyboard(WebView w, int pxH) {
         if (w == null) return;
         int kbp = Math.max(0, pxH);
@@ -402,7 +402,7 @@ public class MainActivity extends Activity {
 
     @Override
     public void onBackPressed() {
-        /* запрос №23: сначала спрашиваем JS — открыта заметка/модалка/раздел?
+        /* сначала спрашиваем JS — открыта заметка/модалка/раздел?
          * Если да, UI сам закрывает верхний уровень; иначе — обычное поведение. */
         if (web == null) { super.onBackPressed(); return; }
         web.evaluateJavascript(
@@ -422,7 +422,7 @@ public class MainActivity extends Activity {
             web.evaluateJavascript(
                     "window.App&&App.vault&&App.save(true);'1'", null);
         }
-        // запрос №24: сворачивание → блокировка через значение настройки
+        // сворачивание → блокировка через значение настройки
         bgLockHandler.removeCallbacks(bgLockRunnable);
         if (bgLockMs > 0) bgLockHandler.postDelayed(bgLockRunnable, bgLockMs);
     }
@@ -434,7 +434,7 @@ public class MainActivity extends Activity {
     }
 
     /**
-     * Разрешить/запретить скриншоты и запись экрана (запрос №10).
+     * Разрешить/запретить скриншоты и запись экрана.
      * По умолчанию FLAG_SECURE установлен — контент нельзя снять и нельзя
      * увидеть в списке недавних приложений.
      */

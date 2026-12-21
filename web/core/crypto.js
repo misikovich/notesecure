@@ -385,7 +385,7 @@
 
   /* nonce = [dir][0 0 0][counter u32 BE][0 0 0 0]
    * dir разводит направления сессии: одна и та же пара (ключ, счётчик) у A→B
-   * и B→A больше не даёт одинаковый nonce (запрос №18: повтор nonce в AES-GCM). */
+   * и B→A больше не даёт одинаковый nonce (повтор nonce в AES-GCM). */
   function nonceFor(counter, dir) {
     var n = new Uint8Array(12);
     n[0] = (dir || 0) & 255;

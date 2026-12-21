@@ -1,4 +1,4 @@
-/* NoteClean UI — profilexfer.js (запросы №19, №28)
+/* NoteClean UI — profilexfer.js
  * Передача профиля по Bluetooth: на новом устройстве в стартовом окне —
  * «Войти по синхронизации», на устройстве с профилем — «Передать профиль».
  * Передаётся только зашифрованный файл хранилища (AES-256-GCM); пароль
@@ -253,7 +253,7 @@
     allBtn.onclick = function () { attempt(true); };
     /* На Android выбор устройства не нужен — сразу ждём Windows.
      * На Windows сначала просим включить передачу на телефоне, чтобы
-     * окно выбора Bluetooth не открывалось впустую (запрос №28). */
+     * окно выбора Bluetooth не открывалось впустую. */
     if (NC.bridge.platform === 'win') startBtn.classList.remove('hidden');
     else attempt(false);
   }

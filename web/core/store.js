@@ -51,7 +51,7 @@
     for (i = 0; i < recs.length; i++) {
       r = recs[i];
       if (r.del) continue;
-      /* архивные заметки не участвуют в поиске (запрос №17) */
+      /* архивные заметки не участвуют в поиске */
       if (r.t === 'note' && r.arch) continue;
       if (r.t === 'note') add(r.id, tokenize(r.title + ' ' + r.body + ' ' + (r.tags || []).join(' ')));
       else if (r.t === 'node') add(r.id, tokenize(r.label + ' ' + (r.desc || '') + ' ' + (r.kind || '')));
@@ -228,7 +228,7 @@
     return list;
   };
 
-  /* ============ архив заметок (запрос №17) ============
+  /* ============ архив заметок ============
    * Архивная заметка остаётся в хранилище и синхронизируется, но не
    * показывается в основном списке, папках, тегах и поиске. */
   Store.prototype.archiveNote = function (id) {

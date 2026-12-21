@@ -78,6 +78,7 @@ fn mime_for(rel: &str) -> &'static str {
         "svg" => "image/svg+xml",
         "png" => "image/png",
         "wasm" => "application/wasm",
+        "woff2" => "font/woff2",
         "txt" => "text/plain; charset=utf-8",
         _ => "application/octet-stream",
     }
@@ -348,8 +349,18 @@ fn main() {
             true
         })
         .with_custom_protocol("nc".into(), serve_asset)
-        .build(&window)
-        .expect("cannot start WebView2 (the WebView2 Runtime is required)");
+        .build(&window);
+    let webview = match webview {
+        Ok(w) => w,
+        Err(e) => {
+            sys::fatal(&format!(
+                "NoteClean needs the Microsoft Edge WebView2 Runtime, and it could not be started.\n\n\
+                 Install it from https://go.microsoft.com/fwlink/p/?LinkId=2124703 and run NoteClean again.\n\n\
+                 Details: {e}"
+            ));
+            return;
+        }
+    };
 
     // Show the window once the page reports ready, with a fallback in case it never does.
     let fallback = proxy.clone();

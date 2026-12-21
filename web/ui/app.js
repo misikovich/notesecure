@@ -275,16 +275,39 @@
   App.$ = $;
   App.qs = function (sel) { return document.querySelector(sel); };
 
-  App.toast = function (msg, kind) {
+  /* Тост: kind — 'ok' | 'err'; action — {label, onClick} (например «Отменить»).
+   * Ошибки и тосты с действием живут дольше; наведение мыши задерживает уход. */
+  App.toast = function (msg, kind, action) {
     var box = $('toasts');
     var el = document.createElement('div');
     el.className = 'toast' + (kind ? ' ' + kind : '');
-    el.textContent = msg;
+    el.setAttribute('role', kind === 'err' ? 'alert' : 'status');
+    var text = document.createElement('span');
+    text.className = 'toast-msg';
+    text.textContent = msg;
+    el.appendChild(text);
+    var life = kind === 'err' ? 6000 : action ? 6000 : 3200;
+    var timer = null;
+    function leave() {
+      el.classList.add('leaving');
+      setTimeout(function () { el.remove(); }, 220);
+    }
+    function arm() { clearTimeout(timer); timer = setTimeout(leave, life); }
+    if (action) {
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = action.label;
+      b.onclick = function () { clearTimeout(timer); leave(); action.onClick(); };
+      el.appendChild(b);
+    }
+    el.addEventListener('pointerenter', function () { clearTimeout(timer); });
+    el.addEventListener('pointerleave', arm);
     box.appendChild(el);
-    setTimeout(function () { el.remove(); }, 3800);
+    arm();
+    return el;
   };
 
-  /* ============ Журнал действий (запрос №5) ============
+  /* ============ Журнал действий ============
    * Пишется в профиль (vault: шифруется и синхронизируется вместе с ним).
    * Только тип действия и время — содержимое заметок не попадает.
    * Выключается галкой в настройках (actionLogOn = 0). */
@@ -295,7 +318,7 @@
     if (!Array.isArray(arr)) arr = [];
     /* warn=1 — предупреждение (например, об автоматике): подсвечивается красным */
     arr.push({ ts: Date.now(), text: String(text), warn: warn ? 1 : 0 });
-    /* журнал без лимита истории (запрос №15): все записи шифруются вместе
+    /* журнал без лимита истории: все записи шифруются вместе
      * с профилем (AES-256-GCM, ключ из пароля через Argon2id), сетевых
      * выгрузок нет — журнал не покидает устройство. */
     /* set() → событие change → автосохранение + перерисовка текущего view */
@@ -337,7 +360,7 @@
       el: m
     };
     back._ncClose = api.close; /* для системной кнопки «Назад» (Android, №23) */
-    /* Esc закрывает верхнюю модалку (запрос №1: клавиатура должна работать везде) */
+    /* Esc закрывает верхнюю модалку (клавиатура должна работать везде) */
     function onKey(e) {
       if (e.key !== 'Escape' || opts.closable === false) return;
       if ($('modals').lastElementChild !== back) return;
@@ -425,7 +448,7 @@
     });
   }
 
-  /* ============ Автоблокировка (запрос №24) ============
+  /* ============ Автоблокировка ============
    * Один параметр autoLock управляет и бездействием в приложении, и
    * блокировкой после сворачивания на Android (значение передаётся в Java). */
   App.armLock = function () {
@@ -841,7 +864,7 @@
     function unlock(pwOverride, quick, viaBio) {
       /* quick — вход без пароля (кнопка на экране блокировки или автозапуск):
        * пароля нет, поэтому гейт «человеческий ввод» не применяем.
-       * viaBio — пароль пришёл из биометрии (запрос №34): если он не подходит
+       * viaBio — пароль пришёл из биометрии: если он не подходит
        * к этому профилю, привязку профиля надо сбросить, а не путать с «неверным паролем». */
       var pw = pwOverride != null ? pwOverride : $('lk-pw').value;
       var attemptId = App.profileId;
@@ -962,9 +985,9 @@
       });
     }
     $('lk-go').onclick = function () { unlock(); };
-    /* Enter обрабатывает общий обработчик initEnter() (запрос №1) */
+    /* Enter обрабатывает общий обработчик initEnter() */
 
-    /* вход по биометрии (запросы №22, №34, только Android): Java расшифровывает
+    /* вход по биометрии (только Android): Java расшифровывает
      * пароль ТЕКУЩЕГО профиля ключом Android Keystore и возвращает его сюда */
     App.unlockWithPassword = function (pw, viaBio) {
       $('lk-pw').value = pw;
@@ -985,7 +1008,7 @@
       /* профиль без пароля — биометрия не нужна и не может вернуть ключ */
       if (App.isPasswordless()) { bioBtn.classList.add('hidden'); return Promise.resolve(); }
       var pid = App.profileId;
-      /* статус привязки — строго по текущему профилю (запрос №34) */
+      /* статус привязки — строго по текущему профилю */
       return NC.bridge.bio.status(pid).then(function (s) {
         if (pid !== App.profileId) return; /* профиль уже переключили */
         var on = !!(s && s.enabled && s.available);
@@ -1042,9 +1065,9 @@
     try {
       $('sb-status').textContent = App.deviceName + ' · ' + NC.bridge.platform.toUpperCase() + ' · ' + App.profileName();
       App.armLock();
-      /* настройка «разрешить скриншоты» переживает перезапуск (запрос №10) */
+      /* настройка «разрешить скриншоты» переживает перезапуск */
       if (NC.bridge.platform === 'android') NC.bridge.setCapture(!!App.store.get('allowCapture', 0));
-      /* настройка «орфография» переживает перезапуск (запрос №13) */
+      /* настройка «орфография» переживает перезапуск */
       App.applySpell(!!App.store.get('spellOn', 1));
       /* старое хранилище (без манифеста) после обновления обёртки DEK
        * сразу пересохраняем в новом формате — с аутентифицированным манифестом */
@@ -1054,11 +1077,11 @@
       }
       /* раздел «Цепочки» удалён в 2.0: старые цепочки становятся заметками */
       if (App.store.migrateChains()) App.save(true);
-      /* размер карточек заметок на Android (запрос №25) */
+      /* размер карточек заметок на Android */
       App.setCardSize(App.store.get('cardSize', 'medium'));
-      /* ширины колонок разделов из профиля (запрос №3) */
+      /* ширины колонок разделов из профиля */
       applySplitSizes();
-      /* язык интерфейса из профиля (запрос №21): RU/ENG хранится в vault */
+      /* язык интерфейса из профиля: RU/ENG хранится в vault */
       var vl = App.store.get('lang', null);
       if (vl && NC.i18n && NC.i18n.lang !== vl) {
         try { NC.i18n.apply(vl); } catch (e) { /* ignore */ }
@@ -1089,7 +1112,7 @@
       if (el) el.classList.toggle('hidden', name !== v);
     });
     if (NC.ui && NC.ui.render) NC.ui.render(v, force);
-    /* после перерисовки переводим новые подписи (запрос №21) */
+    /* после перерисовки переводим новые подписи */
     if (NC.i18n && NC.i18n.lang === 'en') {
       try { NC.i18n.apply('en'); } catch (e) { /* ignore */ }
     }
@@ -1107,7 +1130,7 @@
     App.resetLock();
   };
 
-  /* ============ Размер карточек заметок (запрос №25) ============ */
+  /* ============ Размер карточек заметок ============ */
   /* Запрос №25 + «средние и крупные не отличаются»: мало менять min-ширину —
    * на телефоне обе настройки давали 2 колонки одинаковой ширины. Значения
    * подобраны так, чтобы менялось число колонок (3/2/1 на 390 px) и кегль. */
@@ -1119,7 +1142,7 @@
     if (App.store && App.store.get('cardSize') !== v) App.store.set('cardSize', v);
   };
 
-  /* ============ Системная кнопка «Назад» (запрос №23) ============
+  /* ============ Системная кнопка «Назад» ============
    * Порядок: верхняя модалка → контекст-меню → открытая заметка →
    * другой раздел → только потом выход из приложения (см. MainActivity). */
   App.handleBack = function () {
@@ -1345,7 +1368,7 @@
       return App.openVaultLimited(bytes, pw, kfBytes || null, deadId);
     }).then(function (v) {
       U.zero(v.dek);
-      /* 2. удаление файлов этого профиля + его привязки биометрии (запрос №34)
+      /* 2. удаление файлов этого профиля + его привязки биометрии
        * и счётчика неудачных попыток */
       return Promise.all([
         NC.bridge.remove(vf),
@@ -1393,7 +1416,7 @@
     });
   }
 
-  /* ============ Enter (запрос №1) ============
+  /* ============ Enter ============
    * Enter в поле ввода нажимает основную кнопку формы:
    *  - экраны входа/создания → большая primary-кнопка («Войти», «Создать хранилище»);
    *  - модалки → primary-кнопка действий («Создать», «Сохранить», «Да»…).
@@ -1423,7 +1446,7 @@
     }, false);
   }
 
-  /* ============ Сплиттеры разделов (запрос №3) =
+  /* ============ Сплиттеры разделов =
    * Ручка между колонками: тянешь — меняется ширина соседней колонки.
    * Сторона 'prev' — ручка ресайзит колонку слева от себя (тащешь вправо —
    * шире), 'next' — колонку справа (инспектор паутины: тянешь вправо —
@@ -1507,8 +1530,18 @@
   }
 
   /* ============ Инициализация ============ */
+  /* Тема — настройка устройства (не профиля): нужна уже на экране входа. */
+  App.applyTheme = function (v) {
+    if (v === 'dark' || v === 'light') document.body.setAttribute('data-theme', v);
+    else document.body.removeAttribute('data-theme');
+    try { global.localStorage.setItem('nc.theme', v || ''); } catch (e) { /* без localStorage — только на сеанс */ }
+  };
+
   function boot() {
     NC.bridge.init();
+    var theme = '';
+    try { theme = global.localStorage.getItem('nc.theme') || ''; } catch (e) { /* по умолчанию — как в системе */ }
+    App.applyTheme(theme);
     initEnter();
     initSplitters();
     /* Argon2-wasm: если не загрузился — defaultParams сам возьмёт PBKDF2 */

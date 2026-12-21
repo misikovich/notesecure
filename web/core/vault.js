@@ -188,7 +188,7 @@
   Vault.validRemote = validRemote;
 
   Vault.prototype.applyRemote = function (obj, force) {
-    if (!validRemote(obj)) return false; /* запрос №18: схема, тип, диапазон v, размер */
+    if (!validRemote(obj)) return false; /* схема, тип, диапазон v, размер */
     var r = this.byId.get(obj.id);
     if (!r) {
       r = { seq: 0, obj: obj };

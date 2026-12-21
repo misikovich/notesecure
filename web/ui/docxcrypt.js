@@ -1,4 +1,4 @@
-/* NoteClean UI — docxcrypt.js (запрос №27)
+/* NoteClean UI — docxcrypt.js
  *
  * Настоящее шифрование экспортируемого DOCX паролем профиля по
  * ECMA-376 Agile Encryption ([MS-OFFCRYPTO] 2.3.4):

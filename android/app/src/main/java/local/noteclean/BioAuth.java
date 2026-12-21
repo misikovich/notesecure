@@ -1,6 +1,6 @@
 package local.noteclean;
 
-/* NoteClean Android — BioAuth (запросы №22, №30, №34: вход по биометрии).
+/* NoteClean Android — BioAuth (вход по биометрии).
  *
  * Пароль профиля шифруется AES-256-GCM ключом Android Keystore, который
  * требует биометрической аутентификации на каждое использование. После
@@ -49,7 +49,7 @@ public class BioAuth {
     /* старые (до 1.2.9) одиночные ключи — одна привязка на всё приложение */
     private static final String LEGACY_IV = "iv";
     private static final String LEGACY_CT = "ct";
-    /* на каждый профиль — своя пара iv_<id> / ct_<id> (запрос №34) */
+    /* на каждый профиль — своя пара iv_<id> / ct_<id> */
     private static final String PREFIX_IV = "iv_";
     private static final String PREFIX_CT = "ct_";
     private static final String DEFAULT_PROFILE = "default";
