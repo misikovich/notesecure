@@ -103,7 +103,7 @@ dialogue journals; they are requirements, not suggestions.
 - **Version discipline.** The next version follows the upstream GitHub
   repository (`misikovich/notesecure`): check its latest release, tag,
   `package.json` and `android/app/build.gradle` first. The next version after
-  upstream 2.4.0 is 2.5.0 (`versionCode` 25). Bump together: `VERSION` in
+  upstream 2.3.0 is 2.4.0 (`versionCode` 24). Bump together: `VERSION` in
   `web/ui/app.js`, `package.json` + lock, `desktop/Cargo.toml` + lock,
   `desktop/assets/app.rc`, Android `versionCode` / `versionName`, and
   `tests/smoke-pack.js` where present. `versionCode` only goes up.
@@ -144,7 +144,7 @@ and Android that works without a server and does not lose data.
 
 **What the product must keep supporting**
 - Notes: Markdown, folders, tags, attachments, archive, trash, undo, search,
-  formatting toolbar, character count, TXT/MD/DOCX import.
+  formatting toolbar, TXT/MD/DOCX import.
 - Chains: several independent chains, ordered steps, statuses (planned /
   lead / done), comments, links to notes and nodes.
 - Web: several webs, tree and map layouts, node cards, search, path between
@@ -152,9 +152,8 @@ and Android that works without a server and does not lose data.
 - Tables: separate section, several tables, Excel-like formulas, `.xlsx`
   import (dates, styles, shared formulas), CSV import.
 - Data exchange: `vault.nce` backup/export/import, `.ncdata` selective
-  export/import of sections or individual records (additive), auto backup
-  (day / week / month), readable exports TXT / MD / HTML / DOCX
-  (password-protected DOCX).
+  export/import (additive), auto backup (day / week / month), readable
+  exports TXT / MD / HTML / DOCX (password-protected DOCX).
 - Sync: BLE pairing with SAS, trusted devices, conflict forks without data
   loss, profile transfer between devices, sync only by button press.
 - Security: Argon2id, key file as a second factor, password strength,
@@ -177,7 +176,7 @@ and Android that works without a server and does not lose data.
   the agent prepares `гитхабрелиз_*` and the owner uploads it.
 - Android 2.0.0 and 2.1.0 were signed with the debug key; users on them need
   export → uninstall → install 2.3.0+ → restore. 2.3.0 restored the original
-  certificate (`87772d32…3d7d`); 2.5.0 keeps it (`versionCode` 25).
+  certificate (`87772d32…3d7d`); 2.4.0 keeps it (`versionCode` 24).
 
 **Definition of done for a task**
 - Behaviour implemented in the shared `web/` layer where possible, both
@@ -285,7 +284,7 @@ npm run build:android
   build is signed with the debug key. That APK installs, but it can't update
   an install signed with the real key. Since 2.2.0 the original keystore is
   used again (same certificate SHA-256 `87772d32…3d7d` as 1.3.1 and 2.2.0;
-  `versionCode` 25 installs over them). 2.0.0 and 2.1.0 were signed with the
+  `versionCode` 24 installs over them). 2.0.0 and 2.1.0 were signed with the
   debug key (`adf38494…96e9`) and need export → uninstall → install →
   restore. Back up the keystore: losing it breaks updates.
 - `./gradlew assembleDebug` builds `local.noteclean.debug`, which installs

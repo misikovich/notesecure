@@ -28,16 +28,6 @@ test('util: canon стабилен и сортирует ключи', () => {
   assert.equal(a, '{"a":{"c":3,"d":2},"arr":[1,2],"b":1}');
 });
 
-test('util: charCount считает символы Unicode, а не UTF-16-единицы', () => {
-  assert.equal(NC.util.charCount(''), 0);
-  assert.equal(NC.util.charCount(null), 0);
-  assert.equal(NC.util.charCount('привет'), 6);
-  assert.equal(NC.util.charCount('a b\nc'), 5);
-  assert.equal(NC.util.charCount('😀'), 1, 'эмодзи вне BMP — один символ');
-  assert.equal(NC.util.charCount('a😀b'), 3);
-  assert.equal(NC.util.charCount('𝄞 нота'), 6);
-});
-
 test('util: проверка сложности пароля — слабые отклоняются, нормальные проходят', () => {
   const weak = ['11111111', '00000000', '12345678', '87654321', 'abcdefgh', 'qwertyui', 'asdfghjk',
     'password', 'qwerty123', '12121212', '12341234', 'abcabcabc', 'aaaaaaa1', 'short', 'пароль12'];
@@ -736,88 +726,6 @@ test('store: экспорт/импорт данных — заметки, таб
   assert.equal(t3.listNotes({ arch: true }).length, 1);
   assert.equal(t3.listSheets()[0].data[1][2], '=B2*2');
   assert.equal(t3.listChains()[0].items[0].ref, impActive.id);
-});
-
-test('store: выборочный экспорт .ncdata — только отмеченные записи, их узлы и связи', async () => {
-  const v = await NC.vault.create('pw', null, FAST_KDF);
-  const s = new NC.store(v, 'devA');
-  const n1 = s.createNote({ title: 'Первая', body: 'текст' });
-  s.createNote({ title: 'Вторая', body: 'не берём' });
-  const n3 = s.createNote({ title: 'Архивная', body: 'в архиве' });
-  s.archiveNote(n3.id);
-  s.createSheet({ title: 'Лист 1' });
-  const s2 = s.createSheet({ title: 'Лист 2' });
-  s.createChain({ title: 'Цепочка 1' });
-  const c2 = s.createChain({ title: 'Цепочка 2' });
-  const w2 = s.addWeb('Вторая паутина');
-  const w3 = s.addWeb('Третья паутина');
-  const a = s.addNode({ label: 'A' });
-  const b = s.addNode({ label: 'B', web: w2.id });
-  const c = s.addNode({ label: 'C', web: w2.id });
-  const d = s.addNode({ label: 'D', web: w3.id });
-  const e = s.addNode({ label: 'E', web: w2.id });
-  s.deleteNode(e.id);
-  s.addNodeEdge(a.id, b.id, 'из main во вторую'); /* web = main, не выбран */
-  const eBC = s.addNodeEdge(b.id, c.id, 'внутри второй', w2.id);
-  s.addNodeEdge(c.id, d.id, 'из второй в третью', w2.id); /* d не выбран */
-  s.addNodeEdge(b.id, e.id, 'на удалённый', w2.id);
-  const eCD3 = s.addNodeEdge(c.id, d.id, 'в третьей', w3.id); /* w3 не выбрана */
-  s.chainAddItem(c2.id, { ref: n1.id, refType: 'note', comment: 'к первой' });
-  s.chainAddItem(c2.id, { ref: b.id, refType: 'node', comment: 'ко второй' });
-  s.chainAddItem(c2.id, { ref: c.id, refType: 'node', comment: 'к C' });
-
-  const part = s.exportData({ notes: [n1.id, n3.id], sheets: [s2.id], chains: [c2.id], webs: [w2.id] });
-  assert.equal(part.kind, 'dataxfer');
-  assert.deepEqual(part.notes.map((x) => x.title), ['Первая', 'Архивная']);
-  assert.equal(part.notes.find((x) => x.title === 'Архивная').arch, 1);
-  assert.deepEqual(part.sheets.map((x) => x.title), ['Лист 2']);
-  assert.deepEqual(part.chains.map((x) => x.title), ['Цепочка 2']);
-  assert.deepEqual(part.webs.map((x) => x.id), [w2.id]);
-  assert.deepEqual(part.nodes.map((x) => x.label).sort(), ['B', 'C']);
-  assert.deepEqual(part.edges.map((x) => x.rel), ['внутри второй']);
-  assert.equal(part.edges[0].id, eBC.id);
-  assert.ok(!part.edges.some((x) => x.id === eCD3.id));
-
-  /* пустой выбор и неизвестные id не превращаются в «весь раздел» */
-  const empty = s.exportData({ notes: [], sheets: ['нет-такого'], webs: [] });
-  assert.deepEqual(empty.notes, []);
-  assert.deepEqual(empty.sheets, []);
-  assert.deepEqual(empty.webs, []);
-  assert.deepEqual(empty.nodes, []);
-  assert.deepEqual(empty.edges, []);
-  assert.equal(empty.chains, undefined);
-  const emptyRes = new NC.store(await NC.vault.create('pw2', null, FAST_KDF), 'devB').importData(empty);
-  assert.deepEqual(emptyRes, { notes: 0, sheets: 0, chains: 0, webs: 0, nodes: 0, edges: 0 });
-
-  /* импорт выбранного в чистый профиль: только выбранное, ссылки цепочки переназначены */
-  const v2 = await NC.vault.create('pw2', null, FAST_KDF);
-  const t = new NC.store(v2, 'devB');
-  const res = t.importData(JSON.parse(JSON.stringify(part)));
-  assert.deepEqual(res, { notes: 2, sheets: 1, chains: 1, webs: 1, nodes: 2, edges: 1 });
-  const tn = t.listNotes().concat(t.listArchive());
-  assert.equal(tn.length, 2);
-  const ti1 = tn.find((x) => x.title === 'Первая');
-  const ti3 = tn.find((x) => x.title === 'Архивная');
-  assert.ok(ti1 && ti3 && ti3.arch === 1);
-  assert.equal(t.listSheets().length, 1);
-  assert.equal(t.listSheets()[0].title, 'Лист 2');
-  assert.equal(t.listWebs().length, 2, 'основная паутина профиля + импортированная w2');
-  assert.ok(t.listWebs().some((w) => w.id === w2.id));
-  assert.equal(t.listNodes(w2.id).length, 2);
-  const tb = t.listNodes(w2.id).find((x) => x.label === 'B');
-  const tc = t.listNodes(w2.id).find((x) => x.label === 'C');
-  assert.ok(tb && tc);
-  assert.equal(t.listEdges().length, 1);
-  assert.equal(t.listEdges()[0].from, tb.id);
-  assert.equal(t.listEdges()[0].to, tc.id);
-  const tch = t.listChains()[0];
-  assert.equal(tch.title, 'Цепочка 2');
-  assert.equal(tch.items.length, 3);
-  assert.equal(tch.items[0].ref, ti1.id);
-  assert.equal(tch.items[0].refType, 'note');
-  assert.equal(tch.items[1].ref, tb.id);
-  assert.equal(tch.items[1].refType, 'node');
-  assert.equal(tch.items[2].ref, tc.id);
 });
 
 test('store: импорт данных — проверка формата, ограничения размеров, устойчивость к мусору', async () => {

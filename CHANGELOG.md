@@ -1,27 +1,5 @@
 # Changelog
 
-## 2.5.0
-
-- **Selective `.ncdata` export.** Settings → «Export data» now opens a picker
-  listing every note (archive included), table, chain and web. Tick whole
-  sections or individual records, see how many are selected, and export only
-  those. For a web, only its nodes and the links whose both ends are selected
-  are written. `Store.exportData` accepts either `true` (whole section) or an
-  array of record IDs; the old call shape keeps working and imports stay
-  additive with remapped IDs.
-- **Character count in notes.** The note metadata line shows
-  `Символов: N` / `Characters: N` for the note text, updates as you type and
-  counts Unicode code points (an emoji is one character).
-- **Fixed note switching during autosave.** Switching to another note inside
-  the 600 ms debounce window could write the previous editor text into the
-  newly opened note; a deferred save now remembers its target note.
-- Version 2.5.0: `App.VERSION`, `package.json`, `desktop/Cargo.toml` /
-  `Cargo.lock`, `desktop/assets/app.rc` (2,5,0,0), Android `versionCode 25` /
-  `versionName "2.5.0"`.
-- Screenshots: `docs/screenshots/2.5-export-picker.png`,
-  `2.5-export-picker-classic.png`, `2.5-note-chars.png`,
-  `2.5-android-export-picker.png`.
-
 ## 2.4.0
 
 - **Office · classic now looks like 1.3.** The classic option is a separate

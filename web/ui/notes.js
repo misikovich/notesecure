@@ -3,7 +3,6 @@
   'use strict';
   var NC = global.NC;
   var App = global.App;
-  var U = NC.util;
   var $ = App.$;
 
   var state = {
@@ -12,8 +11,7 @@
     q: '',
     openId: null,
     preview: false,
-    saveTimer: null,
-    saveId: null   /* заметка, к которой относится отложенное сохранение */
+    saveTimer: null
   };
 
   /* После перетаскивания карточки браузер шлёт click — не открываем заметку */
@@ -316,33 +314,6 @@
   }
 
   /* ============ редактор ============ */
-  /* Счётчик символов текста заметки (без заголовка), обновляется на лету. */
-  function updateChars(value) {
-    var el = $('note-chars');
-    if (el) el.textContent = String(U.charCount(value));
-  }
-
-  function renderMeta(n, body) {
-    var meta = $('note-meta');
-    if (!meta) return;
-    meta.replaceChildren();
-    var main = document.createElement('span');
-    main.textContent = 'Изменено: ' + new Date(n.ts || n.created).toLocaleString(NC.i18n && NC.i18n.lang === 'en' ? 'en-GB' : 'ru-RU') +
-      ' · версия ' + (n.v || 1) + (n.conf ? ' · копия при конфликте' : '');
-    var chars = document.createElement('span');
-    chars.className = 'note-chars';
-    var lab = document.createElement('span');
-    lab.textContent = 'Символов: ';
-    var num = document.createElement('span');
-    num.id = 'note-chars';
-    num.textContent = String(U.charCount(body));
-    chars.appendChild(lab);
-    chars.appendChild(num);
-    meta.appendChild(main);
-    meta.appendChild(document.createTextNode(' · '));
-    meta.appendChild(chars);
-  }
-
   function renderEditor() {
     var has = state.openId && App.store.getNote(state.openId);
     $('editor-empty').classList.toggle('hidden', !!has);
@@ -363,7 +334,8 @@
     if ($('note-tags') && document.activeElement !== $('note-tags')) $('note-tags').value = (n.tags || []).join(', ');
     if ($('note-folder') && document.activeElement !== $('note-folder')) $('note-folder').value = n.folder || '';
     $('note-pin').classList.toggle('primary', !!n.pinned);
-    renderMeta(n, n.body || '');
+    $('note-meta').textContent = 'Изменено: ' + new Date(n.ts || n.created).toLocaleString(NC.i18n && NC.i18n.lang === 'en' ? 'en-GB' : 'ru-RU') +
+      ' · версия ' + (n.v || 1) + (n.conf ? ' · копия при конфликте' : '');
     $('note-md').classList.toggle('hidden', !state.preview);
     $('note-body').classList.toggle('hidden', state.preview);
     /* в предпросмотре тулбар форматирования не нужен */
@@ -378,22 +350,17 @@
 
   function scheduleSave() {
     if (state.saveTimer) clearTimeout(state.saveTimer);
-    state.saveId = state.openId;
     state.saveTimer = setTimeout(function () {
       state.saveTimer = null;
       commit(true);
     }, 600);
   }
 
-  /* сохранить поля редактора в хранилище (silent — не перерисовывать активное поле).
-   * Адресат — state.saveId: если пользователь успел переключить заметку до
-   * срабатывания таймера, несохранённые правки уходят в прежнюю заметку,
-   * а не затирают только что открытую. */
+  /* сохранить поля редактора в хранилище (silent — не перерисовывать активное поле) */
   function commit(silent) {
-    var id = state.saveId || state.openId;
-    if (!id || !App.store) return; /* после блокировки store=null, а blur успевает сработать */
-    var n = App.store.getNote(id);
-    if (!n) { state.saveId = null; return; }
+    if (!state.openId || !App.store) return; /* после блокировки store=null, а blur успевает сработать */
+    var n = App.store.getNote(state.openId);
+    if (!n) return;
     var tagsEl = $('note-tags');
     var tags = tagsEl ? tagsEl.value.split(',').map(function (s) { return s.trim(); }).filter(Boolean) : (n.tags || []);
     var folderEl = $('note-folder');
@@ -405,7 +372,6 @@
     };
     var changed = patch.title !== (n.title || '') || patch.body !== (n.body || '') ||
       JSON.stringify(patch.tags) !== JSON.stringify(n.tags || []) || patch.folder !== (n.folder || '');
-    state.saveId = null;
     if (!changed) return;
     /* прунинг осиротевших вложений: убрать из n.att ID, на которые нет ссылки nc-att:ID в теле */
     if (patch.body !== (n.body || '')) {
@@ -416,7 +382,7 @@
       Object.keys(att).forEach(function (id) { if (!used[id]) delete att[id]; });
       patch.att = att;
     }
-    App.store.updateNote(id, patch);
+    App.store.updateNote(state.openId, patch);
     if (silent) { App.save(); renderList(); renderFolders(); }
   }
 
@@ -566,7 +532,6 @@
     onUnlock: function () {
       state.folder = undefined; state.tag = null; state.q = '';
       state.openId = null; state.preview = false;
-      state.saveId = null; state.saveTimer = null;
       document.body.classList.remove('editing');
     },
     handleBack: function () { /* «Назад» из заметки → к списку */
@@ -836,12 +801,9 @@
       if (!$(id)) return; /* поля папки/тегов убраны из UI (просьба пользователя) */
       $(id).addEventListener('input', function () {
         scheduleSave();
-        if (id === 'note-body') {
-          updateChars(this.value);
-          if (state.preview) {
-            var nn = state.openId && App.store ? App.store.getNote(state.openId) : null;
-            $('note-md').innerHTML = NC.md.render($('note-body').value, nn && nn.att);
-          }
+        if (id === 'note-body' && state.preview) {
+          var nn = state.openId && App.store ? App.store.getNote(state.openId) : null;
+          $('note-md').innerHTML = NC.md.render($('note-body').value, nn && nn.att);
         }
       });
       $(id).addEventListener('blur', function () { commit(false); });
