@@ -11,7 +11,10 @@
  * blob-загрузкой. Импорт ДОБАВЛЯЕТ данные в текущий профиль (не заменяет
  * существующие) и переназначает ссылки цепочек/связи паутин на новые id.
  * Старые форматы (vault.nce, TXT/Markdown/HTML/DOCX, импорт заметок
- * TXT/MD/DOCX) не затрагиваются. */
+ * TXT/MD/DOCX) не затрагиваются.
+ *
+ * Окно выбора записей (pickRecords) общее: его же открывают читаемые
+ * экспорты из settings.js (TXT / Markdown / HTML / DOCX). */
 (function (global) {
   'use strict';
   var NC = global.NC;
@@ -211,23 +214,34 @@
     return { row: row, input: inp };
   }
 
-  function openPicker() {
+  /* Общее окно выбора записей: используется и для .ncdata (openPicker), и
+   * для читаемых форматов TXT/MD/HTML/DOCX (settings.js).
+   * opts: title, intro, okLabel — тексты окна;
+   *       onPick(sel, msgEl) → Promise<boolean>|boolean — экспорт выбранного
+   *         (true закрывает окно, false оставляет его открытым);
+   *       onNone() — необязательно: записей нет (по умолчанию сообщение
+   *         в панель .ncdata). Возвращает true, если окно открыто. */
+  function pickRecords(opts) {
+    opts = opts || {};
     var store = App.store;
-    if (!store) return;
+    if (!store) return false;
     var data = collect(store);
     var total = 0;
     KINDS.forEach(function (k) { total += data[k.key].length; });
     if (!total) {
-      setMsg('Нет данных для экспорта.');
-      App.toast('Нечего экспортировать', 'err');
-      return;
+      if (opts.onNone) opts.onNone();
+      else {
+        setMsg('Нет данных для экспорта.');
+        App.toast('Нечего экспортировать', 'err');
+      }
+      return false;
     }
 
     var body = document.createElement('div');
     body.className = 'dx-pick';
     var intro = document.createElement('p');
     intro.className = 'muted small dx-pick-intro';
-    intro.textContent = 'Отметьте записи, которые нужно включить в файл .ncdata.';
+    intro.textContent = opts.intro || '';
     body.appendChild(intro);
 
     var tools = document.createElement('div');
@@ -350,19 +364,19 @@
     };
 
     App.modal({
-      title: 'Экспорт данных (.ncdata)',
+      title: opts.title || '',
       body: body,
       wide: true,
       actions: [
         { label: 'Отмена' },
         {
-          label: 'Экспортировать', primary: true, onClick: function () {
+          label: opts.okLabel || 'Экспортировать', primary: true, onClick: function () {
             var sel = currentSel();
             if (!hasAny(sel)) {
               setPickMsg(msg, 'Отметьте хотя бы одну запись для экспорта.');
               return false;
             }
-            return exportSelection(sel, msg);
+            return opts.onPick ? opts.onPick(sel, msg) : false;
           }
         }
       ]
@@ -371,6 +385,16 @@
     if (NC.i18n && NC.i18n.lang === 'en') {
       try { NC.i18n.apply('en'); } catch (e) { /* ignore */ }
     }
+    return true;
+  }
+
+  function openPicker() {
+    return pickRecords({
+      title: 'Экспорт данных (.ncdata)',
+      intro: 'Отметьте записи, которые нужно включить в файл .ncdata.',
+      okLabel: 'Экспортировать',
+      onPick: function (sel, msgEl) { return exportSelection(sel, msgEl); }
+    });
   }
 
   function importFile(file) {
@@ -427,6 +451,7 @@
     selected: selected,
     exportSelected: exportSelected,
     openPicker: openPicker,
+    pickRecords: pickRecords,
     importFile: importFile
   };
   App.exportDataSelected = exportSelected;

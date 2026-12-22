@@ -415,64 +415,48 @@
     if (c) c.textContent = arr.length ? 'Записей: ' + arr.length : '';
   }
 
-  /* ============ удаление профиля (с подтверждением паролем) ============ */
-  function deleteProfileModal() {
-    var busy = false;
-    var nopw = App.isPasswordless();
+  /* ============ «убрать профиль из списка» (файлы остаются на диске) ============ */
+  function forgetProfileModal() {
+    if (!App.forgetCurrentProfile) return;
     var body = document.createElement('div');
-    body.innerHTML =
-      '<p>Профиль <b id="del-name"></b> будет удалён <b>безвозвратно</b>: хранилище, заметки, ' +
-      'узлы паутины, таблицы и доверенные устройства. Остальные профили не пострадают.</p>' +
-      '<label id="del-pw-row">Пароль профиля <span class="muted">(подтверждение)</span>' +
-      '<input type="password" id="del-pw" autocomplete="current-password" spellcheck="false" autocapitalize="off" autocorrect="off"></label>' +
-      '<div id="del-kf-row" class="hidden"><label>Файл-ключ<input type="file" id="del-kf"></label></div>' +
-      '<div id="del-err" class="err hidden"></div>';
-    body.querySelector('#del-name').textContent = App.profileName();
-    if (App.vault.header.kf) body.querySelector('#del-kf-row').classList.remove('hidden');
-    /* профиль без пароля: подтверждать нечего — пароль пустой/не задан */
-    if (nopw) body.querySelector('#del-pw-row').classList.add('hidden');
-
+    var p = document.createElement('p');
+    p.appendChild(document.createTextNode('Профиль '));
+    var b = document.createElement('b');
+    b.textContent = App.profileName();
+    b.setAttribute('data-nc-notr', '');
+    p.appendChild(b);
+    p.appendChild(document.createTextNode(' перестанет показываться в списке: приложение его забудет и не будет спрашивать пароль. Файлы профиля останутся на диске.'));
+    body.appendChild(p);
+    var busy = false;
     App.modal({
-      title: 'Удаление профиля',
+      title: 'Убрать профиль из списка?',
       body: body,
       actions: [
         { label: 'Отмена' },
         {
-          label: 'Удалить', danger: true,
+          label: 'Убрать', danger: true,
           onClick: function (api) {
             if (busy) return false;
-            var errEl = body.querySelector('#del-err');
-            errEl.classList.add('hidden');
-            function fail(m) { errEl.textContent = m; errEl.classList.remove('hidden'); }
-            var pw = nopw ? App.quickPassword() : body.querySelector('#del-pw').value;
-            if (pw == null || (!nopw && !pw)) return fail('Введите пароль профиля.'), false;
-            var kfP = Promise.resolve(null);
-            if (App.vault.header.kf) {
-              var f = body.querySelector('#del-kf').files[0];
-              if (!f) return fail('Выберите файл-ключ.'), false;
-              kfP = App.readFile(f);
-            }
             busy = true;
-            kfP.then(function (kf) {
-              return App.deleteProfile(pw, kf);
-            }).then(function (name) {
+            return App.forgetCurrentProfile().then(function (res) {
+              if (!res) { busy = false; return false; }
               api.close();
-              App.toast('Профиль «' + name + '» удалён', 'ok');
+              App.toast('Профиль «' + res.name + '» убран из списка', 'ok', {
+                label: 'Отменить',
+                onClick: function () {
+                  App.restoreForgottenProfile(res.entry, res.index, res.wasActive).then(function (out) {
+                    if (out && out.activeChanged) { App._vaultCache = null; App.afterProfileSwitch(); }
+                  }).catch(function (e) {
+                    App.toast('Ошибка: ' + ((e && e.message) || e), 'err');
+                  });
+                }
+              });
+              return true;
             }).catch(function (e) {
               busy = false;
-              if (e && (e.code === 'BAD_PASSWORD' || e.code === 'LOCKED_OUT')) {
-                fail(pwErr(e, 'Неверный пароль или файл-ключ. Профиль НЕ удалён.'));
-                var wait = e.waitMs || ((e.code === 'LOCKED_OUT') ? App.pwRemaining(App.profileId) : 0);
-                if (wait > 0) {
-                  var b = api.el.querySelector('.actions button.danger');
-                  App.pwCooldownUi(b, errEl, App.profileId,
-                    (e.code === 'BAD_PASSWORD') ? 'Неверный пароль или файл-ключ. Профиль НЕ удалён. ' : '');
-                }
-              } else {
-                fail('Ошибка: ' + ((e && e.message) || e));
-              }
+              App.toast('Ошибка: ' + ((e && e.message) || e), 'err');
+              return false;
             });
-            return false;
           }
         }
       ]
@@ -480,9 +464,33 @@
   }
 
   /* ============ экспорт данных в читаемых форматах (txt/md/html/docx) ============ */
-  function collectNotes() {
+  /* Блоки читаемого экспорта собираются из выбранных записей (окно выбора
+   * общее с .ncdata — NC.dataxfer.pickRecords): заметки по папкам (включая
+   * архив), таблицы с вычисленными формулами, цепочки со ссылками и
+   * паутины с узлами и связями. Содержимое файлов всегда на русском. */
+  var NODE_KINDS = { person: 'Персона', place: 'Место', event: 'Событие', document: 'Документ', note: 'Заметка', other: 'Прочее' };
+  var CHAIN_STATUS = { todo: 'в плане', done: 'сделано', lead: 'зацепка' };
+
+  function oneLine(s) { return String(s == null ? '' : s).replace(/\s*\r?\n\s*/g, ' ').trim(); }
+
+  function collectPack(sel) {
+    var store = App.store;
+    sel = sel || {};
+    function want(kind) {
+      var v = sel[kind];
+      if (v === true) return function () { return true; };
+      if (!Array.isArray(v)) return function () { return false; };
+      var map = {};
+      v.forEach(function (id) { if (typeof id === 'string' && id) map[id] = 1; });
+      return function (id) { return map[id] === 1; };
+    }
+    var wantNotes = want('notes'), wantSheets = want('sheets');
+    var wantChains = want('chains'), wantWebs = want('webs');
+
+    /* заметки: обычные и архивные, по папкам (как раньше) */
     var byFolder = {};
-    App.store.listNotes().forEach(function (n) {          /* listNotes() уже без корзины */
+    store.listNotes().concat(store.listArchive()).forEach(function (n) {
+      if (!wantNotes(n.id)) return;
       var f = n.folder || '';
       (byFolder[f] = byFolder[f] || []).push(n);
     });
@@ -491,10 +499,81 @@
       if (!b) return -1;
       return a.localeCompare(b);
     });
-    return folders.map(function (f) {
-      byFolder[f].sort(function (a, b) { return (a.title || '').localeCompare(b.title || ''); });
+    var notes = folders.map(function (f) {
+      byFolder[f].sort(function (a, b) { return String(a.title || '').localeCompare(String(b.title || '')); });
       return { folder: f, notes: byFolder[f] };
     });
+
+    /* таблицы: значения формул — через тот же вычислитель, что и в сетке */
+    var sheets = store.listSheets().filter(function (s) { return wantSheets(s.id); }).map(function (s) {
+      var raw = Array.isArray(s.data) ? s.data : [];
+      var rows = s.rows || raw.length || 0, cols = s.cols || 0;
+      var mask = (NC.sheets && NC.sheets.evalMap) ? NC.sheets.evalMap(s.id) : {};
+      var grid = [];
+      for (var r = 0; r < rows; r++) {
+        var line = [];
+        for (var c = 0; c < cols; c++) {
+          var v = (raw[r] && raw[r][c] != null) ? String(raw[r][c]) : '';
+          if (/^\s*=/.test(v)) {
+            var key = r + ',' + c;
+            if (Object.prototype.hasOwnProperty.call(mask, key)) v = String(mask[key]);
+          }
+          line.push(v);
+        }
+        grid.push(line);
+      }
+      /* пустые строки снизу и пустые столбцы справа в файл не тащим */
+      while (grid.length && grid[grid.length - 1].every(function (x) { return !x; })) grid.pop();
+      var w = 0;
+      grid.forEach(function (row) {
+        for (var i = row.length - 1; i >= w; i--) if (row[i]) { w = i + 1; break; }
+      });
+      grid = grid.map(function (row) { return row.slice(0, w); });
+      return {
+        id: s.id, title: String(s.title || '').trim() || 'Таблица',
+        rows: rows, cols: cols, changed: s.ts || 0, grid: grid
+      };
+    });
+
+    var chains = store.listChains().filter(function (c) { return wantChains(c.id); }).map(function (c) {
+      return {
+        id: c.id, title: String(c.title || '').trim() || 'Цепочка', desc: String(c.desc || ''),
+        items: (c.items || []).map(function (it) {
+          return { ref: it.ref || '', comment: String(it.comment || ''), status: it.status || 'todo' };
+        })
+      };
+    });
+
+    var webs = store.listWebs().filter(function (w) { return wantWebs(w.id); }).map(function (w) {
+      var nodes = store.listNodes(w.id);
+      var byId = {};
+      nodes.forEach(function (n) { byId[n.id] = n; });
+      return {
+        id: w.id, name: String(w.name || '').trim() || 'Паутина',
+        nodes: nodes.map(function (n) {
+          return {
+            id: n.id, label: oneLine(n.label) || 'Узел',
+            kind: n.kind || 'other', desc: oneLine(n.desc)
+          };
+        }),
+        /* связь попадает в файл, только если оба её конца есть среди узлов */
+        edges: store.listEdges(w.id).filter(function (e) { return byId[e.from] && byId[e.to]; })
+          .map(function (e) { return { from: e.from, to: e.to, rel: oneLine(e.rel) }; })
+      };
+    });
+
+    return { notes: notes, sheets: sheets, chains: chains, webs: webs };
+  }
+
+  function packCounts(pack) {
+    var c = { notes: 0, sheets: pack.sheets.length, chains: pack.chains.length, webs: pack.webs.length };
+    pack.notes.forEach(function (g) { c.notes += g.notes.length; });
+    return c;
+  }
+
+  /* счётчики для итогов и журнала (EN-вариант — правила в i18n.js) */
+  function readableCountsText(c) {
+    return 'заметок: ' + c.notes + ', таблиц: ' + c.sheets + ', цепочек: ' + c.chains + ', паутин: ' + c.webs;
   }
 
   function fmtDate(ts) {
@@ -504,17 +583,38 @@
     return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes());
   }
 
-  /* Общий контур экспорта: список блоков {k, t} */
-  function buildOutline(groups) {
+  function chainRefLabel(store, item) {
+    if (!item.ref) return '';
+    var r = store && store.vault ? store.vault.get(item.ref) : null;
+    if (!r) return '(удалённая запись)';
+    var title = r.t === 'note' ? r.title : r.t === 'node' ? r.label : r.title || r.id;
+    return (r.t === 'note' ? 'Заметка · ' : r.t === 'node' ? 'Узел · ' : 'Цепочка · ') + (title || r.id);
+  }
+
+  function chainStepText(store, it) {
+    var text = '[' + (CHAIN_STATUS[it.status] || it.status) + ']';
+    var note = oneLine(it.comment);
+    if (note) text += ' ' + note;
+    var ref = chainRefLabel(store, it);
+    if (ref) text += ' — ' + ref;
+    return text;
+  }
+
+  function webNodeText(n) { return (NODE_KINDS[n.kind] || NODE_KINDS.other) + ': ' + n.label + (n.desc ? ' — ' + n.desc : ''); }
+
+  /* Общий контур экспорта: блоки {k, t} либо {k:'table', rows} / {k:'ul'|'ol', items} */
+  function buildOutline(pack) {
     var lines = [];
-    lines.push({ k: 'title', t: 'NoteClean — экспорт заметок' });
-    lines.push({ k: 'meta', t: 'Дата экспорта: ' + fmtDate(Date.now()) + ' · заметок: ' +
-      groups.reduce(function (s, g) { return s + g.notes.length; }, 0) });
-    groups.forEach(function (g) {
+    var c = packCounts(pack);
+    lines.push({ k: 'title', t: 'NoteClean — экспорт данных' });
+    lines.push({ k: 'meta', t: 'Дата экспорта: ' + fmtDate(Date.now()) + ' · ' + readableCountsText(c) });
+
+    pack.notes.forEach(function (g) {
       lines.push({ k: 'h1', t: g.folder ? ('Папка: ' + g.folder) : 'Без папки' });
       g.notes.forEach(function (n) {
         lines.push({ k: 'h2', t: n.title || 'Без названия' });
         var meta = [];
+        if (n.arch) meta.push('архив');
         if (n.tags && n.tags.length) meta.push('теги: ' + n.tags.join(', '));
         if (n.ts) meta.push('изменено: ' + fmtDate(n.ts));
         if (meta.length) lines.push({ k: 'meta', t: meta.join('  ·  ') });
@@ -522,29 +622,102 @@
         lines.push({ k: 'blank', t: '' });
       });
     });
+
+    if (pack.sheets.length) {
+      lines.push({ k: 'h1', t: 'Таблицы' });
+      pack.sheets.forEach(function (s) {
+        lines.push({ k: 'h2', t: s.title });
+        var meta = ['размер: ' + s.rows + ' × ' + s.cols];
+        if (s.changed) meta.push('изменено: ' + fmtDate(s.changed));
+        lines.push({ k: 'meta', t: meta.join('  ·  ') });
+        if (!s.grid.length) lines.push({ k: 'p', t: '(пустая таблица)' });
+        else lines.push({ k: 'table', rows: s.grid });
+        lines.push({ k: 'blank', t: '' });
+      });
+    }
+
+    if (pack.chains.length) {
+      lines.push({ k: 'h1', t: 'Цепочки' });
+      pack.chains.forEach(function (ch) {
+        lines.push({ k: 'h2', t: ch.title });
+        var done = ch.items.filter(function (it) { return it.status === 'done'; }).length;
+        lines.push({ k: 'meta', t: 'шагов: ' + ch.items.length + (done ? ', готово: ' + done : '') });
+        if (ch.desc) String(ch.desc).split('\n').forEach(function (ln) { lines.push({ k: 'p', t: ln }); });
+        if (!ch.items.length) lines.push({ k: 'p', t: '(шагов нет)' });
+        else {
+          lines.push({ k: 'ol', items: ch.items.map(function (it) { return chainStepText(App.store, it); }) });
+        }
+        lines.push({ k: 'blank', t: '' });
+      });
+    }
+
+    if (pack.webs.length) {
+      lines.push({ k: 'h1', t: 'Паутины' });
+      pack.webs.forEach(function (w) {
+        lines.push({ k: 'h2', t: w.name });
+        lines.push({ k: 'meta', t: 'узлов: ' + w.nodes.length + '  ·  связей: ' + w.edges.length });
+        lines.push({ k: 'p', t: 'Узлы:' });
+        if (!w.nodes.length) lines.push({ k: 'p', t: '(узлов нет)' });
+        else lines.push({ k: 'ul', items: w.nodes.map(webNodeText) });
+        if (w.edges.length) {
+          var byId = {};
+          w.nodes.forEach(function (n) { byId[n.id] = n; });
+          lines.push({ k: 'p', t: 'Связи:' });
+          lines.push({ k: 'ul', items: w.edges.map(function (e) {
+            return byId[e.from].label + ' — ' + byId[e.to].label + (e.rel ? ': ' + e.rel : '');
+          }) });
+        }
+        lines.push({ k: 'blank', t: '' });
+      });
+    }
     return lines;
   }
 
-  function buildTxt(groups) {
+  function buildTxt(pack) {
     var out = [];
-    buildOutline(groups).forEach(function (l) {
+    buildOutline(pack).forEach(function (l) {
       if (l.k === 'title') { out.push(l.t); out.push('='.repeat(Math.min(l.t.length, 60))); }
       else if (l.k === 'h1') { out.push(''); out.push(l.t); out.push('-'.repeat(Math.min(l.t.length, 60))); }
       else if (l.k === 'h2') { out.push(''); out.push(l.t); out.push('~'.repeat(Math.min(l.t.length, 60))); }
       else if (l.k === 'meta') out.push('  ' + l.t);
       else if (l.k === 'p') out.push(l.t);
+      else if (l.k === 'table') l.rows.forEach(function (row) { out.push(row.join(' | ')); });
+      else if (l.k === 'ul') l.items.forEach(function (t) { out.push('- ' + t); });
+      else if (l.k === 'ol') l.items.forEach(function (t, i) { out.push((i + 1) + '. ' + t); });
       else out.push('');
     });
     return out.join('\r\n') + '\r\n';
   }
 
-  function buildMd(groups) {
+  function mdCell(s) {
+    return String(s == null ? '' : s).replace(/\r?\n/g, ' ').replace(/\|/g, '\\|');
+  }
+
+  function buildMd(pack) {
     var out = [];
-    buildOutline(groups).forEach(function (l) {
+    buildOutline(pack).forEach(function (l) {
       if (l.k === 'title') out.push('# ' + l.t);
       else if (l.k === 'h1') out.push('\n## ' + l.t);
       else if (l.k === 'h2') out.push('\n### ' + l.t);
       else if (l.k === 'meta') out.push('> ' + l.t);
+      else if (l.k === 'table') {
+        var rows = l.rows;
+        out.push('');
+        out.push('| ' + rows[0].map(mdCell).join(' | ') + ' |');
+        out.push('| ' + rows[0].map(function () { return '---'; }).join(' | ') + ' |');
+        for (var i = 1; i < rows.length; i++) out.push('| ' + rows[i].map(mdCell).join(' | ') + ' |');
+        out.push('');
+      }
+      else if (l.k === 'ul') {
+        out.push('');
+        l.items.forEach(function (t) { out.push('- ' + oneLine(t)); });
+        out.push('');
+      }
+      else if (l.k === 'ol') {
+        out.push('');
+        l.items.forEach(function (t, i) { out.push((i + 1) + '. ' + oneLine(t)); });
+        out.push('');
+      }
       else out.push(l.t);
     });
     return out.join('\n') + '\n';
@@ -554,13 +727,15 @@
     return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   }
 
-  function buildHtml(groups) {
+  function buildHtml(pack) {
+    var c = packCounts(pack);
     var body = [];
-    groups.forEach(function (g) {
+    pack.notes.forEach(function (g) {
       body.push('<h2>' + htmlEsc(g.folder ? ('Папка: ' + g.folder) : 'Без папки') + '</h2>');
       g.notes.forEach(function (n) {
         body.push('<article><h3>' + htmlEsc(n.title || 'Без названия') + '</h3>');
         var meta = [];
+        if (n.arch) meta.push('архив');
         if (n.tags && n.tags.length) meta.push('теги: ' + n.tags.join(', '));
         if (n.ts) meta.push('изменено: ' + fmtDate(n.ts));
         if (meta.length) body.push('<p class="meta">' + htmlEsc(meta.join(' · ')) + '</p>');
@@ -568,20 +743,77 @@
         body.push('</article>');
       });
     });
+    if (pack.sheets.length) {
+      body.push('<h2>Таблицы</h2>');
+      pack.sheets.forEach(function (s) {
+        body.push('<article><h3>' + htmlEsc(s.title) + '</h3>');
+        var meta = ['размер: ' + s.rows + ' × ' + s.cols];
+        if (s.changed) meta.push('изменено: ' + fmtDate(s.changed));
+        body.push('<p class="meta">' + htmlEsc(meta.join(' · ')) + '</p>');
+        if (!s.grid.length) body.push('<p>(пустая таблица)</p>');
+        else {
+          body.push('<table class="grid">' + s.grid.map(function (row) {
+            return '<tr>' + row.map(function (cell) { return '<td>' + htmlEsc(cell) + '</td>'; }).join('') + '</tr>';
+          }).join('') + '</table>');
+        }
+        body.push('</article>');
+      });
+    }
+    if (pack.chains.length) {
+      body.push('<h2>Цепочки</h2>');
+      pack.chains.forEach(function (ch) {
+        body.push('<article><h3>' + htmlEsc(ch.title) + '</h3>');
+        var done = ch.items.filter(function (it) { return it.status === 'done'; }).length;
+        body.push('<p class="meta">' + htmlEsc('шагов: ' + ch.items.length + (done ? ', готово: ' + done : '')) + '</p>');
+        if (ch.desc) String(ch.desc).split('\n').forEach(function (ln) { if (ln) body.push('<p>' + htmlEsc(ln) + '</p>'); });
+        if (!ch.items.length) body.push('<p>(шагов нет)</p>');
+        else {
+          body.push('<ol class="steps">' + ch.items.map(function (it) {
+            return '<li>' + htmlEsc(chainStepText(App.store, it)) + '</li>';
+          }).join('') + '</ol>');
+        }
+        body.push('</article>');
+      });
+    }
+    if (pack.webs.length) {
+      body.push('<h2>Паутины</h2>');
+      pack.webs.forEach(function (w) {
+        body.push('<article><h3>' + htmlEsc(w.name) + '</h3>');
+        body.push('<p class="meta">' + htmlEsc('узлов: ' + w.nodes.length + ' · связей: ' + w.edges.length) + '</p>');
+        body.push('<h4>Узлы:</h4>');
+        if (!w.nodes.length) body.push('<p>(узлов нет)</p>');
+        else {
+          body.push('<ul class="nodes">' + w.nodes.map(function (n) {
+            return '<li>' + htmlEsc(webNodeText(n)) + '</li>';
+          }).join('') + '</ul>');
+        }
+        if (w.edges.length) {
+          var byId = {};
+          w.nodes.forEach(function (n) { byId[n.id] = n; });
+          body.push('<h4>Связи:</h4>');
+          body.push('<ul class="nodes">' + w.edges.map(function (e) {
+            return '<li>' + htmlEsc(byId[e.from].label + ' — ' + byId[e.to].label + (e.rel ? ': ' + e.rel : '')) + '</li>';
+          }).join('') + '</ul>');
+        }
+        body.push('</article>');
+      });
+    }
     return '<!DOCTYPE html><html lang="ru"><head><meta charset="utf-8">' +
-      '<title>NoteClean — экспорт заметок</title><style>' +
+      '<title>NoteClean — экспорт данных</title><style>' +
       'body{font:15px/1.55 "Segoe UI",system-ui,sans-serif;background:#12151C;color:#F2EDE3;margin:0;padding:32px;}' +
       'main{max-width:820px;margin:0 auto;}h1{font-size:26px;border-bottom:2px solid #F26B4F;padding-bottom:8px;}' +
       'h2{font-size:15px;text-transform:uppercase;letter-spacing:.08em;color:#8B93A7;border-bottom:1px solid #2A3140;padding-bottom:6px;margin-top:34px;}' +
-      'h3{font-size:19px;margin:22px 0 4px;}.meta{color:#8B93A7;font-size:12.5px;margin:0 0 8px;}' +
+      'h3{font-size:19px;margin:22px 0 4px;}h4{font-size:13px;color:#8B93A7;margin:14px 0 4px;}.meta{color:#8B93A7;font-size:12.5px;margin:0 0 8px;}' +
       'article{border:1px solid #2A3140;padding:14px 18px;margin:12px 0;background:#171B24;}' +
       '.note-body p{margin:8px 0;}.note-body code{background:#0D1016;border:1px solid #2A3140;padding:1px 5px;}' +
       '.note-body pre{background:#0D1016;border:1px solid #2A3140;padding:10px;overflow:auto;}' +
       '.note-body blockquote{border-left:3px solid #F26B4F;margin:8px 0;padding:2px 12px;color:#8B93A7;}' +
       '.note-body a{color:#F26B4F;}.note-body table{border-collapse:collapse;}' +
       '.note-body td,.note-body th{border:1px solid #2A3140;padding:5px 9px;}' +
-      '</style></head><body><main><h1>NoteClean — экспорт заметок</h1>' +
-      '<p class="meta">Дата экспорта: ' + fmtDate(Date.now()) + '</p>' +
+      'table.grid{border-collapse:collapse;margin:8px 0;}table.grid td{border:1px solid #2A3140;padding:5px 9px;vertical-align:top;}' +
+      '.steps,.nodes{margin:8px 0;padding-left:22px;}.steps li,.nodes li{margin:3px 0;}' +
+      '</style></head><body><main><h1>NoteClean — экспорт данных</h1>' +
+      '<p class="meta">Дата экспорта: ' + fmtDate(Date.now()) + ' · ' + htmlEsc(readableCountsText(c)) + '</p>' +
       body.join('\n') + '</main></body></html>';
   }
 
@@ -657,12 +889,15 @@
       '<w:t xml:space="preserve">' + htmlEsc(text) + '</w:t></w:r></w:p>';
   }
 
-  function buildDocx(groups, password) {
-    var body = buildOutline(groups).map(function (l) {
+  function buildDocx(pack, password) {
+    var body = buildOutline(pack).map(function (l) {
       if (l.k === 'title') return docxPara(l.t, '<w:b/><w:sz w:val="32"/>');
       if (l.k === 'h1') return docxPara(l.t, '<w:b/><w:sz w:val="26"/>');
       if (l.k === 'h2') return docxPara(l.t, '<w:b/><w:sz w:val="24"/>');
       if (l.k === 'meta') return docxPara(l.t, '<w:i/><w:sz w:val="18"/><w:color w:val="7A8296"/>');
+      if (l.k === 'table') return l.rows.map(function (row) { return docxPara(row.join('  |  '), null); }).join('');
+      if (l.k === 'ul') return l.items.map(function (t) { return docxPara('- ' + t, null); }).join('');
+      if (l.k === 'ol') return l.items.map(function (t, i) { return docxPara((i + 1) + '. ' + t, null); }).join('');
       return docxPara(l.t, null);
     }).join('');
     var doc = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
@@ -764,62 +999,92 @@
     });
   }
 
-  function reportExport(fmt, count, where) {
+  function reportExport(fmt, c, where) {
+    var counts = readableCountsText(c);
     $('ex-msg').textContent = where === 'android'
-      ? 'Экспортировано (' + fmt.toUpperCase() + ', ' + count + ' заметок) в папку Download/NoteClean.'
-      : 'Экспортировано (' + fmt.toUpperCase() + ', ' + count + ' заметок) в папку data/exports.';
+      ? 'Экспортировано (' + fmt.toUpperCase() + ', ' + counts + ') в папку Download/NoteClean.'
+      : 'Экспортировано (' + fmt.toUpperCase() + ', ' + counts + ') в папку data/exports.';
     App.toast('Экспорт ' + fmt.toUpperCase() + ' выполнен', 'ok');
-    App.logAction('Экспорт заметок: ' + fmt.toUpperCase() + (fmt === 'docx'
+    App.logAction('Экспорт данных: ' + fmt.toUpperCase() + ', ' + counts + (fmt === 'docx'
       ? (App.isPasswordless() ? ' (DOCX без пароля)' : ' (с паролем профиля)') : ''));
   }
 
-  async function exportContent(fmt) {
-    if (!App.store) return;
-    var groups = collectNotes();
-    var count = groups.reduce(function (s, g) { return s + g.notes.length; }, 0);
-    if (!count) { $('ex-msg').textContent = 'Нет заметок для экспорта.'; return; }
+  function setPickMsg(el, s) {
+    if (!el) return;
+    el.textContent = s || '';
+    el.classList.toggle('hidden', !s);
+  }
+
+  /* Экспорт выбранных записей (sel из окна выбора) в читаемый формат.
+   * Возвращает true при успехе — окно выбора закрывается; ошибки видны и
+   * в окне выбора, и в строке #ex-msg. */
+  async function exportReadable(fmt, sel, msgEl) {
+    if (!App.store) return false;
+    function fail(text) {
+      $('ex-msg').textContent = text;
+      setPickMsg(msgEl, text);
+      App.toast(text, 'err');
+      return false;
+    }
+    var pack = collectPack(sel);
+    var c = packCounts(pack);
+    if (!c.notes && !c.sheets && !c.chains && !c.webs) return fail('Нет данных для экспорта.');
+    setPickMsg(msgEl, '');
     var stamp = new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-');
-    var base = 'NoteClean-notes-' + stamp;
+    var base = 'NoteClean-export-' + stamp;
     try {
-      var where;
-      if (fmt === 'txt') where = await download(base + '.txt', U.utf8(buildTxt(groups)), 'text/plain;charset=utf-8');
-      else if (fmt === 'md') where = await download(base + '.md', U.utf8(buildMd(groups)), 'text/markdown;charset=utf-8');
-      else if (fmt === 'html') where = await download(base + '.html', U.utf8(buildHtml(groups)), 'text/html;charset=utf-8');
-      else if (fmt === 'docx') {
+      if (fmt === 'txt') {
+        var w1 = await App.downloadExport(base + '.txt', U.utf8(buildTxt(pack)), 'text/plain;charset=utf-8');
+        reportExport('txt', c, w1);
+      } else if (fmt === 'md') {
+        var w2 = await App.downloadExport(base + '.md', U.utf8(buildMd(pack)), 'text/markdown;charset=utf-8');
+        reportExport('md', c, w2);
+      } else if (fmt === 'html') {
+        var w3 = await App.downloadExport(base + '.html', U.utf8(buildHtml(pack)), 'text/html;charset=utf-8');
+        reportExport('html', c, w3);
+      } else if (fmt === 'docx') {
         /* Профиль без пароля: пароля, который знает человек, нет. Если
          * зашифровать случайным ключом из реестра, файл будет не открыть —
          * поэтому сохраняем обычный DOCX без шифрования. */
+        var pw = null;
         if (App.isPasswordless()) {
           $('ex-msg').textContent = 'Профиль без пароля — DOCX сохраняется без шифрования (пароля у профиля нет).';
-          buildDocx(groups, null).then(async function (bytes) {
-            var w0 = await download(base + '.docx', bytes,
-              'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
-            reportExport('docx', count, w0);
-          }).catch(function (e) {
-            $('ex-msg').textContent = 'Ошибка экспорта: ' + (e.message || e);
-          });
-          return;
-        }
-        askDocxPassword().then(function (pw) {
-          if (!pw) return;
+        } else {
+          pw = await askDocxPassword();
+          if (!pw) return false;            /* отмена — окно выбора остаётся */
           $('ex-msg').textContent = 'Шифруем DOCX паролем профиля…';
-          return buildDocx(groups, pw).then(async function (bytes) {
-            var w = await download(base + '.docx', bytes,
-              'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
-            reportExport('docx', count, w);
-          });
-        }).catch(function (e) {
-          $('ex-msg').textContent = 'Ошибка экспорта: ' + (e.message || e);
-        });
-        return;
+        }
+        var bytes = await buildDocx(pack, pw);
+        var w4 = await App.downloadExport(base + '.docx', bytes,
+          'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
+        reportExport('docx', c, w4);
+      } else {
+        return false;
       }
-      else return;
-      reportExport(fmt, count, where);
+      return true;
     } catch (e) {
-      $('ex-msg').textContent = 'Ошибка экспорта: ' + e.message;
+      return fail('Ошибка экспорта: ' + ((e && e.message) || e));
     }
   }
+
+  /* Кнопки TXT / Markdown / HTML / DOCX: сначала окно выбора записей
+   * (то же, что у .ncdata), затем экспорт отмеченного. */
+  function exportContent(fmt) {
+    if (!App.store || !NC.dataxfer || !NC.dataxfer.pickRecords) return false;
+    var label = String(fmt || '').toUpperCase();
+    return NC.dataxfer.pickRecords({
+      title: 'Экспорт данных (' + label + ')',
+      intro: 'Отметьте записи, которые нужно включить в файл ' + label + '.',
+      okLabel: 'Экспортировать',
+      onNone: function () {
+        $('ex-msg').textContent = 'Нет данных для экспорта.';
+        App.toast('Нечего экспортировать', 'err');
+      },
+      onPick: function (sel, msgEl) { return exportReadable(fmt, sel, msgEl); }
+    });
+  }
   App.exportContent = exportContent;
+  App.exportReadable = exportReadable;
 
   function renderLinkNote(on) {
     var el = $('st-link-note');
@@ -1074,7 +1339,7 @@
       if (App.openRenameProfile) App.openRenameProfile(App.profileId);
     };
     $('st-del-profile').onclick = function () {
-      deleteProfileModal();
+      forgetProfileModal();
     };
 
     /* журнал действий: вкл/выкл и очистка */

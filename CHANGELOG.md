@@ -1,5 +1,39 @@
 # Changelog
 
+## 2.7.0
+
+- **The profile trash button now only hides the profile from the list —
+  nothing is deleted.** On the lock screen the trash button removes the row
+  at once, without asking for a password or key file: the app forgets the
+  profile and stops asking for its password, while `vault.<id>.nce`, local
+  settings, attempts and biometric data stay on disk. An «Undo» toast brings
+  the profile back. Settings → Profiles now has «Remove profile from list…»
+  instead of deleting: it shows a confirm-only dialog (no password fields)
+  and the same Undo toast. Forgotten entries are recorded in `profiles.json`
+  (`forgotten`) so a reload does not resurrect them via `vault.<id>.nce`;
+  the profile list, active profile and Undo work exactly as before. If the
+  active profile is hidden, the next one becomes active, or a temporary
+  «Main» placeholder appears when the list is empty; a new vault created
+  after that gets its own file and never reuses the forgotten `vault.nce`.
+- **Record picker for readable exports (TXT / Markdown / HTML / DOCX).** The
+  four buttons in Settings → «Export data (readable formats)» now open the
+  same picker as `.ncdata` («Select all» / «Clear all», counter, per-section
+  and per-record ticks, cancel / export). Notes are exported grouped by
+  folder with archived ones marked «архив»; tables include evaluated formula
+  results and drop empty trailing rows and columns; chains show statuses,
+  comments and resolved links to notes/nodes; webs list nodes with their kind
+  names and only the links whose both ends are among the selected nodes.
+  Files are named `NoteClean-export-<date>.<ext>` and their content stays in
+  Russian regardless of the UI language. For DOCX the profile-password dialog
+  opens above the still-open picker, and cancelling it returns to the picker.
+  Passwordless profiles still save a plain, unencrypted DOCX.
+- Version 2.7.0: `App.VERSION`, `package.json`, `desktop/Cargo.toml` /
+  `Cargo.lock`, `desktop/assets/app.rc` (2,7,0,0), Android `versionCode 27` /
+  `versionName "2.7.0"`.
+- Screenshots: `docs/screenshots/2.7-profile-forgotten.png`,
+  `2.7-profile-remove-modal.png`, `2.7-export-picker.png`,
+  `2.7-export-picker-classic.png`, `2.7-export-picker-android.png`.
+
 ## 2.6.0
 
 - **Profile management on the start screen.** Each profile row in the profile
