@@ -469,7 +469,9 @@ button.icon-btn svg.btn-ico { width: 15px; height: 15px; margin: 0; }
 #note-fmt button[data-fmt="highlight"]::after { content: "=="; }
 #note-fmt button[data-fmt="case"]::after { content: "aA"; }
 #note-fmt button[data-fmt="clear"]::after { content: "Tx"; }
-#note-body, #editor > #note-body {
+.note-edit { min-height: 200px; }
+.nb-pill { border-radius: 4px; }
+#note-body {
   flex: 1; min-height: 200px; height: auto; padding: 8px 10px;
   background: var(--panel2); color: var(--fg); border: 1px solid var(--line2); border-radius: var(--radius);
   font-family: "Segoe UI", Roboto, system-ui, sans-serif; font-size: 14px; line-height: 1.6; resize: vertical;
@@ -614,6 +616,10 @@ mark { background: rgba(255, 187, 0, .35); color: inherit; padding: 0 2px; borde
 .sheet-head .icon-btn { flex: none; }
 .sheet-tools { display: flex; gap: 8px; flex-wrap: wrap; margin: 10px 0 8px; }
 .sheet-tools button { padding: 6px 10px; font-size: 12.5px; }
+.sheet-tools .sheet-zoom button { padding: 0; height: 28px; }
+.sheet-zoom .icon-btn { width: 28px; height: 28px; }
+.sheet-zoom-val { height: 28px; border-radius: 4px; }
+.sheet-zoom-box { border-radius: 4px; }
 .sheet-wrap { flex: 1 1 auto; min-height: 160px; margin-top: 0; }
 #sheet-formula-hint { margin-top: 8px; }
 .tbl-wrap { overflow: auto; max-height: 46vh; border: 1px solid var(--line); border-radius: var(--radius); margin-top: 8px; background: var(--bg); }
@@ -634,6 +640,8 @@ mark { background: rgba(255, 187, 0, .35); color: inherit; padding: 0 2px; borde
   border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); box-shadow: none;
 }
 #sheet-grid .tbl-cell { min-width: 96px; height: 38px; font-size: 13.5px; }
+#sheet-grid.sheet-sized .tbl-cell { min-width: 0; width: 100%; padding: 0 8px; }
+#sheet-grid.sheet-sized .tbl-col, #sheet-grid.sheet-sized .tbl-corner { height: 32px; }
 #sheet-grid .tbl-cell.is-formula { font-weight: 600; }
 .tbl-cell:hover { border-color: var(--line); background: rgba(255, 255, 255, .04); }
 .tbl-cell:focus { background: var(--accent-soft); outline: 1.5px solid var(--accent); outline-offset: -1.5px; border-color: var(--line); box-shadow: none; }

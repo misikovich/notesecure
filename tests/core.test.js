@@ -924,6 +924,55 @@ test('ncdata rejects excessive chain steps before exporting or changing the dest
   assert.equal(s.listNotes().length, 0);
 });
 
+test('sheets: Excel sizes and cell styles are validated, exported and imported', async () => {
+  const v = await NC.vault.create('pw', null, FAST_KDF);
+  const s = new NC.store(v, 'devA');
+  const sh = s.createSheet({
+    title: 'Цветная', rows: 3, cols: 3, data: [['A', 'B', 'C'], ['1', '2', '3'], ['', '', '']],
+    colWidths: [220, 94, 2, 99999], rowHeights: [40, -5, 60],
+    styles: [
+      { b: 1, bg: '#FFFF00', c: '#FF0000', fs: 18.66, al: 'center' },
+      { b: 0, bg: 'javascript:alert(1)', c: 'red', fs: 500, al: 'justify' }
+    ],
+    cellStyles: { '0,0': 0, '1,1': 1, '9,0': 0, bad: 0, '0,2': 7 }
+  });
+  assert.deepEqual(sh.colWidths, [220, 94, 8], 'в пределах 8..1600 и по числу столбцов');
+  assert.deepEqual(sh.rowHeights, [40, 0, 60], 'отрицательная высота → по умолчанию');
+  assert.deepEqual(sh.styles, [{ b: 1, bg: '#ffff00', c: '#ff0000', fs: 18.7, al: 'center' }, null]);
+  assert.deepEqual(sh.cellStyles, { '0,0': 0 }, 'ссылки на пустой стиль и вне сетки отброшены');
+
+  const upd = s.updateSheet(sh.id, {
+    cols: 2, data: [['A', 'B'], ['1', '2'], ['', '']],
+    colWidths: [220, 94], cellStyles: { '0,0': 0, '1,1': 1 }
+  });
+  assert.equal(upd.cols, 2);
+  assert.deepEqual(upd.colWidths, [220, 94]);
+  assert.deepEqual(upd.cellStyles, { '0,0': 0 });
+
+  const part = s.exportData({ sheets: [sh.id] });
+  assert.deepEqual(part.sheets[0].colWidths, [220, 94]);
+  assert.deepEqual(part.sheets[0].rowHeights, [40, 0, 60]);
+  assert.deepEqual(part.sheets[0].styles, [{ b: 1, bg: '#ffff00', c: '#ff0000', fs: 18.7, al: 'center' }, null]);
+  assert.deepEqual(part.sheets[0].cellStyles, { '0,0': 0 });
+
+  const v2 = await NC.vault.create('pw2', null, FAST_KDF);
+  const t = new NC.store(v2, 'devB');
+  const res = t.importData(JSON.parse(JSON.stringify(part)));
+  assert.equal(res.sheets, 1);
+  const sh2 = t.listSheets()[0];
+  assert.deepEqual(sh2.colWidths, [220, 94]);
+  assert.deepEqual(sh2.rowHeights, [40, 0, 60]);
+  assert.deepEqual(sh2.styles, [{ b: 1, bg: '#ffff00', c: '#ff0000', fs: 18.7, al: 'center' }, null]);
+  assert.deepEqual(sh2.cellStyles, { '0,0': 0 });
+
+  /* обычная таблица без оформления не получает лишних полей */
+  const plain = s.createSheet({ title: 'Обычная', rows: 2, cols: 2 });
+  assert.equal(plain.colWidths, undefined);
+  assert.equal(plain.rowHeights, undefined);
+  assert.equal(plain.styles, undefined);
+  assert.equal(plain.cellStyles, undefined);
+});
+
 test('sync: disconnect aborts a pending first send and settles run only once', async () => {
   const { idA } = await makePair();
   let disconnect, started, closes = 0;

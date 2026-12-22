@@ -358,6 +358,13 @@
       commit(true);
     }
     var n = App.store.getNote(state.openId);
+    /* старые заметки: авто-токен `![имя · mime](nc-att:ID)` → компактный
+     * `![](nc-att:ID)` (имя и mime уже в att); пользовательские alt не трогаем */
+    var normBody = normalizeImageBody(n);
+    if (normBody !== String(n.body || '')) {
+      App.store.updateNote(state.openId, { body: normBody });
+      n = App.store.getNote(state.openId) || n;
+    }
     if ($('note-title').value !== n.title && document.activeElement !== $('note-title')) $('note-title').value = n.title || '';
     if (document.activeElement !== $('note-body')) $('note-body').value = n.body || '';
     if ($('note-tags') && document.activeElement !== $('note-tags')) $('note-tags').value = (n.tags || []).join(', ');
@@ -366,9 +373,11 @@
     renderMeta(n, n.body || '');
     $('note-md').classList.toggle('hidden', !state.preview);
     $('note-body').classList.toggle('hidden', state.preview);
+    if ($('note-edit')) $('note-edit').classList.toggle('hidden', state.preview);
     /* в предпросмотре тулбар форматирования не нужен */
     $('note-fmt').classList.toggle('hidden', state.preview);
     if (state.preview) $('note-md').innerHTML = NC.md.render(n.body || '', n.att);
+    renderImageOverlay();
     var dl = $('dl-folders');
     dl.innerHTML = '';
     App.store.listFolders().forEach(function (f) {
@@ -421,8 +430,9 @@
   }
 
   /* ============ вставка фото ============
-   * Картинка в textarea вставляется как `![имя · mime](nc-att:ID)`,
-   * а само изображение (base64) сохраняется в n.att[ID] = {n, m, d}.
+   * Картинка в textarea вставляется коротким токеном `![](nc-att:ID)`
+   * (старые заметки с `![имя · mime](nc-att:ID)` нормализуются при открытии),
+   * а имя, mime и само изображение (base64) сохраняются в n.att[ID] = {n, m, d}.
    *_LIMIT: сторона > 4096 px или dataURL > 2 МБ → сжатие canvas → JPEG 0.85–0.5.
    * Внешние URL не грузятся — только data: и nc-att: (без сети). */
   function pickImage() {
@@ -437,7 +447,9 @@
       var dataUrl = reader.result;
       var img = new Image();
       img.onload = function () {
-        var attId = 'i' + Date.now().toString(36) + Math.floor(Math.random() * 10000).toString(36);
+        /* короткий id (6 символов base36): токен в теле `![](nc-att:ID)`
+         * занимает ~140 px — ровно под компактный чип-превью, без пустоты */
+        var attId = 'i' + Math.floor(Math.random() * 2176782336).toString(36);
         var mime = file.type || 'image/jpeg';
         var dataB64 = dataUrl.split(',')[1];
         var needResize = (img.width > 4096 || img.height > 4096 || dataUrl.length > 2 * 1024 * 1024);
@@ -459,25 +471,42 @@
           finalData = jpeg.split(',')[1];
           finalMime = 'image/jpeg';
         }
-        /* 1) вложение в n.att */
+        /* Сначала фиксируем несохранённый набор (таймер автосохранения):
+         * иначе его commit пройдёт по старому телу и вычистит только что
+         * добавленное вложение как «осиротевшее». */
+        if (state.saveTimer) {
+          clearTimeout(state.saveTimer);
+          state.saveTimer = null;
+          state.saveId = state.openId;
+          commit(true);
+        }
         var n = App.store.getNote(state.openId);
-        var att = n.att || {};
-        att[attId] = { n: file.name, m: finalMime, d: finalData };
-        App.store.updateNote(state.openId, { att: att });
-        /* 2) плейсхолдер в тело редактора — один раз, в позиции курсора */
-        var label = String(file.name || 'image').replace(/[[\]()]/g, '');
-        var md = '![' + label + ' · ' + finalMime + '](nc-att:' + attId + ')';
+        if (!n) return;
+        while ((n.att || {})[attId]) attId = 'i' + Math.floor(Math.random() * 2176782336).toString(36);
+        /* 1) плейсхолдер в тело редактора — короткий `![](nc-att:ID)`;
+         * имя файла, mime и данные уже лежат в att[ID] */
+        var md = '![](nc-att:' + attId + ')';
         var ta = $('note-body');
         var st = typeof ta.selectionStart === 'number' ? ta.selectionStart : ta.value.length;
         var en = typeof ta.selectionEnd === 'number' ? ta.selectionEnd : st;
         var before = ta.value.slice(0, st), after = ta.value.slice(en);
         var pre = before && !/[\n\s]$/.test(before) ? '\n' : '';
         var post = after && !/^[\n\s]/.test(after) ? '\n' : '';
-        ta.value = before + pre + md + post + after;
+        var newBody = before + pre + md + post + after;
         var caret = (before + pre + md).length;
-        ta.selectionStart = ta.selectionEnd = caret;
-        /* 3) сохранение (commit прунит att по ссылкам в теле — плейсхолдер уже есть) */
-        commit(true);
+        /* 2) тело и вложение сохраняем одним updateNote: перерисовка от
+         * store-change сразу увидит и токен, и att, а чип появится в редакторе */
+        var att = {};
+        var oldAtt = n.att || {};
+        Object.keys(oldAtt).forEach(function (k) { att[k] = oldAtt[k]; });
+        att[attId] = { n: file.name, m: finalMime, d: finalData };
+        ta.value = newBody;
+        try { ta.selectionStart = ta.selectionEnd = caret; } catch (e) { /* ignore */ }
+        state.saveId = null;
+        App.store.updateNote(state.openId, { body: newBody, att: att });
+        App.save();
+        updateChars(newBody);
+        renderList();
         App.logAction('Вставлено изображение: ' + file.name);
         renderEditor();
       };
@@ -486,6 +515,224 @@
     };
     reader.onerror = function () { App.toast('Не удалось прочитать файл', 'err'); };
     reader.readAsDataURL(file);
+  }
+
+  /* ============ фото в редакторе: чипы вместо сырой разметки ============
+   * В textarea картинка хранится как `![имя · mime](nc-att:ID)` — так её
+   * понимают предпросмотр, экспорт и синхронизация. В самом редакторе сырой
+   * токен не показываем: поверх textarea лежит невидимое зеркало с тем же
+   * текстом (шрифт/отступы/переносы копируются из getComputedStyle), а на
+   * месте каждого токена рисуется чип-превью — миниатюра, имя файла и
+   * крестик «удалить», как вложение в чате. Координаты чипов берутся из
+   * Range.getClientRects() по токену в зеркале, поэтому они совпадают с
+   * текстом при любом переносе строк и прокрутке. Клик по чипу открывает
+   * фото, крестик удаляет его из заметки. */
+  var NB_TOKEN_RE = /!\[([^\]\n]*)\]\(nc-att:([A-Za-z0-9]+)\)/g;
+  var nbRaf = 0;
+
+  function nbEsc(s) {
+    return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  }
+  /* Нормализация старых токенов: `![имя · mime](nc-att:ID)`, который раньше
+   * вставляло приложение (alt = имя файла без скобок + « · » + mime), заменяем
+   * на компактный `![](nc-att:ID)`. Токены с другим alt (правка пользователя)
+   * и битые ссылки не трогаем. */
+  function normalizeImageBody(n) {
+    var body = String((n && n.body) || '');
+    var att = (n && n.att && typeof n.att === 'object') ? n.att : {};
+    if (body.indexOf('nc-att:') < 0) return body;
+    return body.replace(/!\[([^\]\n]*)\]\(nc-att:([A-Za-z0-9]+)\)/g, function (m, alt, id) {
+      var a = att[id];
+      if (!a || !/^image\//.test(a.m || '')) return m;
+      var legacyAlt = String(a.n || '').replace(/[[\]()]/g, '') + ' · ' + a.m;
+      return alt === legacyAlt ? '![](nc-att:' + id + ')' : m;
+    });
+  }
+  function scheduleImageOverlay() {
+    if (nbRaf) return;
+    nbRaf = (global.requestAnimationFrame || function (fn) { return setTimeout(fn, 16); })(function () {
+      nbRaf = 0;
+      renderImageOverlay();
+    });
+  }
+
+  function renderImageOverlay() {
+    var ta = $('note-body'), mir = $('note-mirror');
+    if (!ta || !mir) return;
+    var show = !!(state.openId && App.store && !state.preview && !$('editor').classList.contains('hidden'));
+    var n = show ? App.store.getNote(state.openId) : null;
+    if (!n) { mir.classList.add('hidden'); mir.replaceChildren(); return; }
+    var att = (n.att && typeof n.att === 'object') ? n.att : {};
+    var body = ta.value;
+    var toks = [], m;
+    NB_TOKEN_RE.lastIndex = 0;
+    while ((m = NB_TOKEN_RE.exec(body))) {
+      var a = att[m[2]];
+      if (!a || !a.d || !/^image\//.test(a.m || '')) continue;
+      var alt = String(m[1] || '');
+      toks.push({
+        start: m.index, len: m[0].length, raw: m[0], id: m[2],
+        name: String(a.n || '').trim() || alt.split(' · ')[0].trim() || 'image',
+        mime: a.m, d: a.d
+      });
+    }
+    if (!toks.length) { mir.classList.add('hidden'); mir.replaceChildren(); return; }
+
+    var cs = global.getComputedStyle(ta);
+    var ms = mir.style;
+    ms.fontFamily = cs.fontFamily; ms.fontSize = cs.fontSize; ms.fontWeight = cs.fontWeight;
+    ms.fontStyle = cs.fontStyle; ms.lineHeight = cs.lineHeight; ms.letterSpacing = cs.letterSpacing;
+    ms.wordSpacing = cs.wordSpacing; ms.textIndent = cs.textIndent; ms.textTransform = cs.textTransform;
+    ms.textAlign = cs.textAlign;
+    ms.paddingTop = cs.paddingTop; ms.paddingRight = cs.paddingRight;
+    ms.paddingBottom = cs.paddingBottom; ms.paddingLeft = cs.paddingLeft;
+    ms.left = (parseFloat(cs.borderLeftWidth) || 0) + 'px';
+    ms.top = (parseFloat(cs.borderTopWidth) || 0) + 'px';
+    ms.width = ta.clientWidth + 'px';
+    ms.height = ta.clientHeight + 'px';
+
+    /* зеркало: обычный текст + токены в тех же местах, что и в textarea */
+    var html = '', last = 0, ti = 0;
+    for (var k = 0; k < toks.length; k++) {
+      var t0 = toks[k];
+      html += nbEsc(body.slice(last, t0.start));
+      html += '<span class="nb-tok" data-i="' + k + '">' + nbEsc(t0.raw) + '</span>';
+      last = t0.start + t0.len;
+    }
+    html += nbEsc(body.slice(last));
+    if (/\n$/.test(body)) html += '\u200b';
+    mir.classList.remove('hidden');
+    mir.innerHTML = html;
+    mir.scrollTop = ta.scrollTop;
+    mir.scrollLeft = ta.scrollLeft || 0;
+    /* фон под маской чипов = фактический цвет фона редактора (непрозрачный
+     * слой вверх по дереву: --surface в Ink/M3, --panel2 в classic и т.п.) */
+    var nbBg = '';
+    for (var be = ta; be && be.nodeType === 1; be = be.parentElement) {
+      var bg = global.getComputedStyle(be).backgroundColor || '';
+      var am = /^rgba?\(([^)]+)\)$/.exec(bg);
+      if (!am) continue;
+      var parts = am[1].split(',');
+      var alpha = parts.length > 3 ? parseFloat(parts[3]) : 1;
+      if (alpha >= 0.99) { nbBg = 'rgb(' + parts[0].trim() + ',' + parts[1].trim() + ',' + parts[2].trim() + ')'; break; }
+    }
+    if (!nbBg) nbBg = '#1a1b20';
+    var mrect = mir.getBoundingClientRect();
+    var spans = mir.querySelectorAll('.nb-tok');
+    for (var si = 0; si < spans.length; si++) {
+      var sp = spans[si];
+      var idx = parseInt(sp.getAttribute('data-i'), 10);
+      var tok = toks[idx];
+      var tn = sp.firstChild;
+      if (!tok || !tn) continue;
+      var rects = [];
+      try {
+        var rng = document.createRange();
+        rng.setStart(tn, 0); rng.setEnd(tn, tn.nodeValue.length);
+        rects = rng.getClientRects();
+      } catch (e) { rects = null; }
+      var frags = [];
+      if (rects) for (var ri = 0; ri < rects.length; ri++) {
+        if (rects[ri].width > 0.5 && rects[ri].height > 0.5) frags.push(rects[ri]);
+      }
+      if (!frags.length) frags = [sp.getBoundingClientRect()];
+      /* имя файла — на первом фрагменте, где оно помещается (>= 96px),
+       * иначе на самом широком: при переносе короткого токена на мобильном
+       * миниатюра остаётся на первой строке, имя и × — на последней */
+      var nameFi = 0, bestW = -1;
+      for (var nf = 0; nf < frags.length; nf++) {
+        if (frags[nf].width >= 96) { nameFi = nf; break; }
+        if (frags[nf].width > bestW) { bestW = frags[nf].width; nameFi = nf; }
+      }
+      for (var fi = 0; fi < frags.length; fi++) {
+        var rc = frags[fi];
+        /* маска на весь фрагмент токена: прячет сырую разметку под цветом фона
+         * редактора; внутри — «пилюля» чипа той же ширины. Обычно токен
+         * короткий и помещается в строку целиком; если строка перенеслась,
+         * каждая часть остаётся залитой пилюлей (миниатюра/имя — на первой,
+         * крестик — на последней), так что пустых «дыр» в тексте нет. */
+        var isFirst = fi === 0, isLast = fi === frags.length - 1;
+        var chip = document.createElement('div');
+        chip.className = 'nb-chip' + (isFirst ? ' nb-chip-first' : ' nb-chip-cont');
+        chip.style.left = (rc.left - mrect.left + mir.scrollLeft) + 'px';
+        chip.style.top = (rc.top - mrect.top + mir.scrollTop) + 'px';
+        chip.style.width = Math.max(rc.width, 22) + 'px';
+        chip.style.height = Math.max(rc.height, 20) + 'px';
+        chip.style.background = nbBg;
+        chip.setAttribute('data-att', tok.id);
+        chip.setAttribute('data-i', String(ti++));
+        var pill = document.createElement('span');
+        pill.className = 'nb-pill';
+        pill.title = 'Открыть изображение';
+        if (isFirst) {
+          var im = document.createElement('img');
+          im.className = 'nb-chip-img';
+          im.alt = '';
+          im.src = 'data:' + tok.mime + ';base64,' + tok.d;
+          pill.appendChild(im);
+        }
+        if (fi === nameFi) {
+          var nm = document.createElement('span');
+          nm.className = 'nb-chip-name';
+          nm.setAttribute('data-nc-notr', '');
+          nm.textContent = tok.name;
+          pill.appendChild(nm);
+        }
+        if (isLast) {
+          var xb = document.createElement('button');
+          xb.type = 'button';
+          xb.className = 'nb-chip-x';
+          xb.title = 'Удалить изображение';
+          xb.setAttribute('aria-label', 'Удалить изображение');
+          xb.innerHTML = '<svg class="btn-ico"><use href="#ico-close"/></svg>';
+          pill.appendChild(xb);
+        }
+        (function (tk) {
+          pill.addEventListener('mousedown', function (e) { e.preventDefault(); });
+          pill.addEventListener('click', function (e) {
+            e.preventDefault();
+            e.stopPropagation();
+            if (e.target && e.target.closest && e.target.closest('.nb-chip-x')) removeImageToken(tk);
+            else openImagePreview(tk);
+          });
+        })(tok);
+        chip.appendChild(pill);
+        mir.appendChild(chip);
+      }
+    }
+  }
+
+  function removeImageToken(tok) {
+    var ta = $('note-body');
+    if (!ta || !tok) return;
+    var v = ta.value, s = tok.start, e = s + tok.len;
+    if (s < 0 || e > v.length || v.slice(s, e) !== tok.raw) { renderImageOverlay(); return; }
+    var before = v.slice(0, s), after = v.slice(e), from = s, to = e;
+    /* токен отдельной строкой — убираем и лишний перевод строки */
+    if (before.slice(-1) === '\n' && after.charAt(0) === '\n') from = s - 1;
+    else if (!before && after.charAt(0) === '\n') to = e + 1;
+    else if (!after && before.slice(-1) === '\n') from = s - 1;
+    ta.value = v.slice(0, from) + v.slice(to);
+    try { ta.selectionStart = ta.selectionEnd = from; } catch (err) { /* ignore */ }
+    updateChars(ta.value);
+    commit(true);
+    App.logAction('Удалено изображение');
+    renderImageOverlay();
+  }
+
+  function openImagePreview(tok) {
+    var body = document.createElement('div');
+    body.className = 'nb-view';
+    var im = document.createElement('img');
+    im.alt = '';
+    im.src = 'data:' + tok.mime + ';base64,' + tok.d;
+    body.appendChild(im);
+    var cap = document.createElement('div');
+    cap.className = 'muted small nb-view-name';
+    cap.setAttribute('data-nc-notr', '');
+    cap.textContent = tok.name;
+    body.appendChild(cap);
+    App.modal({ title: 'Изображение', body: body, wide: true, actions: [{ label: 'Закрыть' }] });
   }
 
   /* ============ действия ============ */
@@ -838,6 +1085,7 @@
         scheduleSave();
         if (id === 'note-body') {
           updateChars(this.value);
+          renderImageOverlay();
           if (state.preview) {
             var nn = state.openId && App.store ? App.store.getNote(state.openId) : null;
             $('note-md').innerHTML = NC.md.render($('note-body').value, nn && nn.att);
@@ -846,6 +1094,18 @@
       });
       $(id).addEventListener('blur', function () { commit(false); });
     });
+    /* чипы фотографий в редакторе: прокрутка и смена размеров поля/окна */
+    $('note-body').addEventListener('scroll', function () {
+      var mir = $('note-mirror');
+      if (mir) { mir.scrollTop = this.scrollTop; mir.scrollLeft = this.scrollLeft || 0; }
+    });
+    global.addEventListener('resize', scheduleImageOverlay);
+    if (global.ResizeObserver) {
+      try { new global.ResizeObserver(function () { scheduleImageOverlay(); }).observe($('note-body')); } catch (e) { /* ignore */ }
+    }
+    if (document.fonts && document.fonts.ready && document.fonts.ready.then) {
+      document.fonts.ready.then(scheduleImageOverlay, function () { /* ignore */ });
+    }
     $('note-pin').onclick = function () {
       if (!state.openId) return;
       var n = App.store.getNote(state.openId);

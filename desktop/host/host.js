@@ -9,6 +9,7 @@
  *     list() -> Promise<string[]>
  *     delete(name) -> Promise<bool>
  *     openExternal(url)                        (ссылка → системный браузер)
+ *     setCapture(allow) -> Promise<boolean>    (скрыть окно от скриншотов/записи экрана)
  *     btAvailable: bool
  *     btConnect(onLog, opts) -> Promise<{send(b64), close()}>
  *     btStop()
@@ -403,6 +404,14 @@
     saveExport: function (name, b64) {
       return rpc('saveExport', { name: String(name), d: String(b64) })
         .then(function (r) { return r !== false; });
+    },
+    /* скриншоты и запись экрана: allow=false — скрыть окно от захвата
+     * (WDA_EXCLUDEFROMCAPTURE, Windows 10 2004+); true — вернуть как обычно.
+     * Возвращает true, если система применила настройку. */
+    setCapture: function (allow) {
+      return rpc('setCapture', { allow: !!allow })
+        .then(function (r) { return r !== false; })
+        .catch(function () { return false; });
     },
     /* монотонное время с загрузки ОС (GetTickCount64) — якорь тайм-аута входа */
     mono: function () { return rpc('monoNow', null).catch(function () { return null; }); },

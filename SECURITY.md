@@ -65,6 +65,17 @@ If you lose the password, you lose the data. There is no recovery by design.
   `data/tmp`.
 - One instance runs per data folder (named mutex).
 - `WebView2Loader` is linked statically, so the exe needs only system DLLs.
+- Screenshot protection is optional (Settings → Screenshots and screen
+  recording → «Hide the window from screenshots and screen recording»). It
+  uses `SetWindowDisplayAffinity(WDA_EXCLUDEFROMCAPTURE)`, available on
+  Windows 10 version 2004 (build 19041) and newer: the window does not appear
+  in Win+Shift+S, PrintScreen, screen recorders or screen sharing (desktop
+  behind it is shown instead). It is **off by default** so ordinary
+  screenshots and UI tests work. Limits: older Windows has no equivalent
+  (the switch reports that protection is unavailable); camera photos, HDMI
+  capture cards and kernel-level capture are not blocked; DevTools opened
+  with `NOTECLEAN_DEV=1` and the DevTools screenshot API still see the page
+  (development builds only).
 
 **Android**
 - Permissions are limited to Bluetooth (scan with `neverForLocation`,

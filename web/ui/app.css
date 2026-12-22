@@ -535,7 +535,9 @@ body.nc-dragging .note-card { transition: none; }
 #editor > .title-input { grid-column: 1; grid-row: 2; }
 #editor > .ed-row { grid-column: 2; grid-row: 2; margin: 0; }
 #editor > .fmt-bar { grid-row: 3; }
-#editor > #note-body, #editor > #note-md { grid-row: 4; }
+#editor > .note-edit, #editor > #note-md { grid-row: 4; }
+.note-edit { position: relative; display: flex; min-height: 160px; min-width: 0; }
+.note-edit > #note-body { flex: 1; min-width: 0; }
 #editor > #note-meta { grid-row: 5; }
 .title-input {
   height: 40px; padding: 0; background: transparent; border: none;
@@ -551,6 +553,51 @@ body.nc-dragging .note-card { transition: none; }
   font-size: 15px; line-height: 26px;
 }
 #note-body:hover, #note-body:focus { border: none; box-shadow: none; }
+
+/* ---------- фото в редакторе: зеркальный слой + чипы-превью ----------
+ * Слой повторяет текст textarea невидимым (тот же шрифт и переносы,
+ * копируется из getComputedStyle в notes.js), а каждый токен
+ * `![имя · mime](nc-att:ID)` накрывается чипом с миниатюрой, именем и
+ * крестиком — как вложение в чате; сырая разметка не видна. */
+.note-mirror {
+  position: absolute; left: 0; top: 0; overflow: hidden; pointer-events: none;
+  color: transparent; background: transparent; z-index: 2; box-sizing: border-box;
+  border: 0; margin: 0; white-space: pre-wrap; overflow-wrap: break-word; word-break: normal;
+}
+.nb-tok { color: transparent; }
+/* маска на весь токен: залита цветом фона редактора (вычисляется в notes.js),
+ * чтобы под ней не просвечивала сырая разметка; клики сквозь неё проходят в textarea */
+.nb-chip {
+  position: absolute; box-sizing: border-box; overflow: hidden;
+  pointer-events: none; border-radius: var(--r-sm);
+}
+/* сам чип-вложение: «пилюля» ровно по ширине короткого токена `![](nc-att:ID)`
+ * (~140 px): миниатюра, имя файла (обрезается многоточием) и × справа;
+ * пустого места не остаётся, текст после фото идёт сразу за чипом */
+.nb-pill {
+  display: inline-flex; align-items: center; gap: 6px; box-sizing: border-box;
+  width: 100%; height: 100%; padding: 0 3px 0 2px; overflow: hidden;
+  background: var(--raised); border: 1px solid var(--line-2, var(--line)); border-radius: var(--r-sm);
+  color: var(--fg); font-family: var(--sans); font-size: 12px; font-weight: 400; line-height: 1;
+  letter-spacing: normal; text-transform: none; text-indent: 0; white-space: nowrap; text-align: left;
+  vertical-align: top; pointer-events: auto; cursor: pointer; box-shadow: var(--shadow-sm);
+}
+.nb-pill:hover { border-color: var(--accent); }
+.nb-chip-img {
+  flex: 0 0 auto; width: 26px; height: calc(100% - 6px); max-height: 20px;
+  object-fit: cover; border-radius: 3px; background: var(--bg);
+}
+.nb-chip-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nb-chip-x {
+  flex: 0 0 auto; margin-left: auto; display: inline-flex; align-items: center; justify-content: center;
+  width: 18px; height: 18px; padding: 0; border: 0; border-radius: 50%;
+  background: transparent; color: var(--muted); cursor: pointer;
+}
+.nb-chip-x:hover { background: var(--hover); color: var(--fg); }
+.nb-chip-x svg.btn-ico { width: 12px; height: 12px; }
+.nb-view { display: flex; flex-direction: column; align-items: center; gap: 10px; }
+.nb-view img { max-width: 100%; max-height: 68vh; object-fit: contain; border-radius: var(--r-sm); background: var(--bg); }
+.nb-view-name { word-break: break-all; text-align: center; }
 #note-meta { padding-top: 12px; border-top: 1px solid var(--line); }
 .ed-back { display: none; }
 button.ed-back { padding-left: 2px; gap: 2px; color: var(--accent); font-size: 14px; }
@@ -714,8 +761,19 @@ mark { background: rgba(227, 178, 90, .3); color: inherit; padding: 0 2px; borde
 #view-sheets.drop-active { outline: 2px dashed var(--accent); outline-offset: -4px; }
 .sheet-head { display: flex; gap: 8px; align-items: center; }
 .sheet-head .title-input { flex: 1; min-width: 0; }
-.sheet-tools { display: flex; gap: 8px; flex-wrap: wrap; margin: 12px 0; }
+.sheet-tools { display: flex; gap: 8px; flex-wrap: wrap; margin: 12px 0; align-items: center; }
 .sheet-wrap { flex: 1 1 auto; min-height: 160px; }
+/* масштаб таблицы (как в Excel): − / % / +; сетка масштабируется внутри бокса */
+.sheet-zoom { display: inline-flex; align-items: center; gap: 2px; margin-left: auto; flex: none; }
+.sheet-tools .sheet-zoom button { padding: 0; height: 32px; }
+.sheet-zoom .icon-btn { width: 32px; height: 32px; }
+.sheet-zoom-val {
+  min-width: 56px; height: 32px; padding: 0 6px; border: 1px solid transparent; border-radius: var(--r-sm);
+  background: transparent; color: var(--fg2); font-family: var(--mono); font-size: 12px;
+}
+.sheet-zoom-val:hover { background: var(--hover); color: var(--fg); }
+.sheet-zoom button:disabled { opacity: .35; cursor: default; }
+.sheet-zoom-box { width: max-content; }
 #sheet-formula-hint { margin-top: 12px; }
 .tbl-bar { display: flex; gap: 16px; align-items: center; flex-wrap: wrap; margin-bottom: 4px; }
 .tbl-bar label { display: flex; align-items: center; gap: 8px; margin: 0; white-space: nowrap; }
@@ -736,9 +794,17 @@ mark { background: rgba(227, 178, 90, .3); color: inherit; padding: 0 2px; borde
   background: transparent; border: none; border-radius: 0;
   border-right: 1px solid var(--line); border-bottom: 1px solid var(--line);
 }
+/* таблица с размерами из Excel: ширину столбцов и высоту строк задаёт
+ * сетка, а ячейка заполняет свой трек без min-width: 96px */
+#sheet-grid.sheet-sized .tbl-cell { min-width: 0; width: 100%; padding: 0 8px; }
+#sheet-grid.sheet-sized .tbl-col, #sheet-grid.sheet-sized .tbl-corner { height: 32px; }
 .tbl-cell:hover { border-color: var(--line); background: var(--hover); }
 .tbl-cell:focus { background: var(--accent-soft); outline: 1.5px solid var(--accent); outline-offset: -1.5px; border-color: var(--line); }
 .tbl-cell.is-formula { font-family: var(--mono); font-size: 12px; text-align: right; }
+/* заливка из Excel: при наведении и фокусе она остаётся, а подсветка ложится
+ * поверх неё (inline background-color иначе перекрывал :hover/:focus) */
+.tbl-cell.has-fill:hover { box-shadow: inset 0 0 0 999px var(--hover); }
+.tbl-cell.has-fill:focus { box-shadow: inset 0 0 0 999px var(--accent-soft); }
 .tbl-head-cell { background: var(--raised); font-weight: 500; }
 
 /* ---------- settings and sync: a centred column of cards ---------- */

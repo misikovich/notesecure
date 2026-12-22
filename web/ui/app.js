@@ -19,7 +19,7 @@
   var PROFILES_FILE = 'profiles.json';
 
   var App = global.App = {
-    VERSION: '2.7.0',    /* версия приложения — меняется с каждым апдейтом */
+    VERSION: '2.8.0',    /* версия приложения — меняется с каждым апдейтом */
     vault: null,
     store: null,
     ident: null,
@@ -1174,8 +1174,11 @@
     App._inEnter = true;
     try {
       App.armLock();
-      /* настройка «разрешить скриншоты» переживает перезапуск */
+      /* настройка «скриншоты и запись экрана» переживает перезапуск:
+       * Android — по умолчанию запрещено (FLAG_SECURE), Windows — по
+       * умолчанию разрешено (защита окна выключена, штатные снимки работают) */
       if (NC.bridge.platform === 'android') NC.bridge.setCapture(!!App.store.get('allowCapture', 0));
+      else if (NC.bridge.platform === 'win') NC.bridge.setCapture(!!App.store.get('allowCapture', 1));
       /* настройка «орфография» переживает перезапуск */
       App.applySpell(!!App.store.get('spellOn', 1));
       /* старое хранилище (без манифеста) после обновления обёртки DEK

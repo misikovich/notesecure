@@ -25,6 +25,125 @@
 
   var openId = null;
   var saveTimer = null;
+  /* что сейчас нарисовано в #sheet-grid (чтобы не пересобирать 13 000 полей
+   * при каждом сохранении/потере фокуса — важно для Android) */
+  var gridState = null;
+  var formulaInputs = [];   /* поля ячеек с формулами: пересчитываем только их */
+  var skipSyncOnce = false; /* своё сохранение уже отражено в DOM */
+  var selfSaveRender = false; /* автосохранение ячейки: не трогаем DOM, пока идёт ввод */
+
+  /* ============ масштаб таблицы (как в Excel) ============
+   * Отдаление/приближение всей сетки: Ctrl+колесо (и щипок на тачпаде),
+   * два пальца на экране (Android/тачскрин), кнопки «− / % / +» в панели
+   * таблицы, Ctrl+−/+/0 с клавиатуры. Масштаб — от 1% до 400%, хранится
+   * локально (nc.sheetZoom), общий для всех таблиц, как в окне Excel.
+   * Сетка масштабируется transform: scale(z) внутри бокса с размерами
+   * w*z × h*z (overflow: hidden), поэтому полосы прокрутки и область
+   * прокрутки совпадают с видимым размером; липкие заголовки строк и
+   * столбцов остаются на месте. */
+  var ZOOM_MIN = 1, ZOOM_MAX = 400, ZOOM_DEFAULT = 100;
+  var sheetZoom = ZOOM_DEFAULT;
+  try {
+    var zSaved = parseInt(global.localStorage.getItem('nc.sheetZoom'), 10);
+    if (zSaved >= ZOOM_MIN && zSaved <= ZOOM_MAX) sheetZoom = zSaved;
+  } catch (e) { /* приватный режим — 100% */ }
+  var zoomRaf = 0;
+  var zoomCache = null;     /* { grid, naturalW } — ширина сетки в раскладке 100% */
+  var zoomSaveTimer = 0;
+
+  function clampZoom(p) { return Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, Math.round(p))); }
+  function invalidateZoomCache() { zoomCache = null; }
+  function saveZoomNow() {
+    if (zoomSaveTimer) { clearTimeout(zoomSaveTimer); zoomSaveTimer = 0; }
+    try { global.localStorage.setItem('nc.sheetZoom', String(sheetZoom)); } catch (e) { /* ignore */ }
+  }
+  /* запись в localStorage на Android WebView синхронная — при щипке/колесе
+   * откладываем её, чтобы не подтормаживать жест */
+  function scheduleZoomSave() {
+    if (zoomSaveTimer) return;
+    zoomSaveTimer = setTimeout(function () { zoomSaveTimer = 0; saveZoomNow(); }, 120);
+  }
+
+  function applySheetZoom() {
+    var grid = $('sheet-grid'), box = $('sheet-zoom-box'), wrap = $('sheet-wrap');
+    var outBtn = $('sheet-zoom-out'), inBtn = $('sheet-zoom-in'), valBtn = $('sheet-zoom-val');
+    if (valBtn) valBtn.textContent = sheetZoom + '%';
+    if (outBtn) outBtn.disabled = sheetZoom <= ZOOM_MIN;
+    if (inBtn) inBtn.disabled = sheetZoom >= ZOOM_MAX;
+    if (!grid || !box || !wrap) return;
+    var view = $('sheet-view');
+    if (!openId || (view && view.classList.contains('hidden')) || !grid.firstChild) {
+      grid.style.transform = '';
+      grid.style.zoom = '';
+      grid.style.width = '';
+      grid.style.minWidth = '';
+      zoomCache = null;
+      return;
+    }
+    var naturalW;
+    if (zoomCache && zoomCache.grid === grid) {
+      naturalW = zoomCache.naturalW;
+    } else {
+      /* базовая раскладка «как при 100%»: ширина контейнера, но не меньше
+       * ширины сетки по содержимому. Меряем один раз на перерисовку сетки,
+       * а не на каждый шаг масштаба. */
+      grid.style.zoom = '';
+      grid.style.transform = '';
+      grid.style.width = '';
+      grid.style.minWidth = '';
+      naturalW = grid.offsetWidth;
+      if (!naturalW) return;
+      zoomCache = { grid: grid, naturalW: naturalW };
+    }
+    var w = Math.max(wrap.clientWidth, naturalW);
+    /* ширина фиксируется явно (w ≥ naturalW), поэтому min-width: max-content
+     * больше не нужен, а при малом zoom он мешал бы: браузер считает
+     * max-content во внутренних координатах и распирает сетку.
+     * Дальше масштабируем CSS-свойством zoom: в отличие от transform: scale()
+     * оно меняет раскладку — уменьшенная сетка отдаёт родителю и полосам
+     * прокрутки свои реальные размеры, и прокрутка/наведение/ввод в ячейки
+     * работают как при 100%. */
+    grid.style.minWidth = '0px';
+    grid.style.width = w + 'px';
+    if (sheetZoom !== 100) grid.style.zoom = String(sheetZoom / 100);
+    else if (grid.style.zoom) grid.style.zoom = '';
+  }
+
+  /* keepCenter !== false — сохранить центр видимой области (как в Excel);
+   * кнопки ± передают false, чтобы таблица не «уезжала» при шагах */
+  function setSheetZoom(pct, keepCenter) {
+    var prev = sheetZoom;
+    var next = (typeof pct === 'number' && isFinite(pct)) ? clampZoom(pct) : prev;
+    if (next === prev) { applySheetZoom(); return; }
+    var wrap = $('sheet-wrap');
+    var cxf = 0.5, cyf = 0.5;
+    if (keepCenter !== false && wrap) {
+      cxf = wrap.scrollWidth > 0 ? (wrap.scrollLeft + wrap.clientWidth / 2) / wrap.scrollWidth : 0.5;
+      cyf = wrap.scrollHeight > 0 ? (wrap.scrollTop + wrap.clientHeight / 2) / wrap.scrollHeight : 0.5;
+    }
+    sheetZoom = next;
+    scheduleZoomSave();
+    applySheetZoom();
+    if (keepCenter !== false && wrap) {
+      wrap.scrollLeft = Math.max(0, cxf * wrap.scrollWidth - wrap.clientWidth / 2);
+      wrap.scrollTop = Math.max(0, cyf * wrap.scrollHeight - wrap.clientHeight / 2);
+    }
+  }
+
+  /* изменить масштаб в factor раз; на малых процентах округление не даёт
+   * «залипнуть» (1% → 2% → 3%…) — шаг не меньше 1% */
+  function zoomBy(factor, keepCenter) {
+    var z = sheetZoom;
+    var t = z * factor;
+    if (t > z && Math.round(t) <= z) t = z + 1;
+    if (t < z && Math.round(t) >= z) t = z - 1;
+    if (t !== z) setSheetZoom(t, keepCenter);
+  }
+  /* шаг кнопок ±: ×/÷1.25, у границ — по 1% */
+  function zoomStep(dir) {
+    if (dir > 0) { if (sheetZoom < ZOOM_MAX) zoomBy(1.25, false); }
+    else if (sheetZoom > ZOOM_MIN) zoomBy(0.8, false);
+  }
 
   function colLetter(c) {
     var s = '';
@@ -320,6 +439,70 @@
     return out;
   }
 
+  /* ================= размеры и оформление из Excel ================= */
+  function colWidthPx(s, c) {
+    if (!s.colWidths) return 0;
+    var w = s.colWidths[c];
+    return (w > 0) ? w : 64;
+  }
+  function rowHeightPx(s, r) {
+    if (!s.rowHeights) return 0;
+    var h = s.rowHeights[r];
+    return (h > 0) ? h : 20;
+  }
+  function cellStyleAt(s, r, c) {
+    if (!s.styles || !s.cellStyles) return null;
+    var idx = s.cellStyles[r + ',' + c];
+    return (idx != null && s.styles[idx]) ? s.styles[idx] : null;
+  }
+  /* цвет текста на заливке, если Excel не задал цвет шрифта явно: тёмный на
+   * светлой заливке, светлый на тёмной (иначе в тёмной теме светлый текст
+   * сливался со светлой заливкой) */
+  function contrastText(hex) {
+    var m = /^#([0-9a-fA-F]{2})([0-9a-fA-F]{2})([0-9a-fA-F]{2})$/.exec(hex || '');
+    if (!m) return '#000000';
+    var r = parseInt(m[1], 16), g = parseInt(m[2], 16), b = parseInt(m[3], 16);
+    var y = (r * 299 + g * 587 + b * 114) / 1000;
+    return y > 145 ? '#000000' : '#ffffff';
+  }
+  function applyCellStyle(inp, st) {
+    if (!st) return;
+    if (st.b) inp.style.fontWeight = '700';
+    if (st.i) inp.style.fontStyle = 'italic';
+    if (st.u) inp.style.textDecoration = 'underline';
+    if (st.bg) {
+      inp.style.backgroundColor = st.bg;
+      inp.classList.add('has-fill');
+    }
+    if (st.c) inp.style.color = st.c;
+    else if (st.bg) inp.style.color = contrastText(st.bg);
+    if (st.fs) inp.style.fontSize = st.fs + 'px';
+    if (st.al) inp.style.textAlign = st.al;
+  }
+  /* подпись структуры листа: если она та же, сетку не пересобираем */
+  function gridSignature(s) {
+    var csN = 0;
+    if (s.cellStyles) for (var k in s.cellStyles) if (Object.prototype.hasOwnProperty.call(s.cellStyles, k)) csN++;
+    return [s.rows, s.cols,
+      s.colWidths ? s.colWidths.join(',') : '',
+      s.rowHeights ? s.rowHeights.join(',') : '',
+      s.styles ? s.styles.length : 0, csN].join('|');
+  }
+  function sheetHasFormulas(s) {
+    for (var r = 0; r < s.rows; r++) {
+      var row = s.data && s.data[r];
+      if (!row) continue;
+      for (var c = 0; c < s.cols; c++) {
+        var v = row[c];
+        if (v != null) {
+          v = String(v);
+          if (v.indexOf('=') >= 0 && isFormula(v)) return true;
+        }
+      }
+    }
+    return false;
+  }
+
   /* ================= список и редактор ================= */
   function renderList() {
     var box = $('sheet-cards');
@@ -368,8 +551,17 @@
     if (!openId || !App.store) return;
     var s = App.store.getSheet(openId);
     if (!s) return;
-    /* данные ячеек правятся на месте (s.data) — пересохраняем запись */
-    App.store.updateSheet(openId, { rows: s.rows, cols: s.cols, data: s.data });
+    /* данные ячеек правятся на месте (s.data) — пересохраняем запись.
+     * Пока пользователь печатает длинный текст, автосохранение может
+     * сработать посреди ввода: список таблиц и сетку в этот момент не
+     * перерисовываем, иначе на Android/IME фокус и ввод могут сбиться. */
+    skipSyncOnce = true;
+    selfSaveRender = true;
+    try {
+      App.store.updateSheet(openId, { rows: s.rows, cols: s.cols, data: s.data });
+    } finally {
+      selfSaveRender = false;
+    }
     App.save();
   }
   function scheduleSave() {
@@ -378,20 +570,20 @@
   }
 
   /* обновить видимые значения ячеек с формулами (фокусную ячейку не трогаем:
-   * в ней пользователь видит/правит исходную формулу) */
+   * в ней пользователь видит/правит исходную формулу). Пересчитываем только
+   * поля формул: при 500×26 обычный ввод текста ничего не пересчитывает. */
   function refreshDisplays() {
     var s = openId && App.store ? App.store.getSheet(openId) : null;
-    var grid = $('sheet-grid');
-    if (!s || !grid) return;
+    if (!s || !formulaInputs.length) return;
     var ae = document.activeElement;
     var fmap = evalFormulaMap(s);
-    Array.prototype.forEach.call(grid.querySelectorAll('input[data-rc]'), function (inp) {
-      if (inp === ae) return;
-      var p = cellCoord(inp);
-      var raw = cellRaw(s, p.r, p.c);
-      var v = isFormula(raw) ? (fmap[p.r + ',' + p.c] != null ? fmap[p.r + ',' + p.c] : '') : raw;
+    for (var i = 0; i < formulaInputs.length; i++) {
+      var fi = formulaInputs[i], inp = fi.inp;
+      if (!inp || inp === ae || !inp.isConnected) continue;
+      var raw = cellRaw(s, fi.r, fi.c);
+      var v = isFormula(raw) ? (fmap[fi.r + ',' + fi.c] != null ? fmap[fi.r + ',' + fi.c] : '') : raw;
       if (inp.value !== v) inp.value = v;
-    });
+    }
   }
 
   function onCellInput(inp) {
@@ -400,12 +592,42 @@
     var p = cellCoord(inp);
     if (!s.data[p.r]) s.data[p.r] = [];
     s.data[p.r][p.c] = inp.value;
+    if (inp.value.indexOf('=') >= 0 && isFormula(inp.value) && !inp.classList.contains('is-formula')) {
+      inp.classList.add('is-formula');
+      formulaInputs.push({ inp: inp, r: p.r, c: p.c });
+    }
     scheduleSave();
     refreshDisplays();
   }
 
+  /* фокус: показать исходную формулу (как в Excel) */
+  function onCellFocus(inp) {
+    var sh = openId && App.store ? App.store.getSheet(openId) : null;
+    if (!sh) return;
+    var p = cellCoord(inp);
+    var rw = cellRaw(sh, p.r, p.c);
+    if (isFormula(rw)) inp.value = rw;
+  }
+
+  /* blur: сохранить отложенную правку и показать результат формулы */
+  function onCellBlur(inp) {
+    if (saveTimer) saveNow();
+    var sh = openId && App.store ? App.store.getSheet(openId) : null;
+    if (!sh) return;
+    var p = cellCoord(inp);
+    var rw = cellRaw(sh, p.r, p.c);
+    if (isFormula(rw)) {
+      var fm = evalFormulaMap(sh);
+      inp.value = fm[p.r + ',' + p.c] != null ? fm[p.r + ',' + p.c] : '';
+    } else inp.value = rw;
+  }
+
   function onCellKey(e) {
     if (e.key !== 'Enter') return;
+    /* Enter во время ввода IME (подсказки/составление слова на Android)
+     * подтверждает слово, а не переводит фокус в другую ячейку — иначе
+     * хвост длинного текста мог уехать в соседнюю строку */
+    if (e.isComposing || e.keyCode === 229 || e.which === 229) return;
     e.preventDefault();
     var p = cellCoord(this);
     var s = openId && App.store ? App.store.getSheet(openId) : null;
@@ -419,35 +641,82 @@
     var empty = [];
     for (var i = 0; i < s.cols; i++) empty.push('');
     data.push(empty);
-    App.store.updateSheet(openId, { rows: s.rows + 1, data: data });
+    var patch = { rows: s.rows + 1, data: data };
+    resizeExtras(s, s.rows + 1, s.cols, patch);
+    skipSyncOnce = true;
+    App.store.updateSheet(openId, patch);
     App.save(true);
     renderList();
     renderDetail(true);
     focusCell(nr, p.c);
   }
 
+  /* точечно обновить значения полей (внешнее изменение данных при той же
+   * структуре листа): DOM не пересобираем */
+  function syncGridValues(s) {
+    var grid = $('sheet-grid');
+    if (!grid) return;
+    var ae = document.activeElement;
+    var inputs = grid.querySelectorAll('input[data-rc]');
+    var hasF = formulaInputs.length > 0 || sheetHasFormulas(s);
+    var fmap = hasF ? evalFormulaMap(s) : null;
+    for (var i = 0; i < inputs.length; i++) {
+      var inp = inputs[i];
+      if (inp === ae) continue;
+      var p = cellCoord(inp);
+      var raw = cellRaw(s, p.r, p.c);
+      var v = (fmap && isFormula(raw)) ? (fmap[p.r + ',' + p.c] != null ? fmap[p.r + ',' + p.c] : '') : raw;
+      if (inp.value !== v) inp.value = v;
+    }
+  }
+
+  /* Перерисовать сетку. Возвращает true, если DOM пересобран. */
   function renderGrid(s, force) {
     var grid = $('sheet-grid');
     var ae = document.activeElement;
     var busy = !!(ae && grid.contains(ae));
-    if (!force && busy) return;
+    var sig = gridSignature(s);
+    if (!force && gridState && gridState.id === s.id && gridState.sig === sig && grid.firstChild) {
+      var skip = skipSyncOnce;
+      skipSyncOnce = false;
+      if (!busy && !skip) syncGridValues(s);
+      return false;
+    }
+    skipSyncOnce = false;
+    var frag = document.createDocumentFragment();
     grid.innerHTML = '';
-    grid.style.gridTemplateColumns = '40px repeat(' + s.cols + ', minmax(96px, 1fr))';
-    var fmap = evalFormulaMap(s);
+    gridState = null;
+    invalidateZoomCache();
+    formulaInputs = [];
+    var hasSizes = !!(s.colWidths || s.rowHeights);
+    grid.classList.toggle('sheet-sized', hasSizes);
+    var tpl;
+    if (hasSizes) {
+      tpl = ['40px'];
+      for (var tc = 0; tc < s.cols; tc++) tpl.push(colWidthPx(s, tc) + 'px');
+      tpl = tpl.join(' ');
+    } else {
+      tpl = '40px repeat(' + s.cols + ', minmax(96px, 1fr))';
+    }
+    grid.style.gridTemplateColumns = tpl;
+    var hasF = sheetHasFormulas(s);
+    var fmap = hasF ? evalFormulaMap(s) : null;
     var corner = document.createElement('div');
     corner.className = 'tbl-h tbl-corner';
-    grid.appendChild(corner);
+    frag.appendChild(corner);
     for (var c = 0; c < s.cols; c++) {
       var ch = document.createElement('div');
       ch.className = 'tbl-h tbl-col';
       ch.textContent = colLetter(c);
-      grid.appendChild(ch);
+      frag.appendChild(ch);
     }
     for (var r = 0; r < s.rows; r++) {
       var rh = document.createElement('div');
       rh.className = 'tbl-h tbl-row';
       rh.textContent = String(r + 1);
-      grid.appendChild(rh);
+      var rowH = s.rowHeights ? rowHeightPx(s, r) : 0;
+      if (rowH) rh.style.height = rowH + 'px';
+      frag.appendChild(rh);
       for (c = 0; c < s.cols; c++) {
         var inp = document.createElement('input');
         inp.type = 'text';
@@ -458,32 +727,22 @@
         inp.setAttribute('aria-label', colLetter(c) + (r + 1));
         var raw = cellRaw(s, r, c);
         var isF = isFormula(raw);
-        inp.value = isF ? (fmap[r + ',' + c] != null ? fmap[r + ',' + c] : '') : raw;
-        if (isF) inp.classList.add('is-formula');
-        inp.addEventListener('focus', function () {
-          var sh = openId && App.store ? App.store.getSheet(openId) : null;
-          if (!sh) return;
-          var p = cellCoord(this);
-          var rw = cellRaw(sh, p.r, p.c);
-          /* при фокусе показываем исходную формулу (как в Excel) */
-          if (isFormula(rw)) this.value = rw;
-        });
-        inp.addEventListener('input', function () { onCellInput(this); });
-        inp.addEventListener('keydown', onCellKey);
-        inp.addEventListener('blur', function () {
-          if (saveTimer) saveNow();
-          var sh = openId && App.store ? App.store.getSheet(openId) : null;
-          if (!sh) return;
-          var p = cellCoord(this);
-          var rw = cellRaw(sh, p.r, p.c);
-          if (isFormula(rw)) {
-            var fm = evalFormulaMap(sh);
-            this.value = fm[p.r + ',' + p.c] != null ? fm[p.r + ',' + p.c] : '';
-          } else this.value = rw;
-        });
-        grid.appendChild(inp);
+        inp.value = isF ? (fmap && fmap[r + ',' + c] != null ? fmap[r + ',' + c] : '') : raw;
+        if (isF) {
+          inp.classList.add('is-formula');
+          formulaInputs.push({ inp: inp, r: r, c: c });
+        }
+        if (rowH) inp.style.height = rowH + 'px';
+        if (s.styles) {
+          var st = cellStyleAt(s, r, c);
+          if (st) applyCellStyle(inp, st);
+        }
+        frag.appendChild(inp);
       }
     }
+    grid.appendChild(frag);
+    gridState = { id: s.id, sig: sig };
+    return true;
   }
 
   function renderDetail(force) {
@@ -491,10 +750,11 @@
     if (!s) openId = null;
     $('sheet-empty').classList.toggle('hidden', !!s);
     $('sheet-view').classList.toggle('hidden', !s);
-    if (!s) return;
+    if (!s) { gridState = null; skipSyncOnce = false; formulaInputs = []; invalidateZoomCache(); return; }
     var titleEl = $('sheet-title');
     if (document.activeElement !== titleEl) titleEl.value = s.title || '';
     renderGrid(s, !!force);
+    applySheetZoom();
   }
 
   function newSheet() {
@@ -509,6 +769,31 @@
     var t = $('sheet-title');
     if (t) { t.focus(); t.select(); }
     return s;
+  }
+
+  /* размеры и стили при добавлении/удалении строк и столбцов */
+  function resizeExtras(s, newRows, newCols, patch) {
+    if (s.colWidths) {
+      var cw = s.colWidths.slice();
+      while (cw.length < newCols) cw.push(cw.length ? cw[cw.length - 1] : 64);
+      cw.length = newCols;
+      patch.colWidths = cw;
+    }
+    if (s.rowHeights) {
+      var rh = s.rowHeights.slice();
+      while (rh.length < newRows) rh.push(rh.length ? rh[rh.length - 1] : 20);
+      rh.length = newRows;
+      patch.rowHeights = rh;
+    }
+    if (s.styles && s.cellStyles && (newRows < s.rows || newCols < s.cols)) {
+      var cs = {};
+      Object.keys(s.cellStyles).forEach(function (k) {
+        var p = k.split(',');
+        var r = parseInt(p[0], 10), c = parseInt(p[1], 10);
+        if (r < newRows && c < newCols) cs[k] = s.cellStyles[k];
+      });
+      patch.cellStyles = cs;
+    }
   }
 
   /* изменение размера: +1/−1 строка или столбец (с сохранением данных) */
@@ -538,16 +823,97 @@
       }
       cols = nc;
     }
-    App.store.updateSheet(openId, { rows: rows, cols: cols, data: data });
+    var patch = { rows: rows, cols: cols, data: data };
+    resizeExtras(s, rows, cols, patch);
+    skipSyncOnce = true;
+    App.store.updateSheet(openId, patch);
     App.save(true);
     renderList();
     renderDetail(true);
   }
 
+  /* Окно пароля для шифрованного файла Excel (.xlsx с паролем на открытие).
+   * Возвращает Promise<string|null>: пароль или null при отмене. */
+  function askExcelPassword(file, isRetry) {
+    return new Promise(function (resolve) {
+      var settled = false;
+      function done(v) { if (settled) return; settled = true; resolve(v); }
+      var body = document.createElement('div');
+      var nameEl = document.createElement('p');
+      nameEl.className = 'muted small';
+      var nm = document.createElement('b');
+      nm.setAttribute('data-nc-notr', '');
+      nm.textContent = (file && file.name) || '';
+      nameEl.appendChild(nm);
+      body.appendChild(nameEl);
+      var why = document.createElement('p');
+      why.className = 'muted small';
+      why.textContent = 'Файл Excel защищён паролем. Введите пароль, чтобы расшифровать его и импортировать таблицу.';
+      body.appendChild(why);
+      var label = document.createElement('label');
+      label.appendChild(document.createTextNode('Пароль файла '));
+      var inp = document.createElement('input');
+      inp.type = 'password';
+      inp.id = 'sh-imp-pw';
+      inp.setAttribute('autocomplete', 'off');
+      inp.setAttribute('spellcheck', 'false');
+      inp.setAttribute('autocapitalize', 'off');
+      inp.setAttribute('autocorrect', 'off');
+      label.appendChild(inp);
+      body.appendChild(label);
+      var err = document.createElement('div');
+      err.className = 'err' + (isRetry ? '' : ' hidden');
+      err.id = 'sh-imp-err';
+      err.setAttribute('role', 'alert');
+      if (isRetry) err.textContent = 'Неверный пароль файла. Попробуйте ещё раз.';
+      body.appendChild(err);
+      var m = App.modal({
+        title: 'Пароль файла Excel',
+        body: body,
+        onClose: function () { done(null); },
+        actions: [
+          { label: 'Отмена' },
+          {
+            label: 'Открыть', primary: true, onClick: function () {
+              var pw = inp.value;
+              if (!pw) {
+                err.textContent = 'Введите пароль файла.';
+                err.classList.remove('hidden');
+                inp.focus();
+                return false;
+              }
+              done(pw);
+            }
+          }
+        ]
+      });
+      inp.addEventListener('keydown', function (e) {
+        if (e.key !== 'Enter') return;
+        e.preventDefault();
+        var pw = inp.value;
+        if (!pw) {
+          err.textContent = 'Введите пароль файла.';
+          err.classList.remove('hidden');
+          return;
+        }
+        done(pw);
+        m.close();
+      });
+      setTimeout(function () { try { inp.focus(); } catch (e) { /* ignore */ } }, 50);
+    });
+  }
+
+  function excelPasswordPrompt(file, isRetry) {
+    return askExcelPassword(file, isRetry).then(function (pw) {
+      if (pw) App.toast('Расшифровываем файл Excel…');
+      return pw;
+    });
+  }
+
   function importSelectedFiles(fileList) {
     if (!App.store || !fileList || !fileList.length) return;
     if (!NC.sheetImport) return;
-    NC.sheetImport.importFiles(fileList).then(function (res) {
+    NC.sheetImport.importFiles(fileList, excelPasswordPrompt).then(function (res) {
       if (!App.store) return;
       if (res.sheets.length) {
         App.save(true);
@@ -632,6 +998,115 @@
     if ($('sheet-add-col')) $('sheet-add-col').onclick = function () { resize('col', 1); };
     if ($('sheet-del-row')) $('sheet-del-row').onclick = function () { resize('row', -1); };
     if ($('sheet-del-col')) $('sheet-del-col').onclick = function () { resize('col', -1); };
+
+    /* события ячеек — делегированием на сетку: на листе 500×26 это 13 000
+     * полей, отдельные обработчики на каждое поле тормозили Android */
+    var gEl = $('sheet-grid');
+    if (gEl) {
+      gEl.addEventListener('input', function (e) {
+        var t = e.target;
+        if (t && t.classList && t.classList.contains('tbl-cell')) onCellInput(t);
+      });
+      gEl.addEventListener('keydown', function (e) {
+        var t = e.target;
+        if (t && t.classList && t.classList.contains('tbl-cell')) onCellKey.call(t, e);
+      });
+      gEl.addEventListener('focusin', function (e) {
+        var t = e.target;
+        if (t && t.classList && t.classList.contains('tbl-cell')) onCellFocus(t);
+      });
+      gEl.addEventListener('focusout', function (e) {
+        var t = e.target;
+        if (t && t.classList && t.classList.contains('tbl-cell')) onCellBlur(t);
+      });
+    }
+
+    /* масштаб таблицы: кнопки − / % / +, Ctrl+колесо, щипок двумя пальцами,
+     * клавиатура Ctrl+−/+/0 */
+    if ($('sheet-zoom-in')) $('sheet-zoom-in').onclick = function () { zoomStep(1); };
+    if ($('sheet-zoom-out')) $('sheet-zoom-out').onclick = function () { zoomStep(-1); };
+    if ($('sheet-zoom-val')) $('sheet-zoom-val').onclick = function () { setSheetZoom(ZOOM_DEFAULT); };
+    var zwrap = $('sheet-wrap');
+    if (zwrap) {
+      zwrap.addEventListener('wheel', function (e) {
+        if (!e.ctrlKey && !e.metaKey) return;
+        if (!openId || document.body.getAttribute('data-view') !== 'sheets') return;
+        e.preventDefault();
+        var d = e.deltaY;
+        if (e.deltaMode === 1) d *= 32;
+        else if (e.deltaMode === 2) d *= 400;
+        if (!d) return;
+        var steps = Math.min(3, Math.max(1, Math.abs(d) / 100));
+        /* вниз/от себя — отдалить, вверх/к себе — приблизить */
+        var factor = d > 0 ? Math.pow(0.85, steps) : Math.pow(1 / 0.85, steps);
+        zoomBy(factor);
+      }, { passive: false });
+      /* щипок двумя пальцами: расстояние между пальцами → масштаб.
+       * touchmove приходит чаще кадров, поэтому применяем масштаб один раз
+       * за кадр (requestAnimationFrame) — иначе Android «подвисает» на
+       * пересчёте 13 000 ячеек. */
+      var pinch = null, pinchRaf = 0;
+      function pinchApply() {
+        pinchRaf = 0;
+        if (!pinch || pinch.pending == null) return;
+        var v = pinch.pending;
+        pinch.pending = null;
+        setSheetZoom(v);
+      }
+      zwrap.addEventListener('touchstart', function (e) {
+        if (e.touches && e.touches.length === 2) {
+          var a = e.touches[0], b = e.touches[1];
+          pinch = { d: Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY) || 1, z: sheetZoom, pending: null };
+          e.preventDefault();
+        }
+      }, { passive: false });
+      zwrap.addEventListener('touchmove', function (e) {
+        if (!pinch || !e.touches || e.touches.length !== 2) return;
+        e.preventDefault();
+        var a = e.touches[0], b = e.touches[1];
+        var d = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY) || 1;
+        var ratio = d / pinch.d;
+        if (Math.abs(ratio - 1) < 1e-6) return;
+        var t = pinch.z * ratio;
+        /* как и у колеса: на малых процентах шаг не меньше 1% */
+        var cur = sheetZoom;
+        if (t > cur && Math.round(t) <= cur) t = cur + 1;
+        if (t < cur && Math.round(t) >= cur) t = cur - 1;
+        if (clampZoom(t) === cur) return;
+        pinch.pending = t;
+        if (!pinchRaf) {
+          pinchRaf = (global.requestAnimationFrame || function (fn) { return setTimeout(fn, 16); })(pinchApply);
+        }
+      }, { passive: false });
+      var endPinch = function (e) {
+        if (e.touches && e.touches.length >= 2) return;
+        if (pinch && pinch.pending != null) {
+          var v = pinch.pending;
+          pinch.pending = null;
+          setSheetZoom(v);
+        }
+        pinch = null;
+      };
+      zwrap.addEventListener('touchend', endPinch);
+      zwrap.addEventListener('touchcancel', endPinch);
+    }
+    global.addEventListener('resize', function () {
+      invalidateZoomCache();
+      if (zoomRaf) return;
+      zoomRaf = (global.requestAnimationFrame || function (fn) { return setTimeout(fn, 16); })(function () {
+        zoomRaf = 0;
+        applySheetZoom();
+      });
+    });
+    global.addEventListener('pagehide', saveZoomNow);
+    global.addEventListener('beforeunload', saveZoomNow);
+    document.addEventListener('keydown', function (e) {
+      if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
+      if (!openId || document.body.getAttribute('data-view') !== 'sheets') return;
+      if (e.key === '=' || e.key === '+' || e.code === 'Equal' || e.code === 'NumpadAdd') { e.preventDefault(); zoomStep(1); }
+      else if (e.key === '-' || e.key === '_' || e.code === 'Minus' || e.code === 'NumpadSubtract') { e.preventDefault(); zoomStep(-1); }
+      else if (e.key === '0' || e.code === 'Digit0' || e.code === 'Numpad0') { e.preventDefault(); setSheetZoom(ZOOM_DEFAULT); }
+    });
     $('sh-back').onclick = function () {
       saveNow();
       document.body.classList.remove('editing');
@@ -641,6 +1116,7 @@
     };
     $('sheet-title').addEventListener('input', function () {
       if (!openId || !App.store) return;
+      skipSyncOnce = true;
       App.store.updateSheet(openId, { title: this.value });
       App.save();
       renderList();
@@ -669,6 +1145,9 @@
   NC.ui.register('sheets', {
     render: function (force) {
       if (!App.store) return;
+      /* сработало автосохранение ячейки — DOM уже актуален, не отвлекаем
+       * ввод перерисовкой списка и пересчётом масштаба */
+      if (selfSaveRender) return;
       if (openId && !App.store.getSheet(openId)) openId = null;
       renderList();
       renderDetail(force);
@@ -676,6 +1155,10 @@
     onUnlock: function () {
       if (saveTimer) { clearTimeout(saveTimer); saveTimer = null; }
       openId = null;
+      gridState = null;
+      skipSyncOnce = false;
+      formulaInputs = [];
+      invalidateZoomCache();
       document.body.classList.remove('editing');
     },
     handleBack: function () {
@@ -698,6 +1181,7 @@
     open: openSheet,
     openId: function () { return openId; },
     importFiles: importSelectedFiles,
+    zoom: function (pct) { if (pct !== undefined) setSheetZoom(pct); return sheetZoom; },
     evalMap: function (id) { var s = id ? App.store.getSheet(id) : (openId && App.store.getSheet(openId)); return s ? evalFormulaMap(s) : {}; }
   };
 

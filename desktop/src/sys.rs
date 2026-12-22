@@ -16,8 +16,9 @@ use windows::Win32::UI::HiDpi::{
 };
 use windows::Win32::UI::Shell::ShellExecuteW;
 use windows::Win32::UI::WindowsAndMessaging::{
-    CreateIconFromResourceEx, MessageBoxW, SendMessageW, HICON, ICON_BIG, ICON_SMALL, IMAGE_FLAGS,
-    MB_ICONERROR, MB_OK, SW_SHOWNORMAL, WM_SETICON,
+    CreateIconFromResourceEx, MessageBoxW, SendMessageW, SetWindowDisplayAffinity, HICON,
+    ICON_BIG, ICON_SMALL, IMAGE_FLAGS, MB_ICONERROR, MB_OK, SW_SHOWNORMAL, WDA_EXCLUDEFROMCAPTURE,
+    WDA_NONE, WM_SETICON,
 };
 
 const CF_UNICODETEXT: u32 = 13;
@@ -30,6 +31,18 @@ pub fn enable_dpi_awareness() {
     unsafe {
         let _ = SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
     }
+}
+
+/* ---------- защита от скриншотов и записи экрана ---------- */
+
+/// Скрыть окно от штатного захвата экрана (Windows 10 2004+):
+/// `WDA_EXCLUDEFROMCAPTURE` — окно не попадает на скриншоты (Win+Shift+S,
+/// PrintScreen), в запись и демонстрацию экрана; `WDA_NONE` — вернуть как
+/// обычно. Возвращает false, если система не поддерживает (старые Windows).
+pub fn set_capture_protection(hwnd_isize: isize, hide: bool) -> bool {
+    let hwnd = HWND(hwnd_isize as *mut core::ffi::c_void);
+    let affinity = if hide { WDA_EXCLUDEFROMCAPTURE } else { WDA_NONE };
+    unsafe { SetWindowDisplayAffinity(hwnd, affinity).is_ok() }
 }
 
 /* ---------- иконка окна ---------- */
