@@ -69,18 +69,50 @@ Your notes live in a `data` folder next to the exe, so moving that folder
 moves your notes.
 
 **Android 8 or newer:** download the `.apk` and open it. Allow installs from
-your browser if Android asks. 2.7.0 installs in place over 2.6.0, 2.5.0, 2.4.0,
-2.3.0, 2.2.0 and 1.3.1 (same signing key; `versionCode` 27).
+your browser if Android asks. 2.8.0 installs in place over 2.7.0, 2.6.0, 2.5.0,
+2.4.0, 2.3.0, 2.2.0 and 1.3.1 (same signing key; `versionCode` 29).
 
 > **Coming from 2.0.0 or 2.1.0 on Android?** Those two builds were signed with
-> a debug key, so 2.7.0 can't install over them. Export a `vault.nce` backup
-> first, uninstall the old app, install 2.7.0 and use "Restore from backup".
+> a debug key, so 2.8.0 can't install over them. Export a `vault.nce` backup
+> first, uninstall the old app, install 2.8.0 and use "Restore from backup".
 > Uninstalling deletes the app's local data.
 >
 > **Coming from 1.0–1.3.1?** The signing key is the original one again, so
-> 2.7.0 installs over 1.3.1 as a regular update. (If a very old 1.x build
+> 2.8.0 installs over 1.3.1 as a regular update. (If a very old 1.x build
 > refuses, export `vault.nce` in Settings → Backup and restore it after a
 > clean install.)
+
+## New in 2.8.0
+
+- **Password-protected Excel files can be imported.** Choose a locked `.xlsx`
+  (Excel 2007 and newer) or `.xls` (Office 97–2003) in Tables → «Import from
+  Excel», type the file's password in the dialog and the sheets are decrypted
+  and imported. A wrong password asks again; Cancel imports nothing.
+- **Table zoom like Excel** — zoom out to 1% and in to 400% with the `− % +`
+  buttons, `Ctrl`+wheel, trackpad/two-finger pinch or `Ctrl`+`−`/`+`/`0`;
+  click the percentage to reset. Works with scrolling and frozen headers.
+- **Excel tables keep their original look** — column widths and row heights
+  from `.xlsx`/`.xls` are applied as in the source document, and cell fills,
+  highlighted text (colour, bold, italic, underline, size, alignment) are
+  preserved, including empty coloured cells. Text on coloured cells stays
+  readable in the dark theme, and the focus highlight is shown over the fill.
+  `.nce`/`.ncdata` keep the formatting, and old tables open unchanged.
+- **Tables on Android are smoother** — large 500-row sheets no longer rebuild
+  the grid on every save or freeze on each typed character, and pinch zoom is
+  throttled to one update per frame.
+- **Clearer hint when an Excel file is picked in `.ncdata` import** — it now
+  points to the Tables section instead of complaining about UTF-8.
+- **Photos in notes are shown as compact inline chips in the editor** — a
+  thumbnail, the file name and × to remove (click to view), occupying a short
+  `![](nc-att:ID)` token instead of the raw Markdown; old long tokens are
+  shortened on open. Readable exports embed photos in DOCX (real pictures,
+  also in password-protected DOCX), Markdown (`data:`-URI images) and HTML;
+  TXT keeps the text placeholder `[фото: имя]`.
+- **Windows: hide the window from screenshots and screen recording** (off by
+  default). Settings → «Hide the window from screenshots and screen
+  recording»; when on, Win+Shift+S, PrintScreen and screen sharing show the
+  desktop behind the window instead of your notes. Requires Windows 10
+  version 2004 or newer.
 
 ## New in 2.7.0
 
@@ -134,7 +166,7 @@ your browser if Android asks. 2.7.0 installs in place over 2.6.0, 2.5.0, 2.4.0,
 
 ## More
 
-- [What changed in 2.7](CHANGELOG.md)
+- [What changed in 2.8](CHANGELOG.md)
 - [How your data is protected](SECURITY.md)
 - [Building from source](AGENTS.md)
 - [Contributing](CONTRIBUTING.md)

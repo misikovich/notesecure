@@ -197,7 +197,11 @@
             <button class="icon-btn" data-fmt="image" title="Вставить изображение…"><svg class="btn-ico"><use href="#ico-image"/></svg></button>
             <button class="icon-btn" data-fmt="clear" title="Очистить форматирование" aria-label="Очистить форматирование"><svg class="btn-ico"><use href="#ico-clear"/></svg></button>
           </div>
-          <textarea id="note-body" placeholder="Текст заметки. Поддерживается Markdown: # заголовок, **жирный**, `код`, - список."></textarea>
+          <div id="note-edit" class="note-edit">
+            <textarea id="note-body" placeholder="Текст заметки. Поддерживается Markdown: # заголовок, **жирный**, `код`, - список."></textarea>
+            <!-- зеркальный слой: чипы фотографий поверх токенов nc-att (см. notes.js) -->
+            <div id="note-mirror" class="note-mirror" aria-hidden="true"></div>
+          </div>
           <input type="file" id="note-img-file" accept="image/*" class="file-hidden" tabindex="-1" aria-hidden="true">
           <div id="note-md" class="markdown hidden"></div>
           <div id="note-meta" class="meta muted small"></div>
@@ -306,8 +310,13 @@
             <button id="sheet-add-col" class="ghost" type="button" title="Добавить столбец справа"><svg class="btn-ico"><use href="#ico-plus"/></svg>Столбец</button>
             <button id="sheet-del-row" class="ghost" type="button" title="Удалить последнюю строку"><svg class="btn-ico"><use href="#ico-minus"/></svg>Строка</button>
             <button id="sheet-del-col" class="ghost" type="button" title="Удалить последний столбец"><svg class="btn-ico"><use href="#ico-minus"/></svg>Столбец</button>
+            <span class="sheet-zoom" role="group" aria-label="Масштаб таблицы">
+              <button id="sheet-zoom-out" class="icon-btn" type="button" title="Отдалить таблицу (Ctrl + колесо вниз)" aria-label="Отдалить таблицу (Ctrl + колесо вниз)"><svg class="btn-ico"><use href="#ico-minus"/></svg></button>
+              <button id="sheet-zoom-val" class="sheet-zoom-val" type="button" title="Сбросить масштаб до 100%">100%</button>
+              <button id="sheet-zoom-in" class="icon-btn" type="button" title="Приблизить таблицу (Ctrl + колесо вверх)" aria-label="Приблизить таблицу (Ctrl + колесо вверх)"><svg class="btn-ico"><use href="#ico-plus"/></svg></button>
+            </span>
           </div>
-          <div class="tbl-wrap sheet-wrap"><div class="tbl-grid" id="sheet-grid"></div></div>
+          <div class="tbl-wrap sheet-wrap" id="sheet-wrap"><div class="sheet-zoom-box" id="sheet-zoom-box"><div class="tbl-grid" id="sheet-grid"></div></div></div>
           <p class="muted small" id="sheet-formula-hint" title="=A1+B1, =SUM, =AVERAGE, =MIN, =MAX, =COUNT, =PRODUCT, =ROUND, =ABS, =SQRT, =IF">Формулы как в Excel: =SUM(A1:A5)</p>
         </div>
       </div>
@@ -483,7 +492,7 @@
 
         <div class="panel hidden" id="st-capture-panel">
           <div class="panel-title">Скриншоты и запись экрана</div>
-                    <label class="check"><input type="checkbox" id="st-capture"> Разрешить скриншоты и запись экрана</label>
+                    <label class="check"><input type="checkbox" id="st-capture"> <span id="st-capture-label">Разрешить скриншоты и запись экрана</span></label>
           <div id="st-capture-note" class="muted small"></div>
         </div>
 

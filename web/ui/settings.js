@@ -602,8 +602,86 @@
 
   function webNodeText(n) { return (NODE_KINDS[n.kind] || NODE_KINDS.other) + ': ' + n.label + (n.desc ? ' — ' + n.desc : ''); }
 
-  /* Общий контур экспорта: блоки {k, t} либо {k:'table', rows} / {k:'ul'|'ol', items} */
-  function buildOutline(pack) {
+  /* Тело заметки для текстовых форматов: фото-токены `![](nc-att:ID)` и
+   * старые `![имя · mime](nc-att:ID)` → «[фото: имя]» (TXT, а также
+   * DOCX-запасной вариант для не-картинок). Markdown встраивает картинки
+   * как data-URL (noteMarkdownBody), HTML — через NC.md.render. */
+  function noteTextBody(n) {
+    return String((n && n.body) || '').replace(/!\[[^\]\n]*\]\(nc-att:([A-Za-z0-9]+)\)/g, function (m, id) {
+      var a = n.att && n.att[id];
+      return '[фото' + (a && a.n ? ': ' + a.n : '') + ']';
+    });
+  }
+
+  /* Тело заметки для Markdown-экспорта: картинки встраиваются в файл как
+   * data-URL (`![имя](data:image/png;base64,…)`), файл остаётся автономным. */
+  var EMBED_IMG_RE = /^image\/(png|jpe?g|gif|bmp)$/i;
+  function noteMarkdownBody(n) {
+    return String((n && n.body) || '').replace(/!\[[^\]\n]*\]\(nc-att:([A-Za-z0-9]+)\)/g, function (m, id) {
+      var a = n.att && n.att[id];
+      if (a && a.d && EMBED_IMG_RE.test(a.m || '')) {
+        var nm = String(a.n || 'image').replace(/[[\]\n]/g, '');
+        return '![' + nm + '](data:' + a.m + ';base64,' + a.d + ')';
+      }
+      return '[фото' + (a && a.n ? ': ' + a.n : '') + ']';
+    });
+  }
+
+  /* Расширение, Content-Type и сигнатура для картинок, которые умеет DOCX */
+  function docxImageType(mime) {
+    var m = String(mime || '').toLowerCase();
+    if (m === 'image/png') return { ext: 'png', ct: 'image/png' };
+    if (m === 'image/jpeg' || m === 'image/jpg') return { ext: 'jpeg', ct: 'image/jpeg' };
+    if (m === 'image/gif') return { ext: 'gif', ct: 'image/gif' };
+    if (m === 'image/bmp') return { ext: 'bmp', ct: 'image/bmp' };
+    return null;
+  }
+  function imageSigOk(bytes, ext) {
+    if (!bytes || bytes.length < 10) return false;
+    if (ext === 'png') return bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4E && bytes[3] === 0x47;
+    if (ext === 'jpeg') return bytes[0] === 0xFF && bytes[1] === 0xD8;
+    if (ext === 'gif') return bytes[0] === 0x47 && bytes[1] === 0x49 && bytes[2] === 0x46;
+    if (ext === 'bmp') return bytes[0] === 0x42 && bytes[1] === 0x4D;
+    return false;
+  }
+  /* Размеры картинки в пикселях из заголовка файла (PNG/JPEG/GIF/BMP) */
+  function imageDims(bytes) {
+    try {
+      var len = bytes.length;
+      if (bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4E && bytes[3] === 0x47 && len >= 24) {
+        var dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+        return { w: dv.getUint32(16), h: dv.getUint32(20) };
+      }
+      if (bytes[0] === 0xFF && bytes[1] === 0xD8) {
+        var i = 2, dvm = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+        while (i + 9 < len) {
+          if (bytes[i] !== 0xFF) { i++; continue; }
+          var mk = bytes[i + 1];
+          if (mk === 0xFF) { i++; continue; }
+          if (mk === 0xD8 || (mk >= 0xD0 && mk <= 0xD7) || mk === 0x01) { i += 2; continue; }
+          if (mk === 0xD9 || mk === 0xDA) break;
+          var ln = (bytes[i + 2] << 8) | bytes[i + 3];
+          if (ln < 2) break;
+          if (mk >= 0xC0 && mk <= 0xCF && mk !== 0xC4 && mk !== 0xC8 && mk !== 0xCC) {
+            return { w: dvm.getUint16(i + 7), h: dvm.getUint16(i + 5) };
+          }
+          i += 2 + ln;
+        }
+      }
+      if (bytes[0] === 0x47 && bytes[1] === 0x49 && bytes[2] === 0x46 && len >= 10) {
+        return { w: bytes[6] | (bytes[7] << 8), h: bytes[8] | (bytes[9] << 8) };
+      }
+      if (bytes[0] === 0x42 && bytes[1] === 0x4D && len >= 26) {
+        var dvb = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+        return { w: Math.abs(dvb.getInt32(18, true)), h: Math.abs(dvb.getInt32(22, true)) };
+      }
+    } catch (e) { /* ignore */ }
+    return null;
+  }
+
+  /* Общий контур экспорта: блоки {k, t} либо {k:'table', rows} / {k:'ul'|'ol', items};
+   * embed === 'md' — картинки в теле заметок встраиваются как data-URL. */
+  function buildOutline(pack, embed) {
     var lines = [];
     var c = packCounts(pack);
     lines.push({ k: 'title', t: 'NoteClean — экспорт данных' });
@@ -618,7 +696,7 @@
         if (n.tags && n.tags.length) meta.push('теги: ' + n.tags.join(', '));
         if (n.ts) meta.push('изменено: ' + fmtDate(n.ts));
         if (meta.length) lines.push({ k: 'meta', t: meta.join('  ·  ') });
-        String(n.body || '').split('\n').forEach(function (ln) { lines.push({ k: 'p', t: ln }); });
+        (embed === 'md' ? noteMarkdownBody(n) : noteTextBody(n)).split('\n').forEach(function (ln) { lines.push({ k: 'p', t: ln }); });
         lines.push({ k: 'blank', t: '' });
       });
     });
@@ -695,7 +773,7 @@
 
   function buildMd(pack) {
     var out = [];
-    buildOutline(pack).forEach(function (l) {
+    buildOutline(pack, 'md').forEach(function (l) {
       if (l.k === 'title') out.push('# ' + l.t);
       else if (l.k === 'h1') out.push('\n## ' + l.t);
       else if (l.k === 'h2') out.push('\n### ' + l.t);
@@ -890,36 +968,133 @@
   }
 
   function buildDocx(pack, password) {
-    var body = buildOutline(pack).map(function (l) {
-      if (l.k === 'title') return docxPara(l.t, '<w:b/><w:sz w:val="32"/>');
-      if (l.k === 'h1') return docxPara(l.t, '<w:b/><w:sz w:val="26"/>');
-      if (l.k === 'h2') return docxPara(l.t, '<w:b/><w:sz w:val="24"/>');
-      if (l.k === 'meta') return docxPara(l.t, '<w:i/><w:sz w:val="18"/><w:color w:val="7A8296"/>');
-      if (l.k === 'table') return l.rows.map(function (row) { return docxPara(row.join('  |  '), null); }).join('');
-      if (l.k === 'ul') return l.items.map(function (t) { return docxPara('- ' + t, null); }).join('');
-      if (l.k === 'ol') return l.items.map(function (t, i) { return docxPara((i + 1) + '. ' + t, null); }).join('');
-      return docxPara(l.t, null);
-    }).join('');
+    var media = [];
+    var body = [];
+    var c = packCounts(pack);
+    var DOCX_META = '<w:i/><w:sz w:val="18"/><w:color w:val="7A8296"/>';
+    /* Картинка отдельным абзацем: OOXML drawing + файл в word/media/.
+     * Возвращает null, если вложение не картинка Word-совместимого формата
+     * (png/jpeg/gif/bmp) — тогда вызывающий пишет «[фото: имя]». */
+    function docxImagePara(a) {
+      if (!a || !a.d) return null;
+      var it = docxImageType(a.m);
+      if (!it) return null;
+      var bytes;
+      try { bytes = U.b64decode(String(a.d)); } catch (e) { return null; }
+      if (!imageSigOk(bytes, it.ext)) return null;
+      var dims = imageDims(bytes);
+      var w = dims && dims.w > 0 ? dims.w : 800, h = dims && dims.h > 0 ? dims.h : 600;
+      /* EMU: 9525 на пиксель (96 dpi); вписываем в 6" × 7.5" (A4 с полями 1") */
+      var cx = Math.round(w * 9525), cy = Math.round(h * 9525);
+      var maxW = 5486400, maxH = 6858000;
+      if (cx > maxW) { cy = Math.round(cy * maxW / cx); cx = maxW; }
+      if (cy > maxH) { cx = Math.round(cx * maxH / cy); cy = maxH; }
+      if (cx < 190500) { cy = Math.max(1, Math.round(cy * 190500 / cx)); cx = 190500; }
+      if (cy < 1) cy = 1;
+      var idx = media.length + 1;
+      var name = 'image' + idx + '.' + it.ext;
+      var relId = 'rId' + (10 + idx - 1);
+      media.push({ name: name, bytes: bytes, ext: it.ext, ct: it.ct });
+      var descr = htmlEsc(String(a.n || name));
+      return '<w:p><w:pPr><w:spacing w:after="120"/></w:pPr><w:r><w:drawing>' +
+        '<wp:inline distT="0" distB="0" distL="0" distR="0">' +
+        '<wp:extent cx="' + cx + '" cy="' + cy + '"/>' +
+        '<wp:effectExtent l="0" t="0" r="0" b="0"/>' +
+        '<wp:docPr id="' + (100 + idx) + '" name="Picture ' + idx + '" descr="' + descr + '"/>' +
+        '<wp:cNvGraphicFramePr><a:graphicFrameLocks xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" noChangeAspect="1"/></wp:cNvGraphicFramePr>' +
+        '<a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">' +
+        '<a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture">' +
+        '<pic:pic xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture">' +
+        '<pic:nvPicPr><pic:cNvPr id="' + idx + '" name="' + name + '"/><pic:cNvPicPr/></pic:nvPicPr>' +
+        '<pic:blipFill><a:blip r:embed="' + relId + '"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill>' +
+        '<pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="' + cx + '" cy="' + cy + '"/></a:xfrm>' +
+        '<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr>' +
+        '</pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>';
+    }
+    /* Строка тела заметки: текст и фото в порядке следования */
+    function docxNoteLine(n, ln) {
+      var buf = '', last = 0, m;
+      var re = /!\[[^\]\n]*\]\(nc-att:([A-Za-z0-9]+)\)/g;
+      while ((m = re.exec(ln))) {
+        buf += ln.slice(last, m.index);
+        var a = n.att && n.att[m[1]];
+        var img = a ? docxImagePara(a) : null;
+        if (img) {
+          if (buf) { body.push(docxPara(buf, null)); buf = ''; }
+          body.push(img);
+        } else {
+          buf += '[фото' + (a && a.n ? ': ' + a.n : '') + ']';
+        }
+        last = m.index + m[0].length;
+      }
+      buf += ln.slice(last);
+      body.push(docxPara(buf, null));
+    }
+
+    body.push(docxPara('NoteClean — экспорт данных', '<w:b/><w:sz w:val="32"/>'));
+    body.push(docxPara('Дата экспорта: ' + fmtDate(Date.now()) + ' · ' + readableCountsText(c), DOCX_META));
+    pack.notes.forEach(function (g) {
+      body.push(docxPara(g.folder ? ('Папка: ' + g.folder) : 'Без папки', '<w:b/><w:sz w:val="26"/>'));
+      g.notes.forEach(function (n) {
+        body.push(docxPara(n.title || 'Без названия', '<w:b/><w:sz w:val="24"/>'));
+        var meta = [];
+        if (n.arch) meta.push('архив');
+        if (n.tags && n.tags.length) meta.push('теги: ' + n.tags.join(', '));
+        if (n.ts) meta.push('изменено: ' + fmtDate(n.ts));
+        if (meta.length) body.push(docxPara(meta.join('  ·  '), DOCX_META));
+        String(n.body || '').split('\n').forEach(function (ln) { docxNoteLine(n, ln); });
+        body.push(docxPara('', null));
+      });
+    });
+    /* таблицы/цепочки/паутины — те же текстовые блоки, что и в TXT/MD */
+    buildOutline({ notes: [], sheets: pack.sheets, chains: pack.chains, webs: pack.webs }).slice(2).forEach(function (l) {
+      if (l.k === 'h1') body.push(docxPara(l.t, '<w:b/><w:sz w:val="26"/>'));
+      else if (l.k === 'h2') body.push(docxPara(l.t, '<w:b/><w:sz w:val="24"/>'));
+      else if (l.k === 'meta') body.push(docxPara(l.t, DOCX_META));
+      else if (l.k === 'table') l.rows.forEach(function (row) { body.push(docxPara(row.join('  |  '), null)); });
+      else if (l.k === 'ul') l.items.forEach(function (t) { body.push(docxPara('- ' + t, null)); });
+      else if (l.k === 'ol') l.items.forEach(function (t, i) { body.push(docxPara((i + 1) + '. ' + t, null)); });
+      else if (l.k === 'blank') body.push(docxPara('', null));
+      else body.push(docxPara(l.t, null));
+    });
     var doc = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
-      '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>' +
-      body +
+      '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" ' +
+      'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" ' +
+      'xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing"><w:body>' +
+      body.join('') +
       '<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440"/></w:sectPr>' +
       '</w:body></w:document>';
+    var ctDefs = '', seenExt = {};
+    media.forEach(function (md) {
+      if (seenExt[md.ext]) return;
+      seenExt[md.ext] = 1;
+      ctDefs += '<Default Extension="' + md.ext + '" ContentType="' + md.ct + '"/>';
+    });
     var contentTypes = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
       '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">' +
       '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>' +
-      '<Default Extension="xml" ContentType="application/xml"/>' +
+      '<Default Extension="xml" ContentType="application/xml"/>' + ctDefs +
       '<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>' +
       '</Types>';
     var rels = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
       '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
       '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/>' +
       '</Relationships>';
-    var zip = zipStore([
+    var files = [
       { name: '[Content_Types].xml', data: U.utf8(contentTypes) },
       { name: '_rels/.rels', data: U.utf8(rels) },
       { name: 'word/document.xml', data: U.utf8(doc) }
-    ]);
+    ];
+    if (media.length) {
+      var docRels = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+        '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+        media.map(function (md, i) {
+          return '<Relationship Id="rId' + (10 + i) + '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/' + md.name + '"/>';
+        }).join('') + '</Relationships>';
+      files.push({ name: 'word/_rels/document.xml.rels', data: U.utf8(docRels) });
+      media.forEach(function (md) { files.push({ name: 'word/media/' + md.name, data: md.bytes }); });
+    }
+    var zip = zipStore(files);
     /* Запрос №27: с паролем профиля — настоящее шифрование ECMA-376 Agile
      * (Word спросит пароль при открытии). Без пароля — обычный DOCX. */
     if (!password) return Promise.resolve(zip);
@@ -1095,6 +1270,41 @@
   }
 
   /* ============ инициализация ============ */
+  /* ---------- скриншоты и запись экрана ----------
+   * Android: FLAG_SECURE, по умолчанию запрещено; переключатель «Разрешить…».
+   * Windows: WDA_EXCLUDEFROMCAPTURE (Windows 10 2004+), по умолчанию защита
+   * выключена (чтобы штатные снимки и тесты работали как обычно);
+   * переключатель «Скрывать окно…»: включён — окно скрыто от захвата.
+   * В vault: allowCapture 1 — захват разрешён, 0 — запрещён. */
+  function capturePlatform() {
+    var p = NC.bridge.platform;
+    return p === 'win' ? 'win' : p === 'android' ? 'android' : '';
+  }
+  function captureLabelText(plat) {
+    return plat === 'win' ? 'Скрывать окно на скриншотах и в записи экрана' : 'Разрешить скриншоты и запись экрана';
+  }
+  function captureNoteText(plat, on, failed) {
+    if (plat === 'win') {
+      if (failed) return 'Не удалось включить защиту: нужна Windows 10 версии 2004 или новее.';
+      return on ? 'Включено: окно не попадёт на скриншоты и в запись экрана.' : 'Выключено: окно можно снимать и записывать.';
+    }
+    return on ? 'Разрешено: экран можно снимать и записывать.' : 'Запрещено: экран закрыт для скриншотов и записи.';
+  }
+  function renderCapturePanel() {
+    var panel = $('st-capture-panel');
+    if (!panel) return;
+    var plat = capturePlatform();
+    panel.classList.toggle('hidden', !plat);
+    if (!plat) return;
+    var lab = $('st-capture-label');
+    if (lab) lab.textContent = captureLabelText(plat);
+    /* по умолчанию Android — запрещено, Windows — разрешено (защита выключена) */
+    var allow = !!App.store.get('allowCapture', plat === 'win' ? 1 : 0);
+    var shown = plat === 'win' ? !allow : allow;
+    $('st-capture').checked = shown;
+    $('st-capture-note').textContent = captureNoteText(plat, shown, false);
+  }
+
   function init() {
     $('st-name-save').onclick = function () {
       var v = $('st-name').value.trim();
@@ -1271,17 +1481,35 @@
       void m;
     };
 
-    /* скриншоты/запись экрана: панель показывает render() только на Android */
+    /* скриншоты/запись экрана: Android — FLAG_SECURE (по умолчанию запрещено),
+     * Windows — WDA_EXCLUDEFROMCAPTURE (по умолчанию выключено); см. renderCapturePanel */
     $('st-capture').onchange = function () {
-      var on = this.checked;
-      App.store.set('allowCapture', on ? 1 : 0);
-      App.save(true);
-      NC.bridge.setCapture(on);
-      $('st-capture-note').textContent = on
-        ? 'Разрешено: экран можно снимать и записывать.'
-        : 'Запрещено: экран закрыт для скриншотов и записи.';
-      App.toast(on ? 'Скриншоты разрешены' : 'Скриншоты запрещены', 'ok');
-      App.logAction(on ? 'Скриншоты разрешены' : 'Скриншоты запрещены');
+      var plat = capturePlatform();
+      if (!plat) return;
+      var checked = this.checked;
+      var allow = plat === 'win' ? !checked : checked;
+      var res;
+      try { res = NC.bridge.setCapture(allow); } catch (e) { res = false; }
+      var self = this;
+      function apply(ok) {
+        if (plat === 'win' && !allow && !ok) {
+          /* эта версия Windows не умеет WDA_EXCLUDEFROMCAPTURE — вернуть переключатель */
+          self.checked = false;
+          $('st-capture-note').textContent = captureNoteText(plat, false, true);
+          App.toast('Защита от скриншотов недоступна в этой версии Windows', 'err');
+          return;
+        }
+        App.store.set('allowCapture', allow ? 1 : 0);
+        App.save(true);
+        $('st-capture-note').textContent = captureNoteText(plat, checked, false);
+        var msg = plat === 'win'
+          ? (checked ? 'Окно скрыто от скриншотов и записи' : 'Скриншоты и запись разрешены')
+          : (checked ? 'Скриншоты разрешены' : 'Скриншоты запрещены');
+        App.toast(msg, 'ok');
+        App.logAction(msg);
+      }
+      if (res && typeof res.then === 'function') res.then(apply, function () { apply(false); });
+      else apply(res !== false);
     };
 
     /* орфография: вкл/выкл проверки (словарь — core/spell.js, см. App.applySpell) */
@@ -1410,17 +1638,7 @@
       renderStats();
       renderLog();
       updatePwStrength();
-      if ($('st-capture-panel')) {
-        var isAndroid = NC.bridge.platform === 'android';
-        $('st-capture-panel').classList.toggle('hidden', !isAndroid);
-        if (isAndroid) {
-          var cap = !!App.store.get('allowCapture', 0);
-          $('st-capture').checked = cap;
-          $('st-capture-note').textContent = cap
-            ? 'Разрешено: экран можно снимать и записывать.'
-            : 'Запрещено: экран закрыт для скриншотов и записи.';
-        }
-      }
+      if ($('st-capture-panel')) renderCapturePanel();
       if ($('st-auto-backup')) renderAutoBackup();
       if ($('st-haptic-panel')) {
         var hap = !!(NC.haptics && NC.haptics.supported());

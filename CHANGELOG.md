@@ -1,5 +1,113 @@
 # Changelog
 
+## 2.8.0
+
+- **Excel files with a password can now be imported as tables.** Picking a
+  password-protected `.xlsx`/`.xlsm`/`.xls` in Tables → «Import from Excel» no
+  longer fails with «The file is password-protected»: a dialog asks for the
+  file's password (with the file name, an empty-field hint and «Wrong file
+  password. Try again.» on a wrong one), decrypts the workbook locally and
+  imports the sheets as usual. Supported schemes:
+  - `.xlsx`/`.xlsm` — ECMA-376 Agile Encryption (Excel 2010+): AES-128/192/256,
+    SHA-1/256/384/512, 4096-byte segments, HMAC integrity check;
+  - `.xlsx`/`.xlsm` — ECMA-376 Standard Encryption (Excel 2007): AES-128/192/256-ECB,
+    SHA-1, 50000 iterations;
+  - `.xls` (BIFF8) — FILEPASS RC4 CryptoAPI (Office 2003+, key 40–128 bit) and
+    Office 97 RC4 (40-bit key, MD5 derivation).
+
+  Cancelling the dialog imports nothing and shows no error; in a batch of
+  files the dialog is shown only for the encrypted ones. Plain-text `.ncdata`
+  import is untouched.
+- **Clearer message for the wrong import button.** Choosing an Excel/ODS/CSV
+  file in Settings → «Import data (.ncdata)» now says «This is a spreadsheet
+  file, not an .ncdata file. Excel and CSV tables are imported in the Tables
+  section.» instead of «The file is not UTF-8 encoded».
+- Rare Excel encryption schemes (Extensible Encryption, XOR obfuscation in
+  old `.xls`) are still not decrypted; they get an explicit message suggesting
+  to re-save the file without a password.
+- **Windows: hiding the window from screenshots and screen recording
+  (optional, off by default).** Settings → «Screenshots and screen recording»
+  now also appears on Windows with the switch «Hide the window from
+  screenshots and screen recording». When enabled (per profile) the exe calls
+  `SetWindowDisplayAffinity(WDA_EXCLUDEFROMCAPTURE)` on its window, so
+  Win+Shift+S, PrintScreen, screen recorders and screen sharing show only the
+  desktop behind it; DevTools/CDP screenshots in dev builds still work. Works
+  on Windows 10 2004 (build 19041)+; on older Windows the switch reverts and
+  explains that protection is unavailable. Just like Android, it is not
+  protection against a camera or hardware capture. The Android switch keeps
+  its old behaviour and default (screenshots forbidden).
+- **Photos in the note editor look like chat attachments, not raw Markdown.**
+  An inserted image (toolbar button, Ctrl+V, Android picker) is stored as a
+  short standard markdown token `![](nc-att:ID)` (6-character id) plus the
+  `att` attachment (file name, mime, base64); in the editor the token is
+  covered by a compact chip of the same width — thumbnail, file name and ×
+  (click opens the photo, × removes it from the note). Text flows right after
+  the chip, nothing raw is visible, and the chip follows scrolling, resizing
+  and line wrapping (on a wrapped line the thumbnail stays on the first part,
+  the name and × on the last). Preview mode still renders the full image.
+  Old notes with the previous long token `![name · mime](nc-att:ID)` are
+  normalized to the short form when opened (tokens with a custom alt text are
+  left untouched). Readable TXT/Markdown/DOCX exports print `[photo: name]`
+  instead of the raw token. Also fixed: inserting an image right after typing
+  could drop the fresh attachment when the pending autosave committed the old
+  body first.
+- **Readable exports embed photos where the format allows it.** DOCX now
+  embeds note photos as real inline pictures (`word/media/imageN.*`, sizes
+  taken from the image header and fitted to the page), so Word shows them
+  instead of «[фото: имя]»; password-protected DOCX keeps the images too, and
+  the CFB writer learned DIFAT sectors so encrypted DOCX larger than ~7 MB
+  (several photos) no longer fails. Markdown embeds photos as `data:`-URI
+  images (`![имя](data:image/png;base64,…)`), HTML already did, TXT stays
+  plain text (`[фото: имя]`). PNG, JPEG, GIF and BMP are embedded; other image
+  types (for example WebP) fall back to the text placeholder in DOCX.
+- **Tables: Excel-like zoom from 1% to 400%.** A `−  %  +` group in the table
+  toolbar, `Ctrl`+mouse wheel (and trackpad pinch), two-finger pinch on a touch
+  screen, and `Ctrl`+`−` / `+` / `0` on the keyboard zoom the whole sheet.
+  Clicking the percentage resets to 100%. Zoom is done with CSS `zoom` on the
+  grid, so scrolling, sticky row/column headers, cell hit-testing and typing
+  keep working at any scale; the deep zoom-out (down to 1%) shows a 500-row
+  table as a small overview. The zoom level is stored locally (`nc.sheetZoom`)
+  and shared by all tables, like window zoom in Excel; the 100% layout is
+  unchanged.
+- **Excel tables keep the original column widths, row heights and cell
+  colours.** Imported `.xlsx`/`.xlsm` and `.xls` sheets now store optional
+  `colWidths`, `rowHeights`, `styles` and `cellStyles` fields (old sheets
+  without them render exactly as before):
+  - column widths (`<cols>` / `COLINFO`) and row heights (`ht` / `ROW`,
+    including defaults: 8.43 characters ≈ 64px and 15pt = 20px) are applied in
+    pixels, so the sheet looks like the original document — not stretched to
+    96px/36px editor defaults; empty formatted cells (for example a filled
+    summary cell) are kept and expand the grid;
+  - cell fills, text colour, bold, italic, underline, font size and horizontal
+    alignment come from `styles.xml` (RGB, theme colours with tint, indexed
+    colours) and BIFF8 `FONT`/`XF` records (palette colours). If a cell has a
+    fill but Excel did not specify a font colour, the text gets a contrasting
+    colour (black on light fills, white on dark ones) instead of blending with
+    the dark theme, and the hover/focus highlight is drawn on top of the fill
+    instead of being hidden by it. The values are validated in `Store`
+    (sizes 8–1600px, colours `#rrggbb`, font 6–96px, at most 50000 styled
+    cells), survive `.nce` and `.ncdata` export/import, and are kept in sync
+    when rows/columns are added or removed;
+  - formulas, dates and plain CSV/HTML/SpreadsheetML imports are unchanged.
+- **Tables on Android: fewer freezes on large sheets.** Cell events are
+  delegated to the grid instead of 13 000×4 per-input listeners, cells are
+  built in a DocumentFragment, saving/blurring a cell or editing the sheet
+  title no longer rebuilds the grid, formula results are recalculated only
+  when the sheet actually has formulas (and only formula cells are updated),
+  two-finger pinch applies zoom once per animation frame, zoom persistence is
+  debounced, and the 100% grid width is cached between zoom steps. In desktop
+  Chromium a 500×26 table opens in ~0.25s, typing in a cell costs <0.2ms and
+  blur-save ~20ms (measured in the CDP check; Android devices were not
+  measured directly).
+- Version 2.8.0: `App.VERSION`, `package.json`, `desktop/Cargo.toml` /
+  `Cargo.lock`, `desktop/assets/app.rc` (2,8,0,0), Android `versionCode 29` /
+  `versionName "2.8.0"`.
+- Screenshots: `docs/screenshots/2.8-excel-password.png`,
+  `2.8-excel-password-android.png`, `2.8-excel-format.png`,
+  `2.8-excel-format-android.png`, `2.8-photo-chip.png`,
+  `2.8-photo-chip-android.png`, `2.8-table-zoom.png`,
+  `2.8-table-zoom-android.png`.
+
 ## 2.7.0
 
 - **The profile trash button now only hides the profile from the list —

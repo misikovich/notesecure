@@ -491,6 +491,71 @@
     return { cols: cols, rows: rows, data: data };
   }
 
+  /* ---- оформление таблицы из Excel (необязательные поля записи) ----
+   * colWidths / rowHeights — массивы ширин столбцов и высот строк в px
+   * (0 — размер по умолчанию); styles — палитра стилей ячеек
+   * { b, i, u, bg, c, fs, al }, cellStyles — карта "r,c" → индекс в styles.
+   * Старые записи этих полей не имеют — таблицы выглядят как раньше. */
+  function sheetSizes(arr, n, min, max) {
+    if (!Array.isArray(arr)) return null;
+    var out = [], any = false;
+    for (var i = 0; i < n; i++) {
+      var v = Number(arr[i]);
+      if (isFinite(v) && v > 0) { out.push(Math.max(min, Math.min(max, Math.round(v)))); any = true; }
+      else out.push(0);
+    }
+    return any ? out : null;
+  }
+  function sheetStyleList(arr) {
+    if (!Array.isArray(arr)) return null;
+    var out = [];
+    for (var i = 0; i < arr.length && i < 512; i++) {
+      var s = arr[i];
+      if (!s || typeof s !== 'object' || Array.isArray(s)) { out.push(null); continue; }
+      var o = {};
+      if (s.b) o.b = 1;
+      if (s.i) o.i = 1;
+      if (s.u) o.u = 1;
+      if (typeof s.bg === 'string' && /^#[0-9a-fA-F]{6}$/.test(s.bg)) o.bg = s.bg.toLowerCase();
+      if (typeof s.c === 'string' && /^#[0-9a-fA-F]{6}$/.test(s.c)) o.c = s.c.toLowerCase();
+      if (typeof s.fs === 'number' && isFinite(s.fs) && s.fs >= 6 && s.fs <= 96) o.fs = Math.round(s.fs * 10) / 10;
+      if (s.al === 'left' || s.al === 'center' || s.al === 'right') o.al = s.al;
+      out.push(Object.keys(o).length ? o : null);
+    }
+    return out.length ? out : null;
+  }
+  function sheetCellStyles(map, styles, cols, rows) {
+    if (!map || typeof map !== 'object' || Array.isArray(map) || !styles) return null;
+    var out = {}, keys = Object.keys(map), n = 0;
+    for (var i = 0; i < keys.length && n < 50000; i++) {
+      var m = /^(\d+),(\d+)$/.exec(keys[i]);
+      if (!m) continue;
+      var r = parseInt(m[1], 10), c = parseInt(m[2], 10);
+      if (r >= rows || c >= cols) continue;
+      var idx = map[keys[i]];
+      if (typeof idx === 'number' && idx >= 0 && idx < styles.length && styles[idx]) { out[r + ',' + c] = idx; n++; }
+    }
+    return n ? out : null;
+  }
+  function sheetExtras(dst, src, cols, rows) {
+    if (!src) return dst;
+    if (src.colWidths !== undefined) {
+      var cw = sheetSizes(src.colWidths, cols, 8, 1600);
+      if (cw) dst.colWidths = cw; else delete dst.colWidths;
+    }
+    if (src.rowHeights !== undefined) {
+      var rh = sheetSizes(src.rowHeights, rows, 8, 1600);
+      if (rh) dst.rowHeights = rh; else delete dst.rowHeights;
+    }
+    if (src.styles !== undefined || src.cellStyles !== undefined) {
+      var st = src.styles !== undefined ? sheetStyleList(src.styles) : (dst.styles || null);
+      var cs = sheetCellStyles(src.cellStyles, st, cols, rows);
+      if (st && cs) { dst.styles = st; dst.cellStyles = cs; }
+      else { delete dst.styles; delete dst.cellStyles; }
+    }
+    return dst;
+  }
+
   Store.prototype.createSheet = function (opts) {
     opts = opts || {};
     var g = sheetGrid(opts);
@@ -498,6 +563,7 @@
       id: U.id(), t: 'sheet', title: opts.title || '',
       cols: g.cols, rows: g.rows, data: g.data, created: U.now()
     };
+    sheetExtras(s, opts, g.cols, g.rows);
     this.vault.put(s, this.deviceId);
     this.reindex();
     this._changed('sheets');
@@ -531,6 +597,9 @@
         data: patch.data !== undefined ? patch.data : s.data
       });
       s.cols = g.cols; s.rows = g.rows; s.data = g.data;
+    }
+    if (patch.colWidths !== undefined || patch.rowHeights !== undefined || patch.styles !== undefined || patch.cellStyles !== undefined) {
+      sheetExtras(s, patch, s.cols, s.rows);
     }
     this.vault.put(s, this.deviceId);
     this._changed('sheets');
@@ -740,10 +809,14 @@
     }
     if (pickSheets) {
       out.sheets = this.listSheets().filter(function (s) { return pickSheets(s.id); }).map(function (s) {
-        return {
+        var o = {
           id: s.id, title: s.title || '', cols: s.cols, rows: s.rows,
           data: s.data || [], created: s.created || 0
         };
+        if (s.colWidths && s.colWidths.length) o.colWidths = s.colWidths.slice();
+        if (s.rowHeights && s.rowHeights.length) o.rowHeights = s.rowHeights.slice();
+        if (s.styles && s.cellStyles) { o.styles = s.styles; o.cellStyles = s.cellStyles; }
+        return o;
       });
     }
     if (pickChains) {
@@ -902,6 +975,7 @@
         id: freshId(), t: 'sheet', title: dxStr(ss.title, 1000) || 'Новая таблица',
         cols: g.cols, rows: g.rows, data: g.data, created: dxNum(ss.created, now) || now
       };
+      sheetExtras(sheet, ss, g.cols, g.rows);
       vault.put(sheet, this.deviceId);
       res.sheets++;
     }

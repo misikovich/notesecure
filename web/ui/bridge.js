@@ -92,12 +92,17 @@
   B.list = function () { return impl.list(); };
   B.remove = function (name) { return impl.remove(name); };
 
-  /* Разрешить/запретить скриншоты и запись экрана (только Android).
-   * По умолчанию запрещено — FLAG_SECURE снят по явному решению пользователя. */
+  /* Разрешить/запретить скриншоты и запись экрана.
+   * Android: FLAG_SECURE (по умолчанию запрещено — снимается по решению пользователя).
+   * Windows: WDA_EXCLUDEFROMCAPTURE (по умолчанию защита выключена).
+   * Возвращает boolean или Promise<boolean> — применилось ли. */
   B.setCapture = function (allow) {
     if (B.platform === 'android' && global.ncAndroid && global.ncAndroid.setCapture) {
       global.ncAndroid.setCapture(!!allow);
       return true;
+    }
+    if (B.platform === 'win' && global.ncWin && typeof global.ncWin.setCapture === 'function') {
+      try { return global.ncWin.setCapture(!!allow); } catch (e) { return Promise.resolve(false); }
     }
     return false;
   };

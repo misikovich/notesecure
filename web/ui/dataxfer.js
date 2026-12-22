@@ -397,6 +397,14 @@
     });
   }
 
+  /* Бинарный признак таблицы: ZIP (xlsx/ods) или OLE-контейнер (xls/
+   * шифрованный xlsx); csv/tsv — по расширению. */
+  function looksLikeTable(bytes, name) {
+    if (bytes && bytes.length >= 4 && bytes[0] === 0x50 && bytes[1] === 0x4B && bytes[2] === 0x03 && bytes[3] === 0x04) return true;
+    if (bytes && bytes.length >= 8 && bytes[0] === 0xD0 && bytes[1] === 0xCF && bytes[2] === 0x11 && bytes[3] === 0xE0) return true;
+    return /\.(xlsx|xlsm|xls|csv|tsv|ods)$/i.test(String(name || ''));
+  }
+
   function importFile(file) {
     if (!App.store || !file) return Promise.resolve(null);
     if (typeof file.size === 'number' && file.size > MAX_FILE) {
@@ -408,6 +416,11 @@
     return App.readFile(file).then(function (bytes) {
       if (store !== App.store) return null;
       if (!bytes || bytes.length > MAX_FILE) throw new Error(TOO_LARGE);
+      /* Excel/ODS/CSV сюда не импортируются: это не .ncdata, а таблица —
+       * подсказываем, где её импортировать, вместо «не в кодировке UTF-8» */
+      if (looksLikeTable(bytes, file.name)) {
+        throw new Error('Это файл таблицы, а не файл .ncdata. Таблицы из Excel и CSV импортируются в разделе «Таблицы».');
+      }
       var text;
       try { text = new TextDecoder('utf-8', { fatal: true }).decode(bytes); } catch (e) { throw new Error('Файл не в кодировке UTF-8'); }
       var payload;

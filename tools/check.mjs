@@ -104,7 +104,7 @@ const IGNORE = [
   /^Цепочки$/,                // folder name written into user data by the migration
   // text written into exported files, logs or error objects, not shown as UI
   /^NoteClean — экспорт заметок$/, /^Без названия$/, /^пустой файл хранилища$/,
-  /^\((DOCX без пароля|с паролем профиля)\)$/, /^Таблица$/,
+  /^\((DOCX без пароля|с паролем профиля)\)$/, /^Таблица$/, /^\[фото$/, /^\[фото: $/,
 ];
 const missing = [];
 for (const [s, where] of found) {

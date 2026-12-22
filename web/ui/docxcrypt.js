@@ -9,7 +9,8 @@
  *     EncryptedPackage (как у Word «Зашифровать паролем»).
  *
  * Всё считает WebCrypto (SHA-512, AES-CBC, HMAC). CFB-писатель минимальный, только под
- * этот формат (без DIFAT: файл до ~7 МБ).
+ * этот формат; при файле больше ~7 МБ добавляются DIFAT-сектора (нужны для
+ * DOCX с фотографиями).
  */
 (function (global) {
   'use strict';
@@ -232,16 +233,18 @@
     var pkgLarge = encryptedPackage.length >= MINI_CUTOFF;
     var pkgSectors = pkgLarge ? Math.ceil(encryptedPackage.length / SECTOR) : 0;
 
-    /* сколько секторов нужно под FAT/DIFAT (как в msoffcrypto) */
+    /* сколько секторов нужно под FAT/DIFAT (как в msoffcrypto);
+     * свыше 109 секторов FAT (файл ~7 МБ+) — дополнительные DIFAT-сектора,
+     * чтобы в DOCX влезали фотографии */
     var contentSectors = numMiniFat + dirSectors + miniDataSectors + pkgSectors;
     var difatSectors = 0, fatSectors = 0, it, a, b;
-    for (it = 0; it < 10; it++) {
+    for (it = 0; it < 30; it++) {
       a = Math.ceil((difatSectors + fatSectors + contentSectors) / 128);
       b = a <= 109 ? 0 : Math.ceil((a - 109) / 127);
       if (a === fatSectors && b === difatSectors) break;
       fatSectors = a; difatSectors = b;
     }
-    if (difatSectors > 0) throw new Error('слишком большой DOCX для экспорта (нужен DIFAT)');
+    if (difatSectors > 0 && fatSectors <= 109) difatSectors = 0;
 
     var fatPos = difatSectors;
     var miniFatPos = fatPos + fatSectors;
@@ -270,15 +273,26 @@
     dv.setUint32(56, MINI_CUTOFF, true);
     dv.setUint32(60, miniFatPos, true);
     dv.setUint32(64, numMiniFat, true);
-    dv.setUint32(68, ENDOFCHAIN, true);   /* DIFAT не нужен */
-    dv.setUint32(72, 0, true);
+    dv.setUint32(68, difatSectors > 0 ? 0 : ENDOFCHAIN, true);   /* первый DIFAT-сектор */
+    dv.setUint32(72, difatSectors, true);
     for (it = 0; it < 109; it++) {
       dv.setUint32(76 + it * 4, it < fatSectors ? fatPos + it : FREESECT, true);
+    }
+    /* DIFAT-сектора (если FAT не влез в 109 ссылок заголовка): по 127 ссылок
+     * на сектор FAT + ссылка на следующий DIFAT-сектор */
+    for (var ds = 0; ds < difatSectors; ds++) {
+      var dOff = SECTOR + ds * SECTOR;
+      for (var dk = 0; dk < 127; dk++) {
+        var fIdx = 109 + ds * 127 + dk;
+        dv.setUint32(dOff + dk * 4, fIdx < fatSectors ? fatPos + fIdx : FREESECT, true);
+      }
+      dv.setUint32(dOff + 127 * 4, ds + 1 < difatSectors ? ds + 1 : ENDOFCHAIN, true);
     }
 
     /* FAT */
     var fat = new Uint32Array(fatSectors * 128); fat.fill(FREESECT);
     for (it = 0; it < fatSectors; it++) fat[fatPos + it] = FATSECT;
+    for (it = 0; it < difatSectors; it++) fat[it] = FATSECT;
     var fi = fatPos + fatSectors;
     function fatChain(count) {
       for (var j = 0; j < count; j++) {

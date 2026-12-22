@@ -270,6 +270,69 @@ test('sheets: import multi-sheet xlsx and semicolon csv, English UI translates i
   await expect(page.locator('#btn-import-sheets')).toHaveAttribute('title', 'Import tables from Excel or CSV');
 });
 
+test('sheets: password-protected xlsx asks for the password, retries on a wrong one and decrypts', async ({ page }) => {
+  await openVault(page);
+  await page.click('nav button[data-view=sheets]');
+  const xlsx = makeZip({
+    '_rels/.rels': '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>',
+    'xl/workbook.xml': '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Смета" sheetId="1" r:id="rId1"/><sheet name="Дата" sheetId="2" r:id="rId2"/></sheets></workbook>',
+    'xl/_rels/workbook.xml.rels': '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet2.xml"/></Relationships>',
+    'xl/worksheets/sheet1.xml': '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>Хлеб</t></is></c><c r="B1"><v>40</v></c></row></sheetData></worksheet>',
+    'xl/worksheets/sheet2.xml': '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData><row r="1"><c r="A1"><v>7</v></c></row></sheetData></worksheet>'
+  });
+  // docxcrypt пишет тот же Agile-контейнер OLE, что и Excel («Зашифровать паролем»)
+  await page.evaluate(async (b64) => {
+    const enc = await NC.docxCrypt(NC.util.b64decode(b64), 'ExcelPass#42', { spin: 200 });
+    const dt = new DataTransfer();
+    dt.items.add(new File([enc], '322(книга).xlsx', { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
+    const inp = document.getElementById('sheet-import-file');
+    inp.files = dt.files;
+    inp.dispatchEvent(new Event('change', { bubbles: true }));
+  }, xlsx.toString('base64'));
+
+  const modal = page.locator('#modals .modal');
+  await expect(modal.locator('h3')).toHaveText('Пароль файла Excel');
+  await expect(modal.locator('p b')).toHaveText('322(книга).xlsx');
+  await expect(modal.locator('#sh-imp-pw')).toHaveAttribute('type', 'password');
+  await modal.locator('.actions button.primary').click();
+  await expect(modal.locator('#sh-imp-err')).toHaveText('Введите пароль файла.');
+  await modal.locator('#sh-imp-pw').fill('wrong-pass');
+  await modal.locator('.actions button.primary').click();
+  await expect(page.locator('#modals .modal #sh-imp-err')).toHaveText('Неверный пароль файла. Попробуйте ещё раз.', { timeout: 20_000 });
+  await expect(page.locator('#sheet-cards .note-card')).toHaveCount(0);
+  await page.fill('#sh-imp-pw', 'ExcelPass#42');
+  await page.locator('#modals .modal .actions button.primary').click();
+  await expect(page.locator('#sheet-cards .note-card', { hasText: '322(книга) — Смета' })).toBeVisible({ timeout: 20_000 });
+  await expect(page.locator('#sheet-cards .note-card', { hasText: '322(книга) — Дата' })).toBeVisible();
+  await expect(page.locator('#modals .modal')).toHaveCount(0);
+});
+
+test('sheets: zoom out/in like Excel via toolbar buttons and Ctrl+wheel', async ({ page }) => {
+  await openVault(page);
+  await page.click('nav button[data-view=sheets]');
+  await page.click('#btn-new-sheet');
+  await expect(page.locator('#sheet-view')).toBeVisible();
+  await expect(page.locator('#sheet-zoom-val')).toHaveText('100%');
+  await page.click('#sheet-zoom-out');
+  await expect(page.locator('#sheet-zoom-val')).toHaveText('80%');
+  expect(await page.evaluate(() => document.getElementById('sheet-grid').style.zoom)).toBe('0.8');
+  await page.evaluate(() => {
+    NC.sheets.zoom(1);
+  });
+  await expect(page.locator('#sheet-zoom-val')).toHaveText('1%');
+  await expect(page.locator('#sheet-zoom-out')).toBeDisabled();
+  await page.click('#sheet-zoom-in');
+  await expect(page.locator('#sheet-zoom-val')).toHaveText('2%');
+  await page.evaluate(() => {
+    const wrap = document.getElementById('sheet-wrap');
+    wrap.dispatchEvent(new WheelEvent('wheel', { deltaY: -100, ctrlKey: true, bubbles: true, cancelable: true }));
+  });
+  await expect(page.locator('#sheet-zoom-val')).toHaveText('3%');
+  await page.click('#sheet-zoom-val');
+  await expect(page.locator('#sheet-zoom-val')).toHaveText('100%');
+  expect(await page.evaluate(() => document.getElementById('sheet-grid').style.zoom)).toBe('');
+});
+
 test('lock clears chain details and dismisses the reference picker', async ({ page }) => {
   const errors = await openVault(page);
   await page.click('nav button[data-view=chains]');
@@ -490,6 +553,30 @@ test('readable export picker exports only the ticked notes, tables, chains and w
   expect(html.text).toContain('<ol class="steps">');
   expect(html.text).toContain('<li>Персона: Алиса</li>');
   expect(res.exMsg).toContain('Экспортировано (HTML, заметок: 2, таблиц: 1, цепочек: 1, паутин: 1)');
+});
+
+test('notes: an inserted photo is shown as an inline chip in the editor and removed by its ×', async ({ page }) => {
+  await openVault(page);
+  await page.click('#btn-new-note');
+  await expect(page.locator('#editor')).toBeVisible();
+  await page.fill('#note-title', 'Фото');
+  await page.fill('#note-body', 'До фото ');
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
+  await page.setInputFiles('#note-img-file', { name: 'photo.png', mimeType: 'image/png', buffer: png });
+  const chip = page.locator('#note-mirror .nb-chip');
+  await expect(chip).toBeVisible();
+  await expect(chip.locator('.nb-chip-name')).toHaveText('photo.png');
+  await expect(chip.locator('.nb-chip-img')).toHaveAttribute('src', /^data:image\/png;base64,/);
+  await expect(page.locator('#note-body')).toHaveValue(/!\[\]\(nc-att:[A-Za-z0-9]+\)/);
+  await chip.locator('.nb-chip-img').click();
+  await expect(page.locator('#modals .modal h3')).toHaveText('Изображение');
+  await expect(page.locator('#modals .modal .nb-view img')).toBeVisible();
+  await page.click('#modals .modal .actions button');
+  await expect(page.locator('#modals .modal-back')).toHaveCount(0);
+  await chip.locator('.nb-chip-x').click();
+  await expect(page.locator('#note-mirror .nb-chip')).toHaveCount(0);
+  await expect(page.locator('#note-body')).toHaveValue('До фото ');
+  await expect.poll(() => page.evaluate(() => Object.keys(App.store.listNotes()[0].att || {}).length)).toBe(0);
 });
 
 test('note shows a live character count in the text metadata', async ({ page }) => {

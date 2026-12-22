@@ -166,6 +166,7 @@ fn handle_ipc(
     bt_tx: &std::sync::mpsc::Sender<bt::BtIn>,
     proxy: &EventLoopProxy<UEvent>,
     webview: &WebView,
+    hwnd: isize,
 ) {
     let Ok(v) = serde_json::from_str::<Value>(body) else { return };
     let Some(id) = v.get("id").and_then(Value::as_u64) else { return };
@@ -203,6 +204,12 @@ fn handle_ipc(
                 let bytes = B64.decode(b64).map_err(|_| "invalid file data".to_string())?;
                 write_export(&root, &name, &bytes).map(|n| json!(n))
             });
+        }
+        /* скриншоты и запись экрана: allow=false → WDA_EXCLUDEFROMCAPTURE
+         * (окно исчезает из штатного захвата; Windows 10 2004+). */
+        "setCapture" => {
+            let allow = a.get("allow").and_then(Value::as_bool).unwrap_or(true);
+            ok(json!(sys::set_capture_protection(hwnd, !allow)));
         }
         "clipRead" => ok(json!(sys::clip_read())),
         "clipWrite" => ok(json!(sys::clip_write(&s("text")))),
@@ -380,7 +387,9 @@ fn main() {
                 event: WindowEvent::CloseRequested | WindowEvent::Destroyed,
                 ..
             } => *control_flow = ControlFlow::Exit,
-            Event::UserEvent(UEvent::Ipc(body)) => handle_ipc(&body, &root, &bt_tx, &proxy, &webview),
+            Event::UserEvent(UEvent::Ipc(body)) => {
+                handle_ipc(&body, &root, &bt_tx, &proxy, &webview, window.hwnd())
+            }
             Event::UserEvent(UEvent::Reply(id, payload)) => reply_js(&webview, id, &payload),
             Event::UserEvent(UEvent::Bt(ev)) => bt_js(&webview, &ev),
             Event::UserEvent(UEvent::Reveal) if !revealed => {

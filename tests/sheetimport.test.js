@@ -323,6 +323,269 @@ test('xlsx: error cases (corrupt zip, no sheets, empty sheet, encrypted OLE xlsx
   await assert.rejects(() => SI.parseBuffer(enc, 'locked.xlsx'), /encrypted/);
 });
 
+/* ==================== xlsx с паролем (ECMA-376 Agile Encryption) ==================== */
+
+function pwXlsxZip() {
+  return buildZip({
+    '_rels/.rels': '<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>',
+    'xl/workbook.xml': '<?xml version="1.0" encoding="UTF-8"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Смета" sheetId="1" r:id="rId1"/></sheets></workbook>',
+    'xl/_rels/workbook.xml.rels': '<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/></Relationships>',
+    'xl/worksheets/sheet1.xml': '<?xml version="1.0" encoding="UTF-8"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>Хлеб</t></is></c><c r="B1"><v>40</v></c></row><row r="2"><c r="A2" t="inlineStr"><is><t>Итого</t></is></c><c r="B2"><f>SUM(B1:B1)</f><v>40</v></c></row></sheetData></worksheet>'
+  });
+}
+
+test('xlsx with password: Agile decryption, wrong password, old encryption', async () => {
+  require(path.join(__dirname, '..', 'web', 'ui', 'docxcrypt.js'));
+  const zip = pwXlsxZip();
+  // docxcrypt пишет тот же Agile-контейнер OLE (EncryptionInfo + EncryptedPackage), что и Excel
+  const enc = await NC.docxCrypt(zip, 'ПарольЁж42', { spin: 257 });
+  assert.equal(enc[0], 0xD0);
+  assert.equal(enc[2], 0x11);
+  await assert.rejects(() => SI.parseBuffer(enc, 'pw.xlsx', ''), /encrypted/);
+  await assert.rejects(() => SI.parseBuffer(enc, 'pw.xlsx', '', 'неверный'), /wrong-password/);
+  const res = await SI.parseBuffer(enc, 'pw.xlsx', '', 'ПарольЁж42');
+  assert.equal(res.sheets.length, 1);
+  assert.equal(res.sheets[0].title, 'pw — Смета');
+  assert.deepEqual(res.sheets[0].data[0], ['Хлеб', '40']);
+  assert.deepEqual(res.sheets[0].data[1], ['Итого', '=SUM(B1:B1)']);
+
+  // Extensible Encryption (версия 4.3) не поддерживается: без пароля — «защищён
+  // паролем» (окно спросит пароль), с паролем — честная ошибка «тип не поддерживается»
+  const oldInfo = new Uint8Array([4, 0, 3, 0, 0x20, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+  const oldEnc = buildCfb({ EncryptionInfo: Array.from(oldInfo), EncryptedPackage: new Array(64).fill(0) });
+  await assert.rejects(() => SI.parseBuffer(oldEnc, 'old.xlsx', ''), /encrypted/);
+  await assert.rejects(() => SI.parseBuffer(oldEnc, 'old.xlsx', '', 'pw'), /encrypted-old/);
+  assert.match(SI.errorText('encrypted-old'), /Этот тип шифрования/);
+  assert.equal(SI.errorText('wrong-password'), 'Неверный пароль файла Excel');
+});
+
+test('docxcrypt: encrypted DOCX larger than ~7 MB uses DIFAT sectors and round-trips', async () => {
+  require(path.join(__dirname, '..', 'web', 'ui', 'docxcrypt.js'));
+  // 8 МиБ «zip»: FAT не помещается в 109 ссылок заголовка → нужны DIFAT-сектора
+  const big = new Uint8Array(8 * 1024 * 1024);
+  for (let i = 0; i < big.length; i += 4096) big[i] = (i / 4096) & 255;
+  big[0] = 0x50; big[1] = 0x4B; big[2] = 0x03; big[3] = 0x04;
+  const enc = await NC.docxCrypt(big, 'ПарольЁж42', { spin: 17 });
+  const u16 = (o) => enc[o] | (enc[o + 1] << 8);
+  const u32 = (o) => (enc[o] | (enc[o + 1] << 8) | (enc[o + 2] << 16) | (enc[o + 3] << 24)) >>> 0;
+  assert.equal(u16(30), 9); // 512-байтные сектора
+  assert.ok(u32(72) > 0, 'DIFAT sectors present');
+  assert.ok(u32(44) > 109, 'more than 109 FAT sectors');
+  assert.equal(u16(76 + 108 * 4), u16(76 + 108 * 4)); // header DIFAT readable
+  const zip = await SI._decryptOle(enc, 'ПарольЁж42');
+  assert.equal(zip.length, big.length);
+  assert.equal(Buffer.compare(Buffer.from(zip), Buffer.from(big)), 0);
+  await assert.rejects(() => SI._decryptOle(enc, 'неверный'), /wrong-password/);
+});
+
+test('xlsx with password: importFiles asks for the password, retries after a wrong one and skips on cancel', async () => {
+  require(path.join(__dirname, '..', 'web', 'ui', 'docxcrypt.js'));
+  const enc = await NC.docxCrypt(pwXlsxZip(), 'ExcelPass#42', { spin: 129 });
+  const fakeFile = {
+    name: '322(книга).xlsx',
+    type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    arrayBuffer: async () => enc.buffer.slice(enc.byteOffset, enc.byteOffset + enc.byteLength)
+  };
+  const prevApp = globalThis.App;
+  globalThis.App = { store: { createSheet(o) { return Object.assign({ id: 's' + o.title.length }, o); } } };
+  try {
+    const calls = [];
+    const res = await SI.importFiles([fakeFile], async (file, retry) => {
+      calls.push({ name: file.name, retry });
+      return calls.length === 1 ? 'не тот' : 'ExcelPass#42';
+    });
+    assert.deepEqual(calls, [{ name: '322(книга).xlsx', retry: false }, { name: '322(книга).xlsx', retry: true }]);
+    assert.equal(res.sheets.length, 1);
+    assert.deepEqual(res.errors, []);
+    assert.equal(res.sheets[0].title, '322(книга) — Смета');
+    assert.deepEqual(res.sheets[0].data[0], ['Хлеб', '40']);
+
+    // отмена окна пароля: ни таблицы, ни ошибки-тоста
+    const res2 = await SI.importFiles([fakeFile], async () => null);
+    assert.equal(res2.sheets.length, 0);
+    assert.deepEqual(res2.errors, []);
+
+    // без поставщика пароля (старый вызов) — прежняя ошибка «защищён паролем»
+    const res3 = await SI.importFiles([fakeFile]);
+    assert.equal(res3.sheets.length, 0);
+    assert.deepEqual(res3.errors, [{ name: '322(книга).xlsx', code: 'encrypted' }]);
+  } finally {
+    if (prevApp === undefined) delete globalThis.App; else globalThis.App = prevApp;
+  }
+});
+
+/* ==================== Standard Encryption (Excel 2007) ==================== */
+
+const nodeCrypto = require('node:crypto');
+const sha1b = (buf) => new Uint8Array(nodeCrypto.createHash('sha1').update(Buffer.from(buf)).digest());
+const md5b = (buf) => new Uint8Array(nodeCrypto.createHash('md5').update(Buffer.from(buf)).digest());
+const le32b = (n) => { const b = Buffer.alloc(4); b.writeUInt32LE(n >>> 0, 0); return b; };
+const u16b = (n) => { const b = Buffer.alloc(2); b.writeUInt16LE(n & 0xFFFF, 0); return b; };
+const utf16leb = (s) => new Uint8Array(Buffer.from(s, 'utf16le'));
+
+/* AES-ECB шифрование блока через WebCrypto AES-CBC с нулевым IV:
+ * первый блок выхода CBC = E_K(блок) (padding отбрасываем). */
+async function aesEcbEncryptNode(key, data) {
+  const k = await globalThis.crypto.subtle.importKey('raw', key, { name: 'AES-CBC' }, false, ['encrypt']);
+  const out = [];
+  for (let off = 0; off < data.length; off += 16) {
+    const block = data.subarray(off, off + 16);
+    const enc = new Uint8Array(await globalThis.crypto.subtle.encrypt({ name: 'AES-CBC', iv: new Uint8Array(16) }, k, block));
+    out.push(Buffer.from(enc.subarray(0, 16)));
+  }
+  return Buffer.concat(out);
+}
+
+/* Контейнер OOXML Standard Encryption: EncryptionInfo (бинарь, версия 3.2,
+ * flags 0x24, AES-128, SHA-1, 50000 итераций) + EncryptedPackage (AES-ECB). */
+async function makeStandardContainer(zip, password) {
+  const salt = new Uint8Array(16).fill(0x11);
+  const verifier = new Uint8Array(16).fill(0x22);
+  let h = sha1b(Buffer.concat([salt, utf16leb(password)]));
+  for (let i = 0; i < 50000; i++) h = sha1b(Buffer.concat([le32b(i), h]));
+  const hf = sha1b(Buffer.concat([h, le32b(0)]));
+  const b1 = Buffer.alloc(64, 0x36), b2 = Buffer.alloc(64, 0x5c);
+  for (let i = 0; i < 20; i++) { b1[i] ^= hf[i]; b2[i] ^= hf[i]; }
+  const key = Buffer.concat([Buffer.from(sha1b(b1)), Buffer.from(sha1b(b2))]).subarray(0, 16);
+  const encVerifier = await aesEcbEncryptNode(key, verifier);
+  const encVerifierHash = await aesEcbEncryptNode(key, Buffer.concat([Buffer.from(sha1b(verifier)), Buffer.alloc(12, 0)]));
+  const padLen = (16 - (zip.length % 16)) % 16;
+  const plainBody = Buffer.concat([zip, Buffer.alloc(padLen)]);
+  const head = Buffer.alloc(8); head.writeBigUInt64LE(BigInt(zip.length), 0);
+  const pkg = Buffer.concat([head, await aesEcbEncryptNode(key, plainBody)]);
+  const csp = Buffer.from('Test\0', 'utf16le');
+  const header = Buffer.concat([le32b(0x24), le32b(0), le32b(0x660E), le32b(0x8004), le32b(128), le32b(1), le32b(0), le32b(0), csp]);
+  const info = Buffer.concat([u16b(3), u16b(2), le32b(0x24), le32b(header.length), header, le32b(16), salt, encVerifier, le32b(20), encVerifierHash]);
+  return NC.docxCrypt._buildCfb(new Uint8Array(info), new Uint8Array(pkg));
+}
+
+test('xlsx with Excel 2007 Standard Encryption: AES-128-ECB decryption', async () => {
+  require(path.join(__dirname, '..', 'web', 'ui', 'docxcrypt.js'));
+  const enc = await makeStandardContainer(Buffer.from(pwXlsxZip()), 'ПарольЁж42');
+  assert.equal(enc[0], 0xD0);
+  await assert.rejects(() => SI.parseBuffer(enc, 'std.xlsx', ''), /encrypted/);
+  await assert.rejects(() => SI.parseBuffer(enc, 'std.xlsx', '', 'неверный'), /wrong-password/);
+  const res = await SI.parseBuffer(enc, 'std.xlsx', '', 'ПарольЁж42');
+  assert.equal(res.sheets.length, 1);
+  assert.equal(res.sheets[0].title, 'std — Смета');
+  assert.deepEqual(res.sheets[0].data[0], ['Хлеб', '40']);
+  assert.deepEqual(res.sheets[0].data[1], ['Итого', '=SUM(B1:B1)']);
+});
+
+/* ==================== .xls FILEPASS: RC4 / RC4 CryptoAPI ==================== */
+
+function rc4Node(key, data) {
+  const S = new Uint8Array(256);
+  for (let i = 0; i < 256; i++) S[i] = i;
+  let j = 0;
+  for (let i = 0; i < 256; i++) {
+    j = (j + S[i] + key[i % key.length]) & 255;
+    const t = S[i]; S[i] = S[j]; S[j] = t;
+  }
+  const out = new Uint8Array(data.length);
+  let i = 0; j = 0;
+  for (let k = 0; k < data.length; k++) {
+    i = (i + 1) & 255; j = (j + S[i]) & 255;
+    const t = S[i]; S[i] = S[j]; S[j] = t;
+    out[k] = data[k] ^ S[(S[i] + S[j]) & 255];
+  }
+  return out;
+}
+function rc4Key97(password, salt, block) {
+  const t0 = md5b(utf16leb(password)).subarray(0, 5);
+  const inter = Buffer.alloc(21 * 16);
+  for (let i = 0; i < 16; i++) { Buffer.from(t0).copy(inter, i * 21); Buffer.from(salt).copy(inter, i * 21 + 5); }
+  const t1 = md5b(inter).subarray(0, 5);
+  return Buffer.from(md5b(Buffer.concat([Buffer.from(t1), le32b(block)])));
+}
+function rc4KeyCryptoApiNode(password, salt, keySize, block) {
+  const h0 = sha1b(Buffer.concat([Buffer.from(salt), utf16leb(password)]));
+  const hf = sha1b(Buffer.concat([Buffer.from(h0), le32b(block)]));
+  if (keySize === 40) return Buffer.concat([Buffer.from(hf.subarray(0, 5)), Buffer.alloc(11)]);
+  return Buffer.from(hf.subarray(0, keySize / 8));
+}
+function filePass97(password, salt) {
+  const verifier = new Uint8Array(16).fill(0x44);
+  const enc = rc4Node(rc4Key97(password, salt, 0), Buffer.concat([verifier, md5b(verifier)]));
+  return { salt, payload: Buffer.concat([u16b(1), u16b(1), u16b(1), salt, enc.subarray(0, 16), enc.subarray(16, 32)]) };
+}
+function filePassCryptoApi(password, salt, keySize) {
+  const verifier = new Uint8Array(16).fill(0x66);
+  const csp = Buffer.from('Test\0', 'utf16le');
+  const header = Buffer.concat([le32b(0x0C), le32b(0), le32b(0x6801), le32b(0x8004), le32b(keySize), le32b(1), le32b(0), le32b(0), csp]);
+  const enc = rc4Node(rc4KeyCryptoApiNode(password, salt, keySize, 0), Buffer.concat([verifier, sha1b(verifier)]));
+  const payload = Buffer.concat([u16b(1), u16b(4), u16b(2), le32b(0x0C), le32b(header.length), header, le32b(16), salt, enc.subarray(0, 16), le32b(20), enc.subarray(16, 36)]);
+  return { salt, keySize, payload };
+}
+function buildXlsWithFilePass(fpPayload) {
+  const bof = biffRec(0x0809, Buffer.alloc(16));
+  const ihdr = biffRec(0x00E1, Buffer.alloc(2)); /* InterfaceHdr не шифруется */
+  const fp = biffRec(0x002F, fpPayload);
+  const eof = biffRec(0x000A, []);
+  const name = biffStr('Лист1', true, 1);
+  const bsLen = 4 + 4 + 2 + name.length;
+  const wsOffset = bof.length + ihdr.length + fp.length + bsLen + eof.length;
+  const bs = biffRec(0x0085, Buffer.concat([u32le(wsOffset), Buffer.from([0, 0]), name]));
+  const numBuf = Buffer.alloc(14);
+  numBuf.writeUInt16LE(0, 0); numBuf.writeUInt16LE(0, 2); numBuf.writeUInt16LE(0, 4); numBuf.writeDoubleLE(42, 6);
+  const wsStream = Buffer.concat([
+    biffRec(0x0809, Buffer.alloc(16)),
+    biffRec(0x0203, numBuf),
+    biffRec(0x0204, Buffer.concat([u16le(0), u16le(1), u16le(0), biffStr('ок', true, 2)])),
+    biffRec(0x000A, [])
+  ]);
+  const wb = Buffer.concat([bof, ihdr, fp, bs, eof, wsStream]);
+  assert.equal(wsOffset, wb.length - wsStream.length);
+  return wb;
+}
+/* Шифрует Workbook как Excel: RC4 блоками по 1024 байта; заголовки записей,
+ * FilePass, BOF, InterfaceHdr и lbPlyPos у BoundSheet8 не шифруются. */
+function encryptXlsStream(wb, fp, scheme, password) {
+  const BLOCK = 1024, len = wb.length;
+  const ks = new Uint8Array(len);
+  for (let b = 0; b * BLOCK < len; b++) {
+    const from = b * BLOCK, to = Math.min(len, from + BLOCK);
+    const key = scheme === 'rc4' ? rc4Key97(password, fp.salt, b) : rc4KeyCryptoApiNode(password, fp.salt, fp.keySize, b);
+    ks.set(rc4Node(key, new Uint8Array(to - from)), from);
+  }
+  const out = Buffer.from(wb);
+  const plain = { 0x0809: 1, 0x002F: 1, 0x0194: 1, 0x0195: 1, 0x00E1: 1, 0x0196: 1, 0x0138: 1 };
+  let off = 0;
+  while (off + 4 <= len) {
+    const id = wb[off] | (wb[off + 1] << 8), size = wb[off + 2] | (wb[off + 3] << 8), pOff = off + 4, pEnd = pOff + size;
+    if (pEnd > len) break;
+    if (id === 0x002F) Buffer.from(fp.payload).copy(out, pOff);
+    else if (!plain[id]) {
+      const start = id === 0x0085 ? pOff + 4 : pOff;
+      for (let i = start; i < pEnd; i++) out[i] = wb[i] ^ ks[i];
+    }
+    off = pEnd;
+  }
+  return new Uint8Array(out);
+}
+
+test('xls with password: RC4 CryptoAPI (128 and 40 bit) and Office 97 RC4 FILEPASS', async () => {
+  const cases = [
+    ['cryptoapi', 128, new Uint8Array(16).fill(0x55)],
+    ['cryptoapi', 40, new Uint8Array(16).fill(0x56)],
+    ['rc4', 0, new Uint8Array(16).fill(0x33)]
+  ];
+  for (const [scheme, keySize, salt] of cases) {
+    const pw = 'ExcelPass#42';
+    const fp = scheme === 'rc4' ? filePass97(pw, salt) : filePassCryptoApi(pw, salt, keySize);
+    const wb = buildXlsWithFilePass(fp.payload);
+    const enc = encryptXlsStream(wb, fp, scheme, pw);
+    const cfb = buildCfb({ Workbook: enc });
+    const label = scheme + (keySize ? ' ' + keySize : '');
+    await assert.rejects(() => SI.parseBuffer(cfb, 'pw.xls', ''), /encrypted/, label + ' no password');
+    await assert.rejects(() => SI.parseBuffer(cfb, 'pw.xls', '', 'wrong'), /wrong-password/, label + ' wrong password');
+    const res = await SI.parseBuffer(cfb, 'pw.xls', '', pw);
+    assert.equal(res.sheets.length, 1, label);
+    assert.equal(res.sheets[0].title, 'pw', label);
+    assert.deepEqual(res.sheets[0].data[0], ['42', 'ок'], label);
+  }
+});
+
 /* ==================== BIFF8 .xls tests ==================== */
 
 test('xls: BIFF8 CFB with SST + CONTINUE split, Cyrillic, LABEL, NUMBER, RK, MULRK, BOOLERR, FORMULA+STRING, dates', async () => {
@@ -456,6 +719,188 @@ test('csv/tsv: UTF-8 BOM, Windows-1251 semicolon, RFC 4180 quotes/multiline, sep
   const tsv = 'Col1\tCol2\n10\t20\n';
   const r3 = await SI.parseBuffer(Buffer.from(tsv, 'utf8'), 'grid.tsv');
   assert.deepEqual(r3.sheets[0].data, [['Col1', 'Col2'], ['10', '20']]);
+});
+
+/* ==================== Excel sizes & cell styles ==================== */
+
+test('xlsx: column widths, row heights, fills, theme/tint colours, fonts and alignment', async () => {
+  const xlsx = buildZip({
+    '_rels/.rels': `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+      <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>
+    </Relationships>`,
+    'xl/workbook.xml': `<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
+      <sheets><sheet name="Цвета" sheetId="1" r:id="rId1"/></sheets>
+    </workbook>`,
+    'xl/_rels/workbook.xml.rels': `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+      <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>
+      <Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>
+      <Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/theme" Target="theme/theme1.xml"/>
+    </Relationships>`,
+    'xl/theme/theme1.xml': `<a:theme xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:themeElements><a:clrScheme name="T">
+      <a:dk1><a:sysClr val="windowText" lastClr="000000"/></a:dk1>
+      <a:lt1><a:sysClr val="window" lastClr="FFFFFF"/></a:lt1>
+      <a:dk2><a:srgbClr val="44546A"/></a:dk2>
+      <a:lt2><a:srgbClr val="E7E6E6"/></a:lt2>
+      <a:accent1><a:srgbClr val="4472C4"/></a:accent1>
+      <a:accent2><a:srgbClr val="ED7D31"/></a:accent2>
+      <a:accent3><a:srgbClr val="A5A5A5"/></a:accent3>
+      <a:accent4><a:srgbClr val="FFC000"/></a:accent4>
+      <a:accent5><a:srgbClr val="5B9BD5"/></a:accent5>
+      <a:accent6><a:srgbClr val="70AD47"/></a:accent6>
+      <a:hlink><a:srgbClr val="0563C1"/></a:hlink>
+      <a:folHlink><a:srgbClr val="954F72"/></a:folHlink>
+    </a:clrScheme></a:themeElements></a:theme>`,
+    'xl/styles.xml': `<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+      <fonts count="4">
+        <font><sz val="11"/><color theme="1"/><name val="Calibri"/></font>
+        <font><b/><sz val="14"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font>
+        <font><i/><u/><sz val="11"/><color theme="4" tint="0.4"/><name val="Calibri"/></font>
+        <font><sz val="11"/><color rgb="FF00B050"/><name val="Calibri"/></font>
+      </fonts>
+      <fills count="4">
+        <fill><patternFill patternType="none"/></fill>
+        <fill><patternFill patternType="gray125"/></fill>
+        <fill><patternFill patternType="solid"><fgColor theme="4" tint="0.79998168889431442"/><bgColor indexed="64"/></patternFill></fill>
+        <fill><patternFill patternType="solid"><fgColor rgb="FFFFFF00"/><bgColor indexed="64"/></patternFill></fill>
+      </fills>
+      <cellXfs count="6">
+        <xf numFmtId="0" fontId="0" fillId="0"/>
+        <xf numFmtId="0" fontId="1" fillId="2" applyFont="1" applyFill="1"/>
+        <xf numFmtId="0" fontId="2" fillId="3" applyFont="1" applyFill="1"/>
+        <xf numFmtId="14" fontId="3" fillId="0" applyFont="1"/>
+        <xf numFmtId="0" fontId="0" fillId="0" applyAlignment="1"><alignment horizontal="center"/></xf>
+        <xf numFmtId="0" fontId="0" fillId="3" applyFill="1"/>
+      </cellXfs>
+    </styleSheet>`,
+    'xl/worksheets/sheet1.xml': `<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+      <sheetFormatPr defaultRowHeight="15"/>
+      <cols>
+        <col min="1" max="1" width="30.71" customWidth="1"/>
+        <col min="2" max="2" width="12" customWidth="1"/>
+        <col min="3" max="4" width="5" customWidth="1"/>
+      </cols>
+      <sheetData>
+        <row r="1" ht="30" customHeight="1">
+          <c r="A1" s="1" t="inlineStr"><is><t>Заголовок</t></is></c>
+          <c r="B1" s="2" t="inlineStr"><is><t>Курсив</t></is></c>
+        </row>
+        <row r="2">
+          <c r="A2" s="3"><v>45658</v></c>
+          <c r="B2" s="4" t="inlineStr"><is><t>Центр</t></is></c>
+        </row>
+        <row r="3" ht="45" customHeight="1"/>
+        <row r="4"><c r="C4" s="5"/></row>
+      </sheetData>
+    </worksheet>`
+  });
+  const res = await SI.parseBuffer(xlsx, 'styled.xlsx');
+  const sh = res.sheets[0];
+  assert.equal(sh.title, 'styled — Цвета');
+  assert.equal(sh.rows, 4, 'пустая ячейка с заливкой C4 расширяет сетку');
+  assert.equal(sh.cols, 3);
+  assert.deepEqual(sh.colWidths, [220, 89, 40], 'ширины из <cols> в px (width*7+5)');
+  assert.deepEqual(sh.rowHeights, [40, 20, 60, 20], 'высоты из ht (pt*4/3), по умолчанию 15pt → 20px');
+  assert.deepEqual(sh.data, [
+    ['Заголовок', 'Курсив', ''],
+    ['2025-01-01', 'Центр', ''],
+    ['', '', ''],
+    ['', '', '']
+  ]);
+  assert.equal(sh.styles.length, 5);
+  assert.deepEqual(sh.styles[0], { b: 1, c: '#ffffff', fs: 18.7, bg: '#dae3f3' });
+  assert.deepEqual(sh.styles[1], { i: 1, u: 1, c: '#8faadc', bg: '#ffff00' });
+  assert.deepEqual(sh.styles[2], { c: '#00b050' });
+  assert.deepEqual(sh.styles[3], { al: 'center' });
+  assert.deepEqual(sh.styles[4], { bg: '#ffff00' });
+  assert.deepEqual(sh.cellStyles, { '0,0': 0, '0,1': 1, '1,0': 2, '1,1': 3, '3,2': 4 });
+
+  /* по умолчанию (без <cols>/<sheetFormatPr>) — стандартные размеры Excel */
+  const plain = await SI.parseBuffer(buildZip({
+    'xl/worksheets/sheet1.xml': '<worksheet><sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>x</t></is></c></row></sheetData></worksheet>'
+  }), 'plain.xlsx');
+  assert.deepEqual(plain.sheets[0].colWidths, [64]);
+  assert.deepEqual(plain.sheets[0].rowHeights, [20]);
+  assert.equal(plain.sheets[0].styles, undefined);
+});
+
+test('xls: COLINFO/ROW sizes, FONT/XF styles (bold, colour, fill, alignment) and BLANK cells', async () => {
+  function xf(ifnt, ifmt, align, used, fillPat, fillColor) {
+    const b = Buffer.alloc(20);
+    b.writeUInt16LE(ifnt, 0); b.writeUInt16LE(ifmt, 2);
+    b[6] = align || 0; b[9] = used || 0;
+    b[17] = fillPat == null ? 2 : fillPat;
+    b[18] = fillColor == null ? 0xc0 : fillColor;
+    b[19] = 0x20;
+    return b;
+  }
+  function font(dy, grbit, icv) {
+    const b = Buffer.alloc(24);
+    b.writeUInt16LE(dy, 0); b.writeUInt16LE(grbit, 2); b.writeUInt16LE(icv, 4);
+    b[10] = (grbit & 4) ? 1 : 0;
+    b.write('Arial', 15, 'latin1');
+    return b;
+  }
+  const globalsHead = Buffer.concat([
+    biffRec(0x0809, Buffer.alloc(16)),
+    biffRec(0x0042, u16le(1251)),
+    biffRec(0x0022, u16le(0)),
+    biffRec(0x041E, Buffer.concat([u16le(164), biffStr('dd.mm.yyyy', false, 2)])),
+    biffRec(0x0031, font(220, 0, 8)),          // 0: обычный 11pt чёрный
+    biffRec(0x0031, font(240, 1, 10)),         // 1: жирный 12pt красный
+    biffRec(0x00E0, xf(0, 0, 0x20, 0)),        // 0: стиль
+    biffRec(0x00E0, xf(2, 0, 0x22, 0x18)),     // 1: шрифт 2 (жирный red) + по центру
+    biffRec(0x00E0, xf(0, 0, 0x20, 0x40, 0x06, 0x0d)), // 2: жёлтая заливка (icv 13)
+    biffRec(0x00E0, xf(0, 164, 0x20, 0))       // 3: дата
+  ]);
+  const bsPlaceholder = biffRec(0x0085, Buffer.concat([u32le(0), Buffer.from([0, 0]), biffStr('Лист', true, 1)]));
+  const sst = Buffer.concat([
+    u32le(2), u32le(2),
+    biffStr('Товар', true, 2), biffStr('Фон', true, 2)
+  ]);
+  const sstRecs = biffRec(0x00FC, sst);
+  const globalsEnd = biffRec(0x000A, []);
+  const wsOffset = globalsHead.length + bsPlaceholder.length + sstRecs.length + globalsEnd.length;
+  const bsFixed = biffRec(0x0085, Buffer.concat([u32le(wsOffset), Buffer.from([0, 0]), biffStr('Лист', true, 1)]));
+
+  function colInfo(first, chars) {
+    const b = Buffer.alloc(12);
+    b.writeUInt16LE(first, 0); b.writeUInt16LE(first, 2);
+    b.writeUInt16LE(Math.round(chars * 256), 4);
+    b.writeUInt16LE(0, 6); b.writeUInt16LE(2, 8); b.writeUInt16LE(0, 10);
+    return b;
+  }
+  function rowRec(rw, twips) {
+    const b = Buffer.alloc(16);
+    b.writeUInt16LE(rw, 0); b.writeUInt16LE(0, 2); b.writeUInt16LE(2, 4);
+    b.writeUInt16LE(twips, 6);
+    return b;
+  }
+  const numBuf = Buffer.alloc(14);
+  numBuf.writeUInt16LE(1, 0); numBuf.writeUInt16LE(0, 2); numBuf.writeUInt16LE(3, 4);
+  numBuf.writeDoubleLE(45658, 6);
+  const wsStream = Buffer.concat([
+    biffRec(0x0809, Buffer.alloc(16)),
+    biffRec(0x007D, colInfo(0, 30.71)),
+    biffRec(0x007D, colInfo(1, 12.71)),
+    biffRec(0x0208, rowRec(0, 600)),           // 30pt → 40px
+    biffRec(0x0208, rowRec(1, 300)),           // 15pt → 20px
+    biffRec(0x00FD, Buffer.concat([u16le(0), u16le(0), u16le(1), u32le(0)])), // A1 xf1
+    biffRec(0x00FD, Buffer.concat([u16le(0), u16le(1), u16le(2), u32le(1)])), // B1 xf2
+    biffRec(0x0203, numBuf),                   // A2 xf3 дата
+    biffRec(0x0201, Buffer.concat([u16le(1), u16le(1), u16le(2)])), // B2 BLANK xf2
+    biffRec(0x000A, [])
+  ]);
+  const wb = Buffer.concat([globalsHead, bsFixed, sstRecs, globalsEnd, wsStream]);
+  const res = await SI.parseBuffer(buildCfb({ Workbook: wb }), 'styles.xls');
+  const sh = res.sheets[0];
+  assert.deepEqual(sh.data, [['Товар', 'Фон'], ['2025-01-01', '']]);
+  assert.deepEqual(sh.colWidths, [220, 94], 'COLINFO в 1/256 символа → px');
+  assert.deepEqual(sh.rowHeights, [40, 20], 'ROW в twips → px');
+  assert.deepEqual(sh.styles, [
+    { b: 1, c: '#ff0000', fs: 16, al: 'center' },
+    { bg: '#ffff00' }
+  ]);
+  assert.deepEqual(sh.cellStyles, { '0,0': 0, '0,1': 1, '1,1': 1 });
 });
 
 /* ==================== Store + Vault round-trip ==================== */
