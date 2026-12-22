@@ -19,7 +19,7 @@
   var PROFILES_FILE = 'profiles.json';
 
   var App = global.App = {
-    VERSION: '2.5.0',    /* версия приложения — меняется с каждым апдейтом */
+    VERSION: '2.6.0',    /* версия приложения — меняется с каждым апдейтом */
     vault: null,
     store: null,
     ident: null,
@@ -588,6 +588,9 @@
     $('scr-create').classList.toggle('hidden', name !== 'create');
     $('scr-lock').classList.toggle('hidden', name !== 'lock');
     app.classList.add('hidden');
+    /* свёрнутая кнопка «+» (после прокрутки списка) не должна оставаться
+     * свёрнутой при следующем входе и висеть над экраном входа */
+    document.body.classList.remove('fab-mini');
     start.classList.remove('hidden');
     if (wasHidden) {
       start.classList.remove('entering');
@@ -1169,7 +1172,6 @@
     applyLockout(App.profileId); /* остановить таймер экрана блокировки, если шёл */
     App._inEnter = true;
     try {
-      $('sb-status').textContent = App.deviceName + ' · ' + NC.bridge.platform.toUpperCase() + ' · ' + App.profileName();
       App.armLock();
       /* настройка «разрешить скриншоты» переживает перезапуск */
       if (NC.bridge.platform === 'android') NC.bridge.setCapture(!!App.store.get('allowCapture', 0));
@@ -1227,15 +1229,23 @@
   }
   App.renderView = renderView;
 
-  /* Подложка активного пункта навигации переезжает к нему */
-  App.moveNavPill = function () {
+  /* Подложка активного пункта навигации переезжает к нему.
+   * instant=true — переставить без анимации (смена дизайна/раскладки:
+   * высота и отступы пунктов меняются, старая подложка «уезжала» от кнопки). */
+  App.moveNavPill = function (instant) {
     var pill = document.querySelector('#sidebar .nav-pill');
     var act = document.querySelector('#sidebar nav button.active');
     if (!pill || !act || !act.offsetParent) return;
+    var snap = instant === true;
+    if (snap) pill.style.transition = 'none';
     pill.style.width = act.offsetWidth + 'px';
     pill.style.height = act.offsetHeight + 'px';
     pill.style.transform = 'translate(' + act.offsetLeft + 'px,' + act.offsetTop + 'px)';
     pill.classList.add('ready');
+    if (snap) {
+      void pill.offsetWidth; /* сбросить кадр, пока переход выключен */
+      pill.style.transition = '';
+    }
   };
 
   App.navigate = function (view) {
@@ -1363,6 +1373,73 @@
     return p ? p.name : 'Профиль';
   };
 
+  function profileById(id) {
+    return App.profiles.filter(function (x) { return x.id === id; })[0] || null;
+  }
+  function profileQuickPassword(p, header) {
+    if (header && header.nopw) return '';
+    if (p && p.nopw) return '';
+    if (p && p.auto) return String(p.auto);
+    return null;
+  }
+
+  /* Переименование профиля: меняется только имя в реестре profiles.json;
+   * id, файлы хранилища, пароль и ключи остаются прежними. */
+  App.renameProfile = function (id, name) {
+    var p = profileById(id);
+    if (!p) return Promise.reject(new Error('Профиль не найден.'));
+    var nm = String(name == null ? '' : name).trim().slice(0, 40);
+    if (!nm) return Promise.reject(new Error('Введите название профиля.'));
+    if (App.profiles.some(function (x) { return x.id !== id && x.name === nm; })) {
+      return Promise.reject(new Error('Профиль с таким именем уже существует.'));
+    }
+    if (p.name === nm) return Promise.resolve(p);
+    p.name = nm;
+    return writeProfiles().then(function () {
+      renderProfileSelects();
+      return p;
+    });
+  };
+
+  function renameProfileModal(id) {
+    var p = profileById(id);
+    if (!p) return null;
+    var body = document.createElement('div');
+    body.innerHTML =
+      '<label>Название профиля<input id="rn-name" maxlength="40" placeholder="Например: Работа" autocomplete="off"></label>' +
+      '<div id="rn-err" class="err hidden"></div>';
+    var input = body.querySelector('#rn-name');
+    input.value = p.name;
+    var modal = App.modal({
+      title: 'Переименовать профиль',
+      body: body,
+      actions: [
+        { label: 'Отмена' },
+        {
+          label: 'Сохранить', primary: true,
+          onClick: function () {
+            var errEl = body.querySelector('#rn-err');
+            errEl.classList.add('hidden');
+            return App.renameProfile(id, input.value).then(function () {
+              App.toast('Профиль переименован', 'ok');
+              App.logAction('Профиль переименован');
+              return true;
+            }).catch(function (e) {
+              errEl.textContent = (e && e.message) || String(e);
+              errEl.classList.remove('hidden');
+              return false;
+            });
+          }
+        }
+      ]
+    });
+    setTimeout(function () {
+      try { input.focus(); input.select(); } catch (e) { /* ignore */ }
+    }, 40);
+    return modal;
+  }
+  App.openRenameProfile = renameProfileModal;
+
   /* ============ Профиль без пароля ============
    * «Без пароля» — пароль не задаётся вообще: хранилище создаётся с пустым
    * паролем и маркером nopw в заголовке. Оно открывается без ввода пароля,
@@ -1416,6 +1493,8 @@
     });
     var cw = $('cr-who');
     if (cw) cw.classList.toggle('hidden', App.profiles.length < 2);
+    var pn = $('st-prof-name');
+    if (pn) pn.textContent = name;
     if (global.NC && NC.i18n && NC.i18n.lang === 'en') {
       try { NC.i18n.apply('en'); } catch (e) { /* ignore */ }
     }
@@ -1453,8 +1532,38 @@
       m.appendChild(b);
       return b;
     }
+    function actionButton(icon, title, cls, onClick) {
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'who-act' + (cls ? ' ' + cls : '');
+      b.setAttribute('role', 'menuitem');
+      b.title = title;
+      b.setAttribute('aria-label', title);
+      b.innerHTML = '<svg class="btn-ico"><use href="#ico-' + icon + '"/></svg>';
+      b.onclick = function (e) {
+        if (e && e.stopPropagation) e.stopPropagation();
+        closeProfileMenu();
+        onClick();
+      };
+      return b;
+    }
     App.profiles.forEach(function (p) {
-      item('check', p.name, p.name !== 'Основное', function () { switchProfile(p.id); }, p.id === App.profileId);
+      var row = document.createElement('div');
+      row.className = 'who-row';
+      row.setAttribute('role', 'none');
+      var pick = document.createElement('button');
+      pick.type = 'button';
+      pick.className = 'who-pick';
+      pick.setAttribute('role', 'menuitemradio');
+      pick.setAttribute('aria-checked', p.id === App.profileId ? 'true' : 'false');
+      pick.innerHTML = '<svg class="btn-ico"><use href="#ico-check"/></svg><span></span>';
+      pick.children[1].textContent = p.name;
+      if (p.name !== 'Основное') pick.children[1].setAttribute('data-nc-notr', '');
+      pick.onclick = function () { closeProfileMenu(); switchProfile(p.id); };
+      row.appendChild(pick);
+      row.appendChild(actionButton('pencil', 'Переименовать профиль', '', function () { renameProfileModal(p.id); }));
+      row.appendChild(actionButton('trash', 'Удалить профиль', 'danger', function () { deleteProfilePrompt(p.id); }));
+      m.appendChild(row);
     });
     var sep = document.createElement('div');
     sep.className = 'ctx-sep';
@@ -1546,41 +1655,132 @@
     });
   }
 
-  /* Удаление текущего профиля («аккаунта»).
-   * Разрешено ТОЛЬКО с подтверждением паролем (и файлом-ключом, если включён):
-   * пароль проверяется открытием хранилища ДО каких-либо удалений.
-   * Удаляются файлы только этого профиля; остальные профили не трогаются.
-   * После удаления — переход на следующий профиль (или экран создания). */
-  App.deleteProfile = function (pw, kfBytes) {
-    /* у профиля без пароля пароль пустой — это допустимо; у обычного пустой
-     * пароль означает «не введён» */
-    if (pw == null || (!pw && !App.isPasswordless())) return Promise.reject(new Error('Введите пароль профиля.'));
-    var vf = vaultFile(), lf = localFile();
-    var deadId = App.profileId;
-    var deadName = App.profileName();
+  /* Общее удаление профиля по id: проверка пароля/ключа открытием хранилища
+   * ДО каких-либо удалений, затем файлы только этого профиля, его биометрия
+   * и счётчик попыток. UI-обновление — на вызывающей стороне. */
+  App.deleteProfileData = function (id, pw, kfBytes) {
+    var p = profileById(id);
+    if (!p) return Promise.reject(new Error('Профиль не найден.'));
+    var vf = vaultFileFor(id), lf = localFileFor(id);
+    var deadName = p.name;
     return NC.bridge.read(vf).then(function (bytes) {
-      if (!bytes) throw new Error('Файл хранилища не найден.');
-      /* 1. проверка пароля с общим счётчиком попыток — ничего не удаляем,
-       * пока пароль не подтверждён */
-      return App.openVaultLimited(bytes, pw, kfBytes || null, deadId);
-    }).then(function (v) {
-      U.zero(v.dek);
-      /* 2. удаление файлов этого профиля + его привязки биометрии
-       * и счётчика неудачных попыток */
+      if (!bytes || !bytes.length) return null; /* профиль без файла — подтверждать нечего */
+      var header = null;
+      try { header = parseVaultHeader(bytes); } catch (e) { header = null; }
+      var quick = profileQuickPassword(p, header);
+      var pass = pw;
+      if (quick !== null) pass = quick;
+      else if (pass == null || !pass) throw new Error('Введите пароль профиля.');
+      return App.openVaultLimited(bytes, pass, kfBytes || null, id).then(function (v) {
+        U.zero(v.dek);
+      });
+    }).then(function () {
       return Promise.all([
         NC.bridge.remove(vf),
         NC.bridge.remove(lf),
-        App.pwForget(deadId),
-        NC.bridge.bio ? NC.bridge.bio.disable(deadId) : null
+        App.pwForget(id),
+        NC.bridge.bio ? Promise.resolve(NC.bridge.bio.disable(id)).catch(function () { return null; }) : null
       ]);
     }).then(function () {
-      /* 3. реестр: убрать профиль, сделать активным соседний (или default) */
-      App.profiles = App.profiles.filter(function (p) { return p.id !== deadId; });
+      App.profiles = App.profiles.filter(function (x) { return x.id !== id; });
       if (!App.profiles.length) App.profiles = [{ id: 'default', name: 'Основное', created: 0 }];
-      App.profileId = App.profiles[0].id;
-      return writeProfiles();
-    }).then(function () {
-      /* 4. сброс состояния в памяти: затираем ключи и открытый текст */
+      var wasActive = id === App.profileId;
+      if (wasActive) App.profileId = App.profiles[0].id;
+      return writeProfiles().then(function () { return { name: deadName, wasActive: wasActive }; });
+    });
+  };
+
+  /* Удаление профиля из списка на стартовом экране (кнопка-корзина в меню
+   * выбора профиля): пароль/файл-ключ спрашиваются у выбранного профиля. */
+  function openDeleteModal(id, name, pwless, quick, needKf) {
+    var busy = false;
+    var body = document.createElement('div');
+    body.innerHTML =
+      '<p>Профиль <b id="dp-name"></b> будет удалён <b>безвозвратно</b>: хранилище, заметки, ' +
+      'узлы паутины, таблицы и доверенные устройства. Остальные профили не пострадают.</p>' +
+      '<label id="dp-pw-row">Пароль профиля <span class="muted">(подтверждение)</span>' +
+      '<input type="password" id="dp-pw" autocomplete="current-password" spellcheck="false" autocapitalize="off" autocorrect="off"></label>' +
+      '<div id="dp-kf-row" class="hidden"><label>Файл-ключ<input type="file" id="dp-kf"></label></div>' +
+      '<div id="dp-err" class="err hidden"></div>';
+    body.querySelector('#dp-name').textContent = name;
+    if (pwless) body.querySelector('#dp-pw-row').classList.add('hidden');
+    if (needKf) body.querySelector('#dp-kf-row').classList.remove('hidden');
+    App.modal({
+      title: 'Удаление профиля',
+      body: body,
+      actions: [
+        { label: 'Отмена' },
+        {
+          label: 'Удалить', danger: true,
+          onClick: function (modal) {
+            if (busy) return false;
+            var errEl = body.querySelector('#dp-err');
+            errEl.classList.add('hidden');
+            function fail(m) { errEl.textContent = m; errEl.classList.remove('hidden'); }
+            var pw = pwless ? (quick == null ? '' : quick) : body.querySelector('#dp-pw').value;
+            if (!pwless && !pw) return fail('Введите пароль профиля.'), false;
+            var kfP = Promise.resolve(null);
+            if (needKf) {
+              var f = body.querySelector('#dp-kf').files[0];
+              if (!f) return fail('Выберите файл-ключ.'), false;
+              kfP = readFile(f);
+            }
+            busy = true;
+            return kfP.then(function (kf) {
+              return App.deleteProfileData(id, pw, kf);
+            }).then(function (res) {
+              App.toast('Профиль «' + res.name + '» удалён', 'ok');
+              if (res.wasActive) App._vaultCache = null;
+              if (!App.vault) {
+                if (res.wasActive) afterProfileSwitch();
+                else renderProfileSelects();
+              } else if (res.wasActive) afterProfileSwitch();
+              else renderProfileSelects();
+              return true;
+            }).catch(function (e) {
+              busy = false;
+              var base = 'Неверный пароль или файл-ключ. Профиль НЕ удалён.';
+              if (e && (e.code === 'BAD_PASSWORD' || e.code === 'LOCKED_OUT')) {
+                if (e.code === 'LOCKED_OUT') fail(App.pwLockedText(e.waitMs || App.pwRemaining(id)));
+                else if (e.waitMs > 0) fail(base + ' ' + App.pwLockedText(e.waitMs));
+                else if (e.left > 0) fail(base + ' Осталось попыток: ' + e.left + '.');
+                else fail(base);
+                var wait = (e && e.waitMs) || ((e && e.code === 'LOCKED_OUT') ? App.pwRemaining(id) : 0);
+                if (wait > 0) {
+                  var db = modal.el.querySelector('.actions button.danger');
+                  App.pwCooldownUi(db, errEl, id, (e && e.code === 'BAD_PASSWORD') ? base + ' ' : '');
+                }
+              } else fail('Ошибка: ' + ((e && e.message) || e));
+              return false;
+            });
+          }
+        }
+      ]
+    });
+  }
+
+  function deleteProfilePrompt(id) {
+    var p = profileById(id);
+    if (!p) return;
+    var vf = vaultFileFor(id);
+    NC.bridge.read(vf).then(function (bytes) {
+      var hasVault = !!(bytes && bytes.length);
+      var header = null;
+      if (hasVault) { try { header = parseVaultHeader(bytes); } catch (e) { header = null; } }
+      var quick = hasVault ? profileQuickPassword(p, header) : null;
+      var pwless = !hasVault || quick !== null;
+      var needKf = !!(hasVault && header && header.kf && !pwless);
+      openDeleteModal(id, p.name, pwless, quick, needKf);
+    }).catch(function (e) {
+      App.toast('Ошибка: ' + ((e && e.message) || e), 'err');
+    });
+  }
+
+  /* Удаление ТЕКУЩЕГО (открытого) профиля из настроек. */
+  App.deleteProfile = function (pw, kfBytes) {
+    var deadId = App.profileId;
+    return App.deleteProfileData(deadId, pw, kfBytes).then(function (res) {
+      /* сброс состояния в памяти: затираем ключи и открытый текст */
       U.zero(App.vault && App.vault.dek);
       if (App.vault && App.vault.recs) {
         for (var i = 0; i < App.vault.recs.length; i++) App.vault.recs[i].obj = null;
@@ -1593,12 +1793,13 @@
       }
       App.vault = null; App.store = null; App.ident = null;
       App.trusted = {}; App.deviceName = ''; App.deviceId = '';
+      App._vaultCache = null;
       if (App._saveTimer) { clearTimeout(App._saveTimer); App._saveTimer = null; }
       if (App._lockTimer) { clearTimeout(App._lockTimer); App._lockTimer = null; }
       wipeSensitiveDom();
       $('app').classList.add('hidden');
       afterProfileSwitch();
-      return deadName;
+      return res.name;
     });
   };
 
@@ -1776,7 +1977,13 @@
     initProfiles();
     initImport();
     initFilePicks();
-    global.addEventListener('resize', function () { App.moveNavPill(); });
+    global.addEventListener('resize', function () { App.moveNavPill(true); });
+    /* смена дизайна/шрифтов/ширины сайдбара меняет геометрию пунктов —
+     * подложка активного пункта всегда следует за кнопкой */
+    if (global.ResizeObserver) {
+      var navEl = document.querySelector('#sidebar nav');
+      if (navEl) new ResizeObserver(function () { App.moveNavPill(true); }).observe(navEl);
+    }
 
     document.querySelectorAll('#sidebar nav button').forEach(function (b) {
       b.onclick = function () { App.navigate(b.getAttribute('data-view')); };

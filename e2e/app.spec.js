@@ -23,7 +23,25 @@ test('create a vault and visit every view without errors', async ({ page }) => {
     await page.click(`nav button[data-view=${view}]`);
     await expect(page.locator(`#view-${view}`)).toBeVisible();
   }
+  await expect(page.locator('#sb-status')).toHaveCount(0);
   expect(errors).toEqual([]);
+});
+
+test('design switch keeps the nav highlight on the active item', async ({ page }) => {
+  await openVault(page);
+  await page.click('nav button[data-view=settings]');
+  await expect(page.locator('#view-settings')).toBeVisible();
+  for (const mode of ['classic', 'm3', 'ink']) {
+    await page.selectOption('#st-design', mode);
+    await expect(page.locator('html')).toHaveAttribute('data-design', mode);
+    await page.waitForTimeout(60);
+    const gap = await page.evaluate(() => {
+      const act = document.querySelector('#sidebar nav button.active').getBoundingClientRect();
+      const pill = document.querySelector('#sidebar .nav-pill').getBoundingClientRect();
+      return Math.max(Math.abs(act.left - pill.left), Math.abs(act.top - pill.top), Math.abs(act.width - pill.width), Math.abs(act.height - pill.height));
+    });
+    expect(gap).toBeLessThan(1);
+  }
 });
 
 test('note: create, edit, trash with undo', async ({ page }) => {
@@ -120,6 +138,37 @@ test('start: profile menu creates a second profile', async ({ page }) => {
   await page.locator('.who-menu button', { hasText: 'Основное' }).click();
   await expect(page.locator('#scr-lock')).toBeVisible();
   await expect(page.locator('#lk-who')).toContainText('Основное');
+});
+
+test('start: profile menu renames and deletes profiles', async ({ page }) => {
+  await openVault(page);
+  await page.click('#btn-lock');
+  await page.click('#lk-who');
+  await page.locator('.who-menu button', { hasText: 'Новый профиль' }).click();
+  await page.fill('#np-name', 'Работа');
+  await page.locator('.modal button.primary').click();
+  await expect(page.locator('#scr-create')).toBeVisible();
+  await expect(page.locator('#cr-who')).toContainText('Работа');
+
+  // rename the new (empty) profile from the profile menu
+  await page.click('#cr-who');
+  await page.locator('.who-menu .who-row', { hasText: 'Работа' }).locator('.who-act').first().click();
+  await expect(page.locator('.modal h3')).toHaveText('Переименовать профиль');
+  await page.fill('#rn-name', 'Личное');
+  await page.locator('.modal button.primary').click();
+  await expect(page.locator('.modal')).toHaveCount(0);
+  await expect(page.locator('#cr-who')).toContainText('Личное');
+
+  // delete it from the list; no vault file exists yet, so no password is asked
+  await page.click('#cr-who');
+  await page.locator('.who-menu .who-row', { hasText: 'Личное' }).locator('.who-act.danger').click();
+  await expect(page.locator('.modal h3')).toHaveText('Удаление профиля');
+  await expect(page.locator('#dp-pw-row')).toBeHidden();
+  await page.locator('.modal .actions button.danger').click();
+  await expect(page.locator('.modal')).toHaveCount(0);
+  await expect(page.locator('#scr-lock')).toBeVisible();
+  await expect(page.locator('#lk-who')).toContainText('Основное');
+  expect(await page.evaluate(() => App.profiles.length)).toBe(1);
 });
 
 test('start: passwordless vault opens with one button', async ({ page }) => {

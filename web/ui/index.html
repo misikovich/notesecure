@@ -142,7 +142,6 @@
       <button data-view="settings" title="Настройки"><svg class="ico"><use href="#ico-settings"/></svg><span class="nav-label" data-short="Настройки">Настройки</span></button>
     </nav>
     <div class="spacer"></div>
-    <div id="sb-status" class="muted small nav-label"></div>
     <button id="btn-lock" title="Заблокировать"><svg class="ico"><use href="#ico-lock"/></svg><span class="nav-label" data-short="Блок.">Заблокировать</span></button>
   </aside>
 
@@ -584,6 +583,7 @@
           <div class="panel-title">Профили</div>
           <p class="muted small">Текущий профиль «<b id="st-prof-name"></b>». Удаление стирает его хранилище насовсем.</p>
           <div class="ed-row">
+            <button id="st-rename-profile" class="ghost">Переименовать профиль…</button>
             <button id="st-del-profile" class="danger">Удалить профиль…</button>
           </div>
         </div>

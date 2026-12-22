@@ -332,7 +332,7 @@ body.android #sidebar {
   padding: 0 var(--safe-right) var(--safe-bottom) var(--safe-left);
   transition: transform 300ms var(--md-dec);
 }
-body.android #sidebar .logo-row, body.android #sidebar .spacer, body.android #sb-status, body.android .nav-pill { display: none; }
+body.android #sidebar .logo-row, body.android #sidebar .spacer, body.android .nav-pill { display: none; }
 body.android #sidebar nav { flex: 1 1 auto; flex-direction: row; gap: 0; min-width: 0; padding: 0 8px; }
 body.android #sidebar nav button {
   flex: 1 1 0; min-width: 0; width: auto; height: 100%; padding: 16px 0 0; gap: 8px;
@@ -415,6 +415,12 @@ body.android[data-view="graph"]:has(#g-inspector:not(.hidden)) #g-add { transfor
 body.android.kb-open #fab-dock .fab { transform: scale(0); opacity: 0; pointer-events: none; }
 /* a snackbar pushes the FAB up instead of covering it */
 body.android:has(#toasts .toast:not(.leaving)) .fab { translate: 0 -68px; }
+/* кнопка «+» живёт в #fab-dock вне #app: пока приложение скрыто (экран
+ * блокировки или создания профиля), её не должно быть видно и она не должна
+ * оставаться от прошлой сессии/прокрутки */
+body.android:has(#app.hidden) #fab-dock .fab {
+  transform: scale(0) !important; opacity: 0 !important; pointer-events: none !important; transition: none !important;
+}
 
 /* ---------- top of list screens ---------- */
 /* notes: a search bar; the lock button sits to its right */
@@ -641,6 +647,8 @@ body.android .stat .v { font-size: 22px; line-height: 28px; font-weight: 400; }
 body.android .stat .k { font-size: 12px; color: var(--md-on-surface-variant); }
 body.android .sas-box { border: none; border-radius: 20px; background: var(--md-surface-container-high); box-shadow: none; color: var(--md-on-surface); }
 body.android .trusted-item { border-bottom-color: var(--md-outline-variant); min-height: 56px; }
+body.android .trusted-item > div:first-child { flex: 1 1 auto; min-width: 0; }
+body.android .trusted-item button { flex: none; height: 40px; padding: 0 16px; white-space: nowrap; }
 body.android .pxfer-bar { background: var(--md-surface-container-highest); }
 body.android .sync-card > .primary.big { width: 100%; }
 body.android #sync-all, body.android #sync-send-all { color: var(--md-primary); }
@@ -661,6 +669,12 @@ body.android .ctx-menu button {
 body.android .ctx-menu button:active { border-radius: 0; background: var(--md-state-press); }
 body.android .ctx-menu .ctx-sep { margin: 8px 0; background: var(--md-outline-variant); }
 body.android .ctx-menu button.danger { border: none; color: var(--md-error); }
+body.android .who-menu .who-row { display: flex; align-items: center; gap: 4px; width: 100%; }
+body.android .who-menu .who-row .who-pick { flex: 1 1 auto; min-width: 0; width: auto; height: 48px; padding: 0 12px; font-size: 15px; justify-content: flex-start; text-align: left; }
+body.android .who-menu .who-row .who-pick span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
+body.android .who-menu .who-row .who-act { flex: none; width: 40px; height: 40px; padding: 0; justify-content: center; border-radius: 20px; color: var(--md-on-surface-variant); }
+body.android .who-menu .who-row .who-act.danger { color: var(--md-error); }
+body.android .who-menu .who-row .who-act:active { border-radius: 12px; background: var(--md-state-press); }
 /* formatting menu docks above the keyboard */
 body.android #fmt-ctx {
   left: calc(12px + var(--safe-left)); right: calc(12px + var(--safe-right));
