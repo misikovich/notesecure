@@ -68,6 +68,44 @@ test('notes: FAB opens the editor, back returns to the list', async ({ page }) =
   await expect(fab).toBeVisible();
 });
 
+test('FAB stays hidden on the lock and create screens', async ({ page }) => {
+  await openVault(page);
+  const fab = page.locator('#fab-dock #btn-new-note');
+  await expect(fab).toBeVisible();
+  // scroll the list down so the FAB shrinks to its icon, then lock
+  await page.evaluate(() => {
+    for (let i = 0; i < 14; i++) App.store.createNote({ title: 'Заметка ' + (i + 1), body: 'Текст для прокрутки списка заметок.' });
+  });
+  await expect(page.locator('.note-card')).toHaveCount(14);
+  await page.evaluate(() => {
+    const el = [...document.querySelectorAll('#view-notes .list, #view-notes .panel')].find((x) => x.scrollHeight > x.clientHeight + 30);
+    el.scrollTop = 700;
+  });
+  await page.waitForTimeout(450);
+  await expect(page.locator('body')).toHaveClass(/\bfab-mini\b/);
+  await page.click('#btn-lock');
+  await expect(page.locator('#scr-lock')).toBeVisible();
+  await expect(fab).toBeHidden();
+  // a new profile opens the create screen; the FAB lives in #fab-dock outside #app
+  await page.click('#lk-who');
+  await page.locator('.who-menu > button', { hasText: 'Новый профиль' }).click();
+  await page.fill('#np-name', 'Второй');
+  await page.locator('.modal button.primary').click();
+  await expect(page.locator('#scr-create')).toBeVisible();
+  await expect(fab).toBeHidden();
+  // back to the first profile and unlock: the FAB returns on the notes list, full size
+  await page.click('#cr-who');
+  await page.locator('.who-menu .who-row', { hasText: 'Основное' }).locator('.who-pick').click();
+  await expect(page.locator('#scr-lock')).toBeVisible();
+  await page.fill('#lk-pw', PW);
+  await page.click('#lk-go');
+  await expect(page.locator('#app')).toBeVisible({ timeout: 30_000 });
+  await expect(fab).toBeVisible();
+  await expect(page.locator('body')).not.toHaveClass(/fab-mini/);
+  const box = await fab.evaluate((el) => el.getBoundingClientRect().toJSON());
+  expect(box.width).toBeGreaterThan(64);
+});
+
 test('notes: archive chip appears and filters', async ({ page }) => {
   await openVault(page);
   await expect(page.locator('#note-chips')).toBeHidden();

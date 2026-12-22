@@ -69,18 +69,31 @@ Your notes live in a `data` folder next to the exe, so moving that folder
 moves your notes.
 
 **Android 8 or newer:** download the `.apk` and open it. Allow installs from
-your browser if Android asks. 2.5.0 installs in place over 2.4.0, 2.3.0, 2.2.0
-and 1.3.1 (same signing key; `versionCode` 25).
+your browser if Android asks. 2.6.0 installs in place over 2.5.0, 2.4.0, 2.3.0,
+2.2.0 and 1.3.1 (same signing key; `versionCode` 26).
 
 > **Coming from 2.0.0 or 2.1.0 on Android?** Those two builds were signed with
-> a debug key, so 2.5.0 can't install over them. Export a `vault.nce` backup
-> first, uninstall the old app, install 2.5.0 and use "Restore from backup".
+> a debug key, so 2.6.0 can't install over them. Export a `vault.nce` backup
+> first, uninstall the old app, install 2.6.0 and use "Restore from backup".
 > Uninstalling deletes the app's local data.
 >
 > **Coming from 1.0–1.3.1?** The signing key is the original one again, so
-> 2.5.0 installs over 1.3.1 as a regular update. (If a very old 1.x build
+> 2.6.0 installs over 1.3.1 as a regular update. (If a very old 1.x build
 > refuses, export `vault.nce` in Settings → Backup and restore it after a
 > clean install.)
+
+## New in 2.6.0
+
+- **Rename and delete profiles from the profile list.** The profile picker on
+  the lock screen has pencil and trash buttons on every row; Settings →
+  Profiles also has a rename button. Deleting a profile still asks for its
+  password (or key file) and removes only that profile's data.
+- **Android trusted devices:** the “Forget” button now fits and never clips.
+- **Sidebar status line removed** — the lock button stays at the bottom.
+- **Design switch fixed:** the active menu highlight always follows the
+  selected item; profile-menu icons are centered and aligned.
+- **Android floating “+” fixed:** it no longer stays on the lock or
+  new-profile screen after locking from the notes list.
 
 ## New in 2.5.0
 
@@ -109,7 +122,7 @@ and 1.3.1 (same signing key; `versionCode` 25).
 
 ## More
 
-- [What changed in 2.5](CHANGELOG.md)
+- [What changed in 2.6](CHANGELOG.md)
 - [How your data is protected](SECURITY.md)
 - [Building from source](AGENTS.md)
 - [Contributing](CONTRIBUTING.md)

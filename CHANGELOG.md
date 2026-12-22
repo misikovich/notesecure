@@ -1,5 +1,33 @@
 # Changelog
 
+## 2.6.0
+
+- **Profile management on the start screen.** Each profile row in the profile
+  picker now has a pencil and a trash button. A profile can be renamed in
+  place (only the name in `profiles.json` changes; ID, vault files, password
+  and keys stay the same) and deleted right from the list after the usual
+  password / key-file confirmation for that profile. The same rename action
+  is available in Settings → Profiles. Deleting a profile removes only its
+  files and trust data; deleting the active profile switches to the next one.
+- **Android: fixed the “Forget” button in Trusted devices.** The row now lets
+  the device name/ID column shrink and truncate the ID, while the button keeps
+  its full width and never wraps or clips.
+- **Removed the bottom sidebar status line** (`Windows-ПК · WIN · main`);
+  the lock button stays at the bottom of the sidebar.
+- **Fixed after the 2.6.0 UI review:** profile-picker names are left-aligned
+  and the pencil / trash icons are centered in equal hit areas in all three
+  designs (including the classic phone layout); switching the interface
+  design no longer leaves the active navigation highlight at the old
+  position.
+- **Android: fixed the floating “+” button on the lock screen.** The button
+  lives in a dock outside `#app`, so after locking from the notes list it
+  stayed on top of the lock and new-profile screens, often collapsed to a
+  round “+” after scrolling. It is now hidden while the app is closed and
+  comes back full size on the notes list after unlocking.
+- Version 2.6.0: `App.VERSION`, `package.json`, `desktop/Cargo.toml` /
+  `Cargo.lock`, `desktop/assets/app.rc` (2,6,0,0), Android `versionCode 26` /
+  `versionName "2.6.0"`.
+
 ## 2.5.0
 
 - **Selective `.ncdata` export.** Settings → «Export data» now opens a picker

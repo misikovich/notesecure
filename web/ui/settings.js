@@ -836,8 +836,6 @@
       if (!v) return;
       App.deviceName = v;
       App.saveLocal().then(function () {
-        var sb = $('sb-status');
-        if (sb) sb.textContent = App.deviceName + ' · ' + NC.bridge.platform.toUpperCase() + ' · ' + App.profileName();
         App.toast('Имя сохранено', 'ok');
         App.logAction('Имя устройства изменено');
       });
@@ -1071,6 +1069,9 @@
     $('st-import-file').onchange = function () {
       if (this.files[0]) importVault(this.files[0]);
       this.value = '';
+    };
+    $('st-rename-profile').onclick = function () {
+      if (App.openRenameProfile) App.openRenameProfile(App.profileId);
     };
     $('st-del-profile').onclick = function () {
       deleteProfileModal();

@@ -348,11 +348,6 @@ button.icon-btn svg.btn-ico { width: 15px; height: 15px; margin: 0; }
 #sidebar nav:not(:has(.nav-pill.ready)) button.active {
   background: var(--accent-soft); box-shadow: inset 3px 0 0 var(--accent-text); color: var(--fg); font-weight: 600;
 }
-#sb-status {
-  padding: 10px 12px; margin-top: auto; font-size: 11.5px; line-height: 16px; color: var(--muted);
-  border-top: 1px solid var(--line); font-family: var(--mono);
-  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-}
 #main { flex: 1; min-width: 0; height: 100vh; overflow: hidden; padding: var(--safe-top) var(--safe-right) var(--safe-bottom) var(--safe-left); }
 .view { display: flex; height: 100%; gap: 10px; padding: 10px; overflow: hidden; }
 .view > .panel, .panel {
@@ -532,8 +527,14 @@ mark { background: rgba(255, 187, 0, .35); color: inherit; padding: 0 2px; borde
 .ctx-menu .ctx-sep { height: 1px; margin: 4px 6px; background: var(--line); }
 .ctx-menu button.danger { color: var(--err); }
 .ctx-menu button.danger:hover { background: var(--err-fill); color: #fff; }
-.who-menu { position: fixed; z-index: 70; min-width: 220px; }
+.who-menu { position: fixed; z-index: 70; min-width: 252px; max-width: calc(100vw - 16px); }
 .who-menu button { height: auto; font-size: 13px; padding: 8px 10px; }
+.who-menu .who-row { display: flex; align-items: center; gap: 2px; width: 100%; }
+.who-menu .who-row .who-pick { flex: 1 1 auto; min-width: 0; width: auto; height: auto; padding: 8px 10px; font-size: 13px; justify-content: flex-start; text-align: left; }
+.who-menu .who-row .who-pick span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
+.who-menu .who-row .who-act { flex: none; width: 28px; height: 28px; padding: 0; justify-content: center; color: var(--muted); }
+.who-menu .who-row .who-act:hover, .who-menu .who-row .who-act:focus-visible { color: var(--fg); background: var(--panel3); }
+.who-menu .who-row .who-act.danger:hover { color: #fff; background: var(--err-fill); }
 .fmt-ctx { position: fixed; z-index: 40; }
 .fmt-ctx button { white-space: nowrap; }
 
@@ -720,9 +721,10 @@ mark { background: rgba(255, 187, 0, .35); color: inherit; padding: 0 2px; borde
 }
 .trusted-item { display: flex; align-items: center; gap: 10px; min-height: 0; background: var(--panel2); border: 1px solid var(--line); border-radius: var(--radius); padding: 8px 10px; margin-bottom: 6px; }
 .trusted-item:last-child { margin-bottom: 0; border-bottom: 1px solid var(--line); }
+.trusted-item > div:first-child { flex: 1 1 auto; min-width: 0; }
 .trusted-item .nm { font-weight: 600; }
 .trusted-item .id { color: var(--muted); font-size: 11px; font-family: var(--mono); overflow: hidden; text-overflow: ellipsis; }
-.trusted-item button { margin-left: auto; }
+.trusted-item button { margin-left: auto; flex: none; white-space: nowrap; }
 .pxfer-status { color: var(--fg2); }
 .pxfer-status.ok { color: var(--ok); } .pxfer-status.err { color: var(--err); }
 .pxfer-bar { height: 4px; margin: 12px 0; border-radius: 2px; background: var(--line2); overflow: hidden; }
@@ -796,7 +798,7 @@ body.splitting * { cursor: col-resize !important; }
 @media (max-width: 900px) {
   .splitter { display: none; }
   #sidebar { width: 56px; align-items: stretch; padding: calc(12px + var(--safe-top)) 6px calc(18px + var(--safe-bottom)) calc(6px + var(--safe-left)); }
-  #sidebar .brand, .nav-label, #sb-status { display: none; }
+  #sidebar .brand, .nav-label { display: none; }
   #sidebar .logo-row { margin: 2px auto 14px; padding: 0; justify-content: center; }
   #sidebar nav button, #btn-lock { width: 100%; justify-content: center; padding: 10px 0; gap: 0; }
   #sidebar nav button .ico { width: auto; height: auto; }
@@ -834,6 +836,12 @@ body.splitting * { cursor: col-resize !important; }
 body.android { --card-min: 160px; --radius: 8px; }
 body.android .m3-ripple { display: none !important; }
 body.android .nav-pill { display: none !important; }
+/* профильное меню на телефоне — крупные зоны нажатия, как остальные пункты 1.3.1 */
+body.android .who-menu { min-width: 264px; }
+body.android .who-menu > button { min-height: 48px; padding: 12px; font-size: 15px; }
+body.android .who-menu .who-row { gap: 4px; }
+body.android .who-menu .who-row .who-pick { min-height: 48px; padding: 0 12px; font-size: 15px; }
+body.android .who-menu .who-row .who-act { width: 40px; height: 40px; justify-content: center; border-radius: var(--radius); }
 body.android #sidebar {
   position: fixed; left: 0; right: 0; bottom: 0; top: auto;
   width: auto; height: calc(56px + var(--safe-bottom)); z-index: 45;
@@ -843,7 +851,7 @@ body.android #sidebar {
 }
 body.android #sidebar .logo-row,
 body.android #sidebar .spacer,
-body.android #sb-status { display: none; }
+
 body.android #sidebar nav { flex: 1 1 auto; flex-direction: row; gap: 0; min-width: 0; padding: 0; }
 body.android #sidebar nav button, body.android #btn-lock {
   flex: 1 1 0; min-width: 0; width: auto; height: auto; min-height: 0; flex-direction: column; justify-content: center; gap: 3px;
@@ -911,6 +919,8 @@ body.android[data-view="chains"]:not(.editing) #fab-dock #btn-new-chain,
 body.android[data-view="graph"] #fab-dock #g-add { display: inline-flex; align-items: center; justify-content: center; }
 body.android[data-view="graph"]:has(#g-inspector:not(.hidden)) #fab-dock #g-add { display: none; }
 body.android.kb-open #fab-dock .fab { display: none !important; }
+/* #fab-dock лежит вне #app — на экране блокировки/создания профиля «+» скрыт */
+body.android:has(#app.hidden) #fab-dock .fab { display: none !important; }
 /* редактор на телефоне: колонка, кнопка «К списку» как ghost-кнопка 1.3.1 */
 body.android .notes-editor { padding: 4px 4px 0 !important; }
 body.android #editor { padding: 0 4px; }

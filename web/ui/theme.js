@@ -83,6 +83,9 @@
       try { global.localStorage.setItem(KEY, current); } catch (e) { /* ignore */ }
     }
     T.sync();
+    /* смена дизайна меняет высоту/отступы пунктов меню — подложка активного
+     * пункта сразу переставляется без анимации (иначе остаётся на месте) */
+    try { if (global.App && typeof global.App.moveNavPill === 'function') global.App.moveNavPill(true); } catch (e) { /* ignore */ }
     /* паутина читает палитру из CSS — перерисовываем канвас */
     try { if (NC.graph && NC.graph.redraw) NC.graph.redraw(); } catch (e) { /* ignore */ }
     /* Android: системные полосы и Material You пересчитывают цвета */
