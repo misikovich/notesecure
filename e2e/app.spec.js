@@ -159,15 +159,13 @@ test('start: profile menu renames and deletes profiles', async ({ page }) => {
   await expect(page.locator('.modal')).toHaveCount(0);
   await expect(page.locator('#cr-who')).toContainText('Личное');
 
-  // delete it from the list; no vault file exists yet, so no password is asked
+  // remove it from the list: no password modal, the profile is only forgotten
   await page.click('#cr-who');
   await page.locator('.who-menu .who-row', { hasText: 'Личное' }).locator('.who-act.danger').click();
-  await expect(page.locator('.modal h3')).toHaveText('Удаление профиля');
-  await expect(page.locator('#dp-pw-row')).toBeHidden();
-  await page.locator('.modal .actions button.danger').click();
   await expect(page.locator('.modal')).toHaveCount(0);
   await expect(page.locator('#scr-lock')).toBeVisible();
   await expect(page.locator('#lk-who')).toContainText('Основное');
+  await expect(page.locator('#toasts')).toContainText('Профиль «Личное» убран из списка');
   expect(await page.evaluate(() => App.profiles.length)).toBe(1);
 });
 
@@ -413,6 +411,85 @@ test('ncdata picker exports only the ticked notes, tables, chains and webs', asy
   expect(exp.webs.map((x) => x.name)).toEqual(['Нужная паутина']);
   expect(exp.nodes.map((x) => x.label).sort()).toEqual(['A', 'B']);
   expect(exp.edges).toHaveLength(1);
+});
+
+test('readable export picker exports only the ticked notes, tables, chains and webs', async ({ page }) => {
+  await openVault(page);
+  const ids = await page.evaluate(() => {
+    const s = App.store;
+    const n1 = s.createNote({ title: 'Нужная заметка', body: 'Текст заметки', tags: ['тег'], folder: 'Папка' });
+    s.createNote({ title: 'Лишняя заметка', body: 'Скрытый текст' });
+    const arch = s.createNote({ title: 'Архивная заметка', body: 'Из архива' });
+    s.updateNote(arch.id, { arch: 1 });
+    const sh = s.createSheet({ title: 'Нужный лист', cols: 2, rows: 3, data: [['2', '3'], ['=A1*B1', ''], ['', '']] });
+    s.createSheet({ title: 'Лишний лист', cols: 1, rows: 1, data: [['скрыто']] });
+    const ch = s.createChain({ title: 'Нужная цепочка', desc: 'Цель' });
+    s.chainAddItem(ch.id, { comment: 'Первый шаг', status: 'lead', ref: n1.id, refType: 'note' });
+    s.createChain({ title: 'Лишняя цепочка' });
+    const w = s.addWeb('Нужная паутина');
+    s.addWeb('Лишняя паутина');
+    const a = s.addNode({ label: 'Алиса', kind: 'person', web: w.id });
+    const b = s.addNode({ label: 'Москва', kind: 'place', web: w.id });
+    s.addNodeEdge(a.id, b.id, 'живёт', w.id);
+    window.__exp = [];
+    App.downloadExport = async (name, bytes) => {
+      window.__exp.push({ name, text: new TextDecoder().decode(bytes) });
+      return 'exports';
+    };
+    return { n1: n1.id, arch: arch.id, sh: sh.id, ch: ch.id, w: w.id };
+  });
+  await page.click('nav button[data-view=settings]');
+  await page.click('#ex-txt');
+  const modal = page.locator('#modals .modal-wide');
+  await expect(modal).toBeVisible();
+  await expect(modal.locator('h3')).toHaveText('Экспорт данных (TXT)');
+  await expect(modal.locator('.dx-pick-intro')).toHaveText('Отметьте записи, которые нужно включить в файл TXT.');
+  // 2 notes + 1 archived + 2 sheets + 2 chains + 3 webs
+  await expect(modal.locator('.dx-pick-total')).toHaveText('Выбрано: 10 из 10');
+  await modal.locator('.dx-pick-tools button', { hasText: 'Снять всё' }).click();
+  await modal.locator(`.dx-pick-row input[data-kind="notes"][data-id="${ids.n1}"]`).check();
+  await modal.locator(`.dx-pick-row input[data-kind="notes"][data-id="${ids.arch}"]`).check();
+  await modal.locator(`.dx-pick-row input[data-kind="sheets"][data-id="${ids.sh}"]`).check();
+  await modal.locator(`.dx-pick-row input[data-kind="chains"][data-id="${ids.ch}"]`).check();
+  await modal.locator(`.dx-pick-row input[data-kind="webs"][data-id="${ids.w}"]`).check();
+  await expect(modal.locator('.dx-pick-total')).toHaveText('Выбрано: 5 из 10');
+  await modal.locator('.actions button.primary').click();
+  await expect(modal).toBeHidden();
+  const res = await page.evaluate(async (ids) => {
+    const sel = { notes: [ids.n1, ids.arch], sheets: [ids.sh], chains: [ids.ch], webs: [ids.w] };
+    await App.exportReadable('md', sel, null);
+    await App.exportReadable('html', sel, null);
+    return { exp: window.__exp, exMsg: document.querySelector('#ex-msg').textContent };
+  }, ids);
+  const [txt, md, html] = res.exp;
+  expect(res.exp.map((x) => x.name.replace(/.*\./, ''))).toEqual(['txt', 'md', 'html']);
+  expect(txt.name).toMatch(/^NoteClean-export-\d{4}-\d{2}-\d{2}-\d{2}-\d{2}\.txt$/);
+  expect(txt.text).toContain('NoteClean — экспорт данных');
+  expect(txt.text).toContain('Нужная заметка');
+  expect(txt.text).toContain('Архивная заметка');
+  expect(txt.text).toContain('архив');
+  expect(txt.text).toContain('Нужный лист');
+  expect(txt.text).toContain('2 | 3');
+  expect(txt.text).toContain('6');
+  expect(txt.text).not.toContain('=A1*B1');
+  expect(txt.text).toContain('1. [зацепка] Первый шаг — Заметка · Нужная заметка');
+  expect(txt.text).toContain('Персона: Алиса');
+  expect(txt.text).toContain('Место: Москва');
+  expect(txt.text).toContain('- Алиса — Москва: живёт');
+  for (const hidden of ['Лишняя заметка', 'Скрытый текст', 'Лишний лист', 'Лишняя цепочка', 'Лишняя паутина']) {
+    expect(txt.text).not.toContain(hidden);
+    expect(md.text).not.toContain(hidden);
+    expect(html.text).not.toContain(hidden);
+  }
+  expect(md.text).toContain('| 2 | 3 |');
+  expect(md.text).toContain('| 6 |  |');
+  expect(md.text).toContain('1. [зацепка] Первый шаг — Заметка · Нужная заметка');
+  expect(md.text).toContain('- Алиса — Москва: живёт');
+  expect(html.text).toContain('<table class="grid">');
+  expect(html.text).toContain('<td>6</td>');
+  expect(html.text).toContain('<ol class="steps">');
+  expect(html.text).toContain('<li>Персона: Алиса</li>');
+  expect(res.exMsg).toContain('Экспортировано (HTML, заметок: 2, таблиц: 1, цепочек: 1, паутин: 1)');
 });
 
 test('note shows a live character count in the text metadata', async ({ page }) => {

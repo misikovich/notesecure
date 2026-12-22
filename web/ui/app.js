@@ -19,7 +19,7 @@
   var PROFILES_FILE = 'profiles.json';
 
   var App = global.App = {
-    VERSION: '2.6.0',    /* версия приложения — меняется с каждым апдейтом */
+    VERSION: '2.7.0',    /* версия приложения — меняется с каждым апдейтом */
     vault: null,
     store: null,
     ident: null,
@@ -29,6 +29,7 @@
     view: 'notes',
     profileId: 'default',
     profiles: [{ id: 'default', name: 'Основное', created: 0 }],
+    forgottenProfiles: [], /* «убраны из списка»: файлы остаются, id не восстанавливаем */
     _saveTimer: null,
     _lockTimer: null,
     _dirtyLock: false,
@@ -1316,12 +1317,21 @@
       var bytes = r[0];
       var files = r[1];
       var changed = false;
+      App.forgottenProfiles = [];
       if (bytes) {
         try {
           var d = JSON.parse(U.fromUtf8(bytes));
-          if (d && d.profiles && d.profiles.length) {
-            App.profiles = d.profiles;
-            App.profileId = d.active || d.profiles[0].id;
+          if (d && Array.isArray(d.profiles)) {
+            var good = d.profiles.filter(function (p) { return p && typeof p.id === 'string' && p.id; });
+            if (good.length) {
+              App.profiles = good;
+              App.profileId = d.active || good[0].id || App.profileId;
+            }
+          }
+          if (d && Array.isArray(d.forgotten)) {
+            App.forgottenProfiles = d.forgotten.filter(function (x) {
+              return x && typeof x.id === 'string' && x.id;
+            });
           }
         } catch (e) { /* битый реестр — оставляем профиль по умолчанию */ }
       }
@@ -1331,21 +1341,30 @@
       if (files) {
         var n0 = App.profiles.length;
         App.profiles = App.profiles.filter(function (p) {
-          return files.indexOf(vaultFileFor(p.id)) >= 0;
+          if (files.indexOf(vaultFileFor(p.id)) < 0) return false;
+          /* заготовка «Основное» получила хранилище — это уже настоящий профиль */
+          if (p.temp) { delete p.temp; changed = true; }
+          return true;
         });
         if (App.profiles.length !== n0) changed = true;
         if (!App.profiles.length) {
-          App.profiles = [{ id: 'default', name: 'Основное', created: 0 }];
+          App.profiles = [placeholderProfile()];
           changed = true;
         }
+      } else if (!App.profiles.length) {
+        App.profiles = [placeholderProfile()];
       }
       /* Восстановление: реестр потерян/битый или к нему добавили файлы
        * вручную — находим хранилища vault.<id>.nce и включаем их в список,
-       * чтобы не переустанавливать приложение ради доступа к профилям. */
+       * чтобы не переустанавливать приложение ради доступа к профилям.
+       * Забытые («убраны из списка») профили не восстанавливаем: их файлы
+       * лежат на диске, но приложение их больше не показывает. */
       var recovered = [];
+      var forgotten = Object.create(null);
+      App.forgottenProfiles.forEach(function (x) { forgotten[x.id] = 1; });
       if (files) files.forEach(function (f) {
         var m = /^vault\.(.+)\.nce$/.exec(f);
-        if (m && !App.profiles.some(function (p) { return p.id === m[1]; })) {
+        if (m && !forgotten[m[1]] && !App.profiles.some(function (p) { return p.id === m[1]; })) {
           recovered.push(m[1]);
           App.profiles.push({ id: m[1], name: 'Профиль ' + m[1], created: 0, recovered: true });
         }
@@ -1365,7 +1384,22 @@
 
   function writeProfiles() {
     var data = { v: 1, active: App.profileId, profiles: App.profiles };
+    if (App.forgottenProfiles.length) data.forgotten = App.forgottenProfiles;
     return NC.bridge.write(PROFILES_FILE, U.utf8(JSON.stringify(data)));
+  }
+
+  /* Пустая заготовка «Основное» для случая, когда в списке не осталось
+   * профилей. Исторический id 'default' (vault.nce) берём, только если он не
+   * забыт; иначе новый id, чтобы не подхватить оставшийся на диске vault.nce. */
+  function placeholderProfile() {
+    if (!App.forgottenProfiles.some(function (x) { return x.id === 'default'; })) {
+      return { id: 'default', name: 'Основное', created: 0 };
+    }
+    var id;
+    do {
+      id = U.id();
+    } while (profileById(id) || App.forgottenProfiles.some(function (x) { return x.id === id; }));
+    return { id: id, name: 'Основное', created: 0, temp: 1 };
   }
 
   App.profileName = function () {
@@ -1464,6 +1498,7 @@
   App.setNoPassword = function (on) {
     var p = App.profiles.filter(function (x) { return x.id === App.profileId; })[0];
     if (!p) return Promise.resolve();
+    if (p.temp) delete p.temp;
     if (on) { p.nopw = 1; delete p.auto; }
     else { delete p.nopw; delete p.auto; }
     return writeProfiles();
@@ -1562,7 +1597,7 @@
       pick.onclick = function () { closeProfileMenu(); switchProfile(p.id); };
       row.appendChild(pick);
       row.appendChild(actionButton('pencil', 'Переименовать профиль', '', function () { renameProfileModal(p.id); }));
-      row.appendChild(actionButton('trash', 'Удалить профиль', 'danger', function () { deleteProfilePrompt(p.id); }));
+      row.appendChild(actionButton('trash', 'Убрать профиль из списка', 'danger', function () { forgetProfileFromMenu(p); }));
       m.appendChild(row);
     });
     var sep = document.createElement('div');
@@ -1610,6 +1645,7 @@
       } else showCreate();
     }).catch(function () { showCreate(); });
   }
+  App.afterProfileSwitch = afterProfileSwitch;
 
   function switchProfile(id) {
     if (!id || id === App.profileId) return;
@@ -1655,153 +1691,116 @@
     });
   }
 
-  /* Общее удаление профиля по id: проверка пароля/ключа открытием хранилища
-   * ДО каких-либо удалений, затем файлы только этого профиля, его биометрия
-   * и счётчик попыток. UI-обновление — на вызывающей стороне. */
-  App.deleteProfileData = function (id, pw, kfBytes) {
+  /* ============ «Забыть профиль» (файлы остаются на диске) ============
+   * Кнопка-корзина в меню профилей и «Убрать профиль из списка…» в настройках
+   * НЕ удаляют профиль с диска: приложение просто убирает запись из
+   * profiles.json (раздел forgotten), больше не показывает профиль в списке
+   * и не спрашивает его пароль. Файлы vault/local/attempts и привязка
+   * биометрии остаются на месте; loadProfiles не «воскрешает» забытые id
+   * при восстановлении по файлам. */
+  function copyProfile(p) {
+    var out = {};
+    Object.keys(p).forEach(function (k) { out[k] = p[k]; });
+    return out;
+  }
+
+  /* Убрать профиль id из списка. Активным становится следующий оставшийся
+   * профиль (или пустая заготовка «Основное», если других нет). Файлы не
+   * трогаем. Возвращает {name, wasActive, index, profileId}. */
+  App.forgetProfile = function (id) {
     var p = profileById(id);
-    if (!p) return Promise.reject(new Error('Профиль не найден.'));
-    var vf = vaultFileFor(id), lf = localFileFor(id);
-    var deadName = p.name;
-    return NC.bridge.read(vf).then(function (bytes) {
-      if (!bytes || !bytes.length) return null; /* профиль без файла — подтверждать нечего */
-      var header = null;
-      try { header = parseVaultHeader(bytes); } catch (e) { header = null; }
-      var quick = profileQuickPassword(p, header);
-      var pass = pw;
-      if (quick !== null) pass = quick;
-      else if (pass == null || !pass) throw new Error('Введите пароль профиля.');
-      return App.openVaultLimited(bytes, pass, kfBytes || null, id).then(function (v) {
-        U.zero(v.dek);
-      });
-    }).then(function () {
-      return Promise.all([
-        NC.bridge.remove(vf),
-        NC.bridge.remove(lf),
-        App.pwForget(id),
-        NC.bridge.bio ? Promise.resolve(NC.bridge.bio.disable(id)).catch(function () { return null; }) : null
-      ]);
-    }).then(function () {
-      App.profiles = App.profiles.filter(function (x) { return x.id !== id; });
-      if (!App.profiles.length) App.profiles = [{ id: 'default', name: 'Основное', created: 0 }];
-      var wasActive = id === App.profileId;
-      if (wasActive) App.profileId = App.profiles[0].id;
-      return writeProfiles().then(function () { return { name: deadName, wasActive: wasActive }; });
+    if (!p) return Promise.resolve(null);
+    var idx = App.profiles.indexOf(p);
+    var entry = copyProfile(p);
+    var wasActive = id === App.profileId;
+    App.profiles = App.profiles.filter(function (x) { return x.id !== id; });
+    if (!entry.temp && !App.forgottenProfiles.some(function (x) { return x.id === id; })) {
+      App.forgottenProfiles.push(entry);
+    }
+    if (!App.profiles.length) App.profiles = [placeholderProfile()];
+    if (wasActive || !profileById(App.profileId)) {
+      App.profileId = App.profiles[Math.min(idx < 0 ? 0 : idx, App.profiles.length - 1)].id;
+    }
+    return writeProfiles().then(function () {
+      return { name: entry.name, wasActive: wasActive, index: idx, profileId: App.profileId, entry: entry };
     });
   };
 
-  /* Удаление профиля из списка на стартовом экране (кнопка-корзина в меню
-   * выбора профиля): пароль/файл-ключ спрашиваются у выбранного профиля. */
-  function openDeleteModal(id, name, pwless, quick, needKf) {
-    var busy = false;
-    var body = document.createElement('div');
-    body.innerHTML =
-      '<p>Профиль <b id="dp-name"></b> будет удалён <b>безвозвратно</b>: хранилище, заметки, ' +
-      'узлы паутины, таблицы и доверенные устройства. Остальные профили не пострадают.</p>' +
-      '<label id="dp-pw-row">Пароль профиля <span class="muted">(подтверждение)</span>' +
-      '<input type="password" id="dp-pw" autocomplete="current-password" spellcheck="false" autocapitalize="off" autocorrect="off"></label>' +
-      '<div id="dp-kf-row" class="hidden"><label>Файл-ключ<input type="file" id="dp-kf"></label></div>' +
-      '<div id="dp-err" class="err hidden"></div>';
-    body.querySelector('#dp-name').textContent = name;
-    if (pwless) body.querySelector('#dp-pw-row').classList.add('hidden');
-    if (needKf) body.querySelector('#dp-kf-row').classList.remove('hidden');
-    App.modal({
-      title: 'Удаление профиля',
-      body: body,
-      actions: [
-        { label: 'Отмена' },
-        {
-          label: 'Удалить', danger: true,
-          onClick: function (modal) {
-            if (busy) return false;
-            var errEl = body.querySelector('#dp-err');
-            errEl.classList.add('hidden');
-            function fail(m) { errEl.textContent = m; errEl.classList.remove('hidden'); }
-            var pw = pwless ? (quick == null ? '' : quick) : body.querySelector('#dp-pw').value;
-            if (!pwless && !pw) return fail('Введите пароль профиля.'), false;
-            var kfP = Promise.resolve(null);
-            if (needKf) {
-              var f = body.querySelector('#dp-kf').files[0];
-              if (!f) return fail('Выберите файл-ключ.'), false;
-              kfP = readFile(f);
-            }
-            busy = true;
-            return kfP.then(function (kf) {
-              return App.deleteProfileData(id, pw, kf);
-            }).then(function (res) {
-              App.toast('Профиль «' + res.name + '» удалён', 'ok');
-              if (res.wasActive) App._vaultCache = null;
-              if (!App.vault) {
-                if (res.wasActive) afterProfileSwitch();
-                else renderProfileSelects();
-              } else if (res.wasActive) afterProfileSwitch();
-              else renderProfileSelects();
-              return true;
-            }).catch(function (e) {
-              busy = false;
-              var base = 'Неверный пароль или файл-ключ. Профиль НЕ удалён.';
-              if (e && (e.code === 'BAD_PASSWORD' || e.code === 'LOCKED_OUT')) {
-                if (e.code === 'LOCKED_OUT') fail(App.pwLockedText(e.waitMs || App.pwRemaining(id)));
-                else if (e.waitMs > 0) fail(base + ' ' + App.pwLockedText(e.waitMs));
-                else if (e.left > 0) fail(base + ' Осталось попыток: ' + e.left + '.');
-                else fail(base);
-                var wait = (e && e.waitMs) || ((e && e.code === 'LOCKED_OUT') ? App.pwRemaining(id) : 0);
-                if (wait > 0) {
-                  var db = modal.el.querySelector('.actions button.danger');
-                  App.pwCooldownUi(db, errEl, id, (e && e.code === 'BAD_PASSWORD') ? base + ' ' : '');
-                }
-              } else fail('Ошибка: ' + ((e && e.message) || e));
-              return false;
-            });
-          }
-        }
-      ]
+  /* Вернуть забытый профиль в список (кнопка «Отменить» в уведомлении).
+   * at — прежняя позиция; makeActive — сделать активным (если убирали
+   * активный профиль). Пустая заготовка «Основное» без файла убирается. */
+  App.restoreForgottenProfile = function (rec, at, makeActive) {
+    if (!rec || !rec.id || profileById(rec.id)) return Promise.resolve(null);
+    var tempWasActive = false;
+    App.profiles = App.profiles.filter(function (x) {
+      if (!x.temp) return true;
+      if (x.id === App.profileId) tempWasActive = true;
+      return false;
     });
+    App.forgottenProfiles = App.forgottenProfiles.filter(function (x) { return x.id !== rec.id; });
+    var pos = Math.max(0, Math.min(at == null ? App.profiles.length : at, App.profiles.length));
+    App.profiles.splice(pos, 0, copyProfile(rec));
+    var activeChanged = false;
+    if (makeActive || tempWasActive || !profileById(App.profileId)) {
+      App.profileId = rec.id;
+      activeChanged = true;
+    }
+    return writeProfiles().then(function () { return { activeChanged: activeChanged }; });
+  };
+
+  /* Сброс открытого хранилища в памяти (при «забыть» активного профиля). */
+  function wipeOpenVault() {
+    U.zero(App.vault && App.vault.dek);
+    if (App.vault && App.vault.recs) {
+      for (var i = 0; i < App.vault.recs.length; i++) App.vault.recs[i].obj = null;
+      App.vault.recs.length = 0;
+    }
+    if (App.vault && App.vault.byId) App.vault.byId.clear();
+    if (App.vault) {
+      U.zero(App.ident && App.ident.signPrivBytes);
+      U.zero(App.ident && App.ident.ecdhPrivBytes);
+    }
+    App.vault = null; App.store = null; App.ident = null;
+    App.trusted = {}; App.deviceName = ''; App.deviceId = '';
+    App._vaultCache = null;
+    if (App._saveTimer) { clearTimeout(App._saveTimer); App._saveTimer = null; }
+    if (App._lockTimer) { clearTimeout(App._lockTimer); App._lockTimer = null; }
+    wipeSensitiveDom();
+    $('app').classList.add('hidden');
   }
 
-  function deleteProfilePrompt(id) {
-    var p = profileById(id);
-    if (!p) return;
-    var vf = vaultFileFor(id);
-    NC.bridge.read(vf).then(function (bytes) {
-      var hasVault = !!(bytes && bytes.length);
-      var header = null;
-      if (hasVault) { try { header = parseVaultHeader(bytes); } catch (e) { header = null; } }
-      var quick = hasVault ? profileQuickPassword(p, header) : null;
-      var pwless = !hasVault || quick !== null;
-      var needKf = !!(hasVault && header && header.kf && !pwless);
-      openDeleteModal(id, p.name, pwless, quick, needKf);
+  /* «Забыть» ТЕКУЩИЙ (открытый) профиль из настроек: файлы остаются на
+   * диске, приложение переключается на следующий профиль / экран создания. */
+  App.forgetCurrentProfile = function () {
+    return App.forgetProfile(App.profileId).then(function (res) {
+      if (!res) return null;
+      if (App.vault) wipeOpenVault();
+      afterProfileSwitch();
+      return res;
+    });
+  };
+
+  function forgetProfileFromMenu(p) {
+    App.forgetProfile(p.id).then(function (res) {
+      if (!res) return;
+      App.toast('Профиль «' + res.name + '» убран из списка', 'ok', {
+        label: 'Отменить',
+        onClick: function () {
+          App.restoreForgottenProfile(res.entry, res.index, res.wasActive).then(function (out) {
+            if (!out) return;
+            if (out.activeChanged && !App.vault) { App._vaultCache = null; afterProfileSwitch(); }
+            else renderProfileSelects();
+          }).catch(function (e) {
+            App.toast('Ошибка: ' + ((e && e.message) || e), 'err');
+          });
+        }
+      });
+      if (res.wasActive) { App._vaultCache = null; afterProfileSwitch(); }
+      else renderProfileSelects();
     }).catch(function (e) {
       App.toast('Ошибка: ' + ((e && e.message) || e), 'err');
     });
   }
-
-  /* Удаление ТЕКУЩЕГО (открытого) профиля из настроек. */
-  App.deleteProfile = function (pw, kfBytes) {
-    var deadId = App.profileId;
-    return App.deleteProfileData(deadId, pw, kfBytes).then(function (res) {
-      /* сброс состояния в памяти: затираем ключи и открытый текст */
-      U.zero(App.vault && App.vault.dek);
-      if (App.vault && App.vault.recs) {
-        for (var i = 0; i < App.vault.recs.length; i++) App.vault.recs[i].obj = null;
-        App.vault.recs.length = 0;
-      }
-      if (App.vault && App.vault.byId) App.vault.byId.clear();
-      if (App.vault) {
-        U.zero(App.ident && App.ident.signPrivBytes);
-        U.zero(App.ident && App.ident.ecdhPrivBytes);
-      }
-      App.vault = null; App.store = null; App.ident = null;
-      App.trusted = {}; App.deviceName = ''; App.deviceId = '';
-      App._vaultCache = null;
-      if (App._saveTimer) { clearTimeout(App._saveTimer); App._saveTimer = null; }
-      if (App._lockTimer) { clearTimeout(App._lockTimer); App._lockTimer = null; }
-      wipeSensitiveDom();
-      $('app').classList.add('hidden');
-      afterProfileSwitch();
-      return res.name;
-    });
-  };
 
   function initProfiles() {
     ['lk-who', 'cr-who'].forEach(function (id) {

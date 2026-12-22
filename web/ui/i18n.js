@@ -44,7 +44,8 @@
     'Только типы действий и время, без текста заметок.': 'Only action types and times, never note text.',
     'Копия зашифрована и открывается только вашим паролем.': 'The backup is encrypted and opens only with your password.',
     'Без сети и телеметрии. AES-256-GCM, ключ из пароля через Argon2id.': 'No network, no telemetry. AES-256-GCM with a key derived from the password via Argon2id.',
-    '». Удаление стирает его хранилище насовсем.': '”. Deleting it erases its vault for good.',
+    '». Убрать из списка — приложение забудет профиль и не будет спрашивать пароль; файлы останутся на диске.':
+      '”. Remove from list — the app forgets the profile and will not ask for its password; its files stay on disk.',
     'Ещё раз': 'Repeat',
     'Поиск': 'Search',
     'Импорт заметок': 'Import notes',
@@ -89,8 +90,6 @@
       'Disabled by default: the content cannot be captured in a screenshot or seen in the recent apps list. Enable it to show how the app works.',
     'Только типы действий и время — без текста заметок. Хранится в профиле, синхронизируется и шифруется вместе с ним.':
       'Action types and time only — no note text. Stored in the profile, synced and encrypted with it.',
-    '». Удалить — стирает хранилище профиля насовсем (с подтверждением паролем). Остальные профили не затрагиваются.':
-      '”. Delete erases the profile vault permanently (with password confirmation). Other profiles are not affected.',
     'Войти по синхронизации': 'Sign in via sync',
     'Профиль уже есть на другом устройстве? Его можно передать по Bluetooth': 'Already have a profile on another device? Transfer it over Bluetooth',
     'Есть резервная копия vault.nce? Хранилище восстановится из неё': 'Have a vault.nce backup? Restore the vault from it',
@@ -551,7 +550,6 @@
     'Экспорт данных (читаемые форматы)': 'Export data (readable formats)',
     'Заметки выгружаются обычными файлами — можно открыть в Блокноте, Word или любом редакторе.':
       'Notes are exported as ordinary files — open them in Notepad, Word or any editor.',
-    'Нет заметок для экспорта.': 'There are no notes to export.',
     'Профиль без пароля — DOCX сохраняется без шифрования (пароля у профиля нет).':
       'Passwordless profile — DOCX is saved without encryption (the profile has no password).',
     'Шифруем DOCX паролем профиля…': 'Encrypting DOCX with the profile password…',
@@ -599,8 +597,10 @@
     'Текущий профиль «': 'Current profile “',
     'Переименовать профиль…': 'Rename profile…',
     'Переименовать профиль': 'Rename profile',
-    'Удалить профиль': 'Delete profile',
-    'Удалить профиль…': 'Delete profile…',
+    'Убрать профиль из списка': 'Remove profile from list',
+    'Убрать профиль из списка…': 'Remove profile from list…',
+    'Убрать профиль из списка?': 'Remove profile from the list?',
+    'Убрать': 'Remove',
     'Профиль переименован': 'Profile renamed',
     'Профиль не найден.': 'Profile not found.',
     'Новый профиль': 'New profile',
@@ -610,19 +610,9 @@
       'A new profile is a separate vault with its own password. Data from different profiles is not mixed.',
     'Введите название профиля.': 'Enter a profile name.',
     'Профиль с таким именем уже существует.': 'A profile with this name already exists.',
-    'Удаление профиля': 'Delete profile',
-    'Пароль профиля': 'Profile password',
-    '(подтверждение)': '(confirmation)',
     'Профиль': 'Profile',
-    'будет удалён': 'will be deleted',
-    'безвозвратно': 'permanently',
-    ': хранилище, заметки,': ': the vault, notes,',
-    ': хранилище, заметки, узлы паутины, таблицы и доверенные устройства. Остальные профили не пострадают.':
-      ': the vault, notes, web nodes, tables and trusted devices. Other profiles will not be affected.',
-    'узлы паутины, таблицы и доверенные устройства. Остальные профили не пострадают.':
-      'web nodes, tables and trusted devices. Other profiles will not be affected.',
-    'Неверный пароль или файл-ключ. Профиль НЕ удалён.': 'Wrong password or key file. The profile was NOT deleted.',
-    'Введите пароль профиля': 'Enter the profile password',
+    'перестанет показываться в списке: приложение его забудет и не будет спрашивать пароль. Файлы профиля останутся на диске.':
+      'will stop appearing in the list: the app forgets it and will not ask for its password. The profile files stay on disk.',
 
     /* ---------- ошибки ядра ---------- */
     'Не файл хранилища NoteClean': 'Not a NoteClean vault file',
@@ -770,6 +760,12 @@
       'Transfer notes, tables, chains and webs: pick individual records or everything at once (with folders, tags, archive, attachments and formulas). The .ncdata file is plain JSON and is not encrypted: keep it like any plain text.',
     'Экспорт данных (.ncdata)': 'Export data (.ncdata)',
     'Отметьте записи, которые нужно включить в файл .ncdata.': 'Tick the records to include in the .ncdata file.',
+    /* читаемый экспорт: содержимое файлов всегда на русском, эти ключи —
+       для окна выбора, итоговых строк и журнала */
+    'NoteClean — экспорт данных': 'NoteClean — data export',
+    'Таблица': 'Table', 'Паутины': 'Webs', 'Узлы:': 'Nodes:', 'Связи:': 'Connections:',
+    '(пустая таблица)': '(empty table)', '(шагов нет)': '(no steps)', '(узлов нет)': '(no nodes)',
+    '(DOCX без пароля)': '(DOCX without a password)', '(с паролем профиля)': '(with the profile password)',
     'Выбрать всё': 'Select all',
     'Снять всё': 'Clear all',
     'Выбрано:': 'Selected:',
@@ -829,8 +825,6 @@
       function (m) { return 'Wrong password or key file. ' + tr(m[1], 1); }],
     [/^Неверный пароль или файл-ключ\. Осталось попыток: (\d+)\.$/,
       function (m) { return 'Wrong password or key file. Attempts left: ' + m[1] + '.'; }],
-    [/^Неверный пароль или файл-ключ\. Профиль НЕ удалён\.(.*)$/,
-      function (m) { return 'Wrong password or key file. The profile was NOT deleted.' + tr(m[1], 1); }],
     [/^Осталось попыток: (\d+)\.$/, function (m) { return 'Attempts left: ' + m[1] + '.'; }],
 
     /* ошибки и префиксы */
@@ -853,7 +847,7 @@
 
     /* профили, вход, биометрия */
     [/^Создан профиль «(.+)»$/, function (m) { return 'Profile “' + m[1] + '” created'; }],
-    [/^Профиль «(.+)» удалён$/, function (m) { return 'Profile “' + m[1] + '” deleted'; }],
+    [/^Профиль «(.+)» убран из списка$/, function (m) { return 'Profile “' + m[1] + '” removed from the list'; }],
     [/^Вход в профиль «(.+)»$/, function (m) { return 'Signed in to profile “' + tr(m[1], 1) + '”'; }],
     [/^Автоматический резервный экспорт vault\.nce \((\d{4}-\d{2}(?:-\d{2})?)\)$/, function (m) { return 'Automatic backup export of vault.nce (' + m[1] + ')'; }],
     [/^Частота автобэкапа: (day|week|month)$/, function (m) { return 'Auto backup frequency: ' + m[1]; }],
@@ -920,8 +914,6 @@
       function (m) { return 'Web view: ' + tr(m[1], 1) + '. Click to switch.'; }],
     [/^Создана паутина «(.+)»$/, function (m) { return 'Web “' + m[1] + '” created'; }],
     [/^Удалить паутину «(.+)»\?$/, function (m) { return 'Delete web “' + m[1] + '”?'; }],
-    [/^Удалить профиль «(.+)»\?$/, function (m) { return 'Delete profile “' + m[1] + '”?'; }],
-
     /* синхронизация/передача */
     [/^Сопряжено с «(.+)»$/, function (m) { return 'Paired with “' + m[1] + '”'; }],
     [/^устройство «(.+)» добавлено в доверенные$/, function (m) { return 'device “' + m[1] + '” added to trusted'; }],
@@ -985,6 +977,24 @@
     [/^Заметка · (.*)$/, function (m) { return 'Note · ' + m[1]; }],
     [/^Узел · (.*)$/, function (m) { return 'Node · ' + m[1]; }],
     [/^Цепочка · (.*)$/, function (m) { return 'Chain · ' + m[1]; }],
+
+    /* читаемый экспорт (TXT/MD/HTML/DOCX): окно выбора, итоги, журнал */
+    [/^Экспорт данных \((TXT|MD|HTML|DOCX)\)$/, function (m) { return 'Export data (' + m[1] + ')'; }],
+    [/^Отметьте записи, которые нужно включить в файл (TXT|MD|HTML|DOCX)\.$/,
+      function (m) { return 'Tick the records to include in the ' + m[1] + ' file.'; }],
+    [/^заметок: (\d+), таблиц: (\d+), цепочек: (\d+), паутин: (\d+)$/,
+      function (m) {
+        return 'notes: ' + m[1] + ', tables: ' + m[2] + ', chains: ' + m[3] + ', webs: ' + m[4];
+      }],
+    [/^(TXT|MD|HTML|DOCX), заметок: (\d+), таблиц: (\d+), цепочек: (\d+), паутин: (\d+)(.*)$/,
+      function (m) {
+        return m[1] + ', notes: ' + m[2] + ', tables: ' + m[3] + ', chains: ' + m[4] +
+          ', webs: ' + m[5] + tr(m[6], 1);
+      }],
+    [/^Экспортировано \((TXT|MD|HTML|DOCX), (.+)\) в папку Download\/NoteClean\.$/,
+      function (m) { return 'Exported (' + m[1] + ', ' + tr(m[2], 1) + ') to the Download/NoteClean folder.'; }],
+    [/^Экспортировано \((TXT|MD|HTML|DOCX), (.+)\) в папку data\/exports\.$/,
+      function (m) { return 'Exported (' + m[1] + ', ' + tr(m[2], 1) + ') to the data/exports folder.'; }],
 
     /* .ncdata: счётчики, итоги, журнал */
     [/^Выбрано: (\d+) из (\d+)$/, function (m) { return 'Selected: ' + m[1] + ' of ' + m[2]; }],
