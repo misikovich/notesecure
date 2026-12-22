@@ -1,5 +1,24 @@
 # Changelog
 
+## 2.9.0
+
+- **Windows → Android Bluetooth sync no longer fails with `0x80070016`
+  («Устройство не опознает команду»).** On Windows 11 the WinRT calls
+  `GetGattServicesForUuidAsync` / `GetCharacteristicsForUuidAsync` (ATT Find
+  By Type Value) can be rejected by the Android GATT server with
+  `ERROR_BAD_COMMAND (0x80070016)`, even though the NoteClean service is
+  present. Discovery now enumerates all services and characteristics (Read By
+  Group Type, `BluetoothCacheMode::Uncached`) and picks the NoteClean ones, so
+  the bad ATT command is never sent; the initial service lookup is retried up
+  to three times with a short backoff if the first exchange after connecting
+  fails, and the idle liveness probe uses the same unfiltered discovery. If
+  the stack still returns `0x80070016`, the sync screen replaces the raw
+  Windows error with a plain hint to restart sync on the phone.
+- Version 2.9.0: `App.VERSION`, `package.json` / `package-lock.json`,
+  `desktop/Cargo.toml` / `Cargo.lock`, `desktop/assets/app.rc` (2,9,0,0),
+  Android `versionCode 30` / `versionName "2.9.0"`.
+- Screenshots: `docs/screenshots/2.9-sync-hint.png`.
+
 ## 2.8.0
 
 - **Excel files with a password can now be imported as tables.** Picking a

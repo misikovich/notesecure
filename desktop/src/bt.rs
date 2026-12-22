@@ -32,7 +32,7 @@ use windows::Devices::Bluetooth::Advertisement::{
 };
 use windows::Devices::Bluetooth::GenericAttributeProfile::{
     GattCharacteristic, GattClientCharacteristicConfigurationDescriptorValue, GattCommunicationStatus,
-    GattSession, GattValueChangedEventArgs, GattWriteOption,
+    GattDeviceService, GattSession, GattValueChangedEventArgs, GattWriteOption,
 };
 use windows::Devices::Bluetooth::{BluetoothAdapter, BluetoothCacheMode, BluetoothConnectionStatus, BluetoothLEDevice};
 use windows::Foundation::TypedEventHandler;
@@ -266,6 +266,52 @@ fn check_cancel(rx: &Receiver<BtIn>) -> Result<(), String> {
     Ok(())
 }
 
+/// Найти GATT-сервис NoteClean обычным перечислением всех сервисов.
+///
+/// `GetGattServicesForUuid...` (ATT Find By Type Value) на Windows 11 и
+/// Android-периферии может возвращать 0x80070016 / ERROR_BAD_COMMAND
+/// («Устройство не опознает команду»), хотя сервис на месте. Перечисление
+/// через Read By Group Type (без фильтра по UUID) работает надёжно, поэтому
+/// и сервис, и характеристики ищем перебором.
+fn find_nc_service(
+    device: &BluetoothLEDevice,
+    timeout_ms: u64,
+) -> Result<Option<GattDeviceService>, String> {
+    let op = device
+        .GetGattServicesWithCacheModeAsync(BluetoothCacheMode::Uncached)
+        .map_err(emsg)?;
+    let res = join_timeout(op, timeout_ms)?;
+    let status = res.Status().map_err(emsg)?;
+    if status != GattCommunicationStatus::Success {
+        return Err(gatt_status_text(status).to_string());
+    }
+    let services = res.Services().map_err(emsg)?;
+    let n = services.Size().map_err(emsg)?;
+    let want = service_uuid();
+    let mut found: Option<GattDeviceService> = None;
+    for i in 0..n {
+        let svc = services.GetAt(i).map_err(emsg)?;
+        let ours = svc.Uuid().map(|u| u == want).unwrap_or(false);
+        if ours && found.is_none() {
+            found = Some(svc);
+        } else {
+            let _ = svc.Close();
+        }
+    }
+    Ok(found)
+}
+
+/// Проверка «на том конце ещё жив GATT-сервер NoteClean» для idle-пробы.
+fn probe_nc_service(device: &BluetoothLEDevice, timeout_ms: u64) -> bool {
+    match find_nc_service(device, timeout_ms) {
+        Ok(Some(svc)) => {
+            let _ = svc.Close();
+            true
+        }
+        _ => false,
+    }
+}
+
 /// Полный цикл подключения к выбранному устройству; блокирует рабочий поток
 /// до закрытия/обрыва соединения или ошибки.
 fn run_connection(
@@ -291,25 +337,36 @@ fn run_connection(
     let _device_guard = Cleanup(|| { let _ = device.Close(); });
     check_cancel(rx)?;
 
-    let op = device
-        .GetGattServicesForUuidWithCacheModeAsync(service_uuid(), BluetoothCacheMode::Uncached)
-        .map_err(emsg)?;
-    let services_res = join_timeout(op, 15000)
-        .map_err(|e| format!("Не удалось получить GATT-сервисы: {e}"))?;
-    let status = services_res.Status().map_err(emsg)?;
-    if status != GattCommunicationStatus::Success {
-        return Err(format!(
-            "Не удалось получить GATT-сервис NoteClean: {}",
-            gatt_status_text(status)
-        ));
+    // Иногда первый обмен после установления BLE-связи срывается (стек ещё не
+    // готов, телефон не успел ответить) — даём пару повторных попыток.
+    let mut service_opt: Option<GattDeviceService> = None;
+    let mut last_err = String::new();
+    let mut no_service = false;
+    for attempt in 0..3u64 {
+        if attempt > 0 {
+            thread::sleep(Duration::from_millis(if attempt == 1 { 400 } else { 900 }));
+            check_cancel(rx)?;
+        }
+        match find_nc_service(&device, 15000) {
+            Ok(Some(svc)) => {
+                service_opt = Some(svc);
+                break;
+            }
+            Ok(None) => {
+                no_service = true;
+                break;
+            }
+            Err(e) => last_err = e,
+        }
     }
-    let services = services_res.Services().map_err(emsg)?;
-    if services.Size().map_err(emsg)? == 0 {
+    if no_service {
         return Err(
             "Это устройство не поддерживает NoteClean — выберите NoteClean в списке".to_string(),
         );
     }
-    let service = services.GetAt(0).map_err(emsg)?;
+    let Some(service) = service_opt else {
+        return Err(format!("Не удалось получить GATT-сервисы: {last_err}"));
+    };
 
     let _service_guard = Cleanup(|| { let _ = service.Close(); });
     // Keep the session for MTU discovery without requesting background reconnection.
@@ -317,11 +374,11 @@ fn run_connection(
 
     let _session_guard = Cleanup(|| { if let Some(s) = &session { let _ = s.Close(); } });
     let get_char = |uuid: GUID| -> Result<GattCharacteristic, String> {
-        // GetCharacteristics читает только кэш, который может быть пустым
-        // даже после успешного поиска сервиса с Uncached.
+        // Как и сервис, характеристики перечисляем без фильтра по UUID:
+        // Find By Type Value с ненайденным UUID — тот же 0x80070016.
         check_cancel(rx)?;
         let op = service
-            .GetCharacteristicsForUuidWithCacheModeAsync(uuid, BluetoothCacheMode::Uncached)
+            .GetCharacteristicsWithCacheModeAsync(BluetoothCacheMode::Uncached)
             .map_err(emsg)?;
         let result = join_timeout(op, 15000)?;
         let status = result.Status().map_err(emsg)?;
@@ -329,13 +386,18 @@ fn run_connection(
             return Err(gatt_status_text(status).to_string());
         }
         let list = result.Characteristics().map_err(emsg)?;
-        if list.Size().map_err(emsg)? == 0 {
-            return Err(
-                "Это устройство не поддерживает NoteClean — выберите NoteClean в списке"
-                    .to_string(),
-            );
+        let n = list.Size().map_err(emsg)?;
+        let mut found: Option<GattCharacteristic> = None;
+        for i in 0..n {
+            let ch = list.GetAt(i).map_err(emsg)?;
+            let ours = ch.Uuid().map(|u| u == uuid).unwrap_or(false);
+            if ours && found.is_none() {
+                found = Some(ch);
+            }
         }
-        list.GetAt(0).map_err(emsg)
+        found.ok_or_else(|| {
+            "Это устройство не поддерживает NoteClean — выберите NoteClean в списке".to_string()
+        })
     };
     let notify = get_char(notify_uuid())?;
     let write = get_char(write_uuid())?;
@@ -419,12 +481,7 @@ fn run_connection(
                 if received.swap(false, std::sync::atomic::Ordering::Relaxed) {
                     continue;
                 }
-                let alive = device
-                    .GetGattServicesForUuidWithCacheModeAsync(service_uuid(), BluetoothCacheMode::Uncached)
-                    .map_err(emsg)
-                    .and_then(|op| join_timeout(op, 5000))
-                    .and_then(|res| res.Services().and_then(|list| list.Size()).map_err(emsg))
-                    .is_ok_and(|count| count > 0);
+                let alive = probe_nc_service(&device, 5000);
                 if !alive {
                     emit(json!({ "t": "closed" }));
                     return Ok(());
