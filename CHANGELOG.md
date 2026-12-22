@@ -1,5 +1,25 @@
 # Changelog
 
+## 2.9.1
+
+- **Windows → Android sync: `0x8000FFFF` («Разрушительный сбой») on the first
+  GATT service request.** The connection now creates a `GattSession`
+  (`GattSession::FromDeviceIdAsync`) and sets `MaintainConnection = true`
+  before calling `GetGattServicesWithCacheModeAsync(Uncached)` — Windows
+  brings the BLE link up and keeps it during discovery instead of failing the
+  first request with `E_UNEXPECTED` / `0x8000FFFF`. If an attempt still fails
+  (including `0x8000FFFF`, `0x80070016` or «устройство недоступно»), the
+  device and session are closed and the next attempt opens a fresh
+  `BluetoothLEDevice` + `GattSession` (up to 3 attempts with 400/900 ms
+  backoff); a failed attempt no longer reuses a possibly poisoned WinRT
+  object.
+- The sync screen maps a remaining `0x8000FFFF` / «Разрушительный сбой» to a
+  plain hint (RU/EN): restart Bluetooth on the computer and sync on the phone.
+- Version 2.9.1: `App.VERSION`, `package.json` / `package-lock.json`,
+  `desktop/Cargo.toml` / `Cargo.lock`, `desktop/assets/app.rc` (2,9,1,0),
+  Android `versionCode 31` / `versionName "2.9.1"`.
+- Screenshots: `docs/screenshots/2.9.1-sync-hint.png`.
+
 ## 2.9.0
 
 - **Windows → Android Bluetooth sync no longer fails with `0x80070016`

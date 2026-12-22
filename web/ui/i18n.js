@@ -68,6 +68,8 @@
       'No device selected. Enable sync on the phone and try again — or press “Show all Bluetooth devices”.',
     'Телефон не ответил на запрос служб Bluetooth. Включите синхронизацию на телефоне заново и повторите.':
       'The phone did not answer the Bluetooth service request. Start sync on the phone again and retry.',
+    'Bluetooth-связь с телефоном сорвалась. Включите Bluetooth на компьютере и синхронизацию на телефоне заново, затем повторите.':
+      'The Bluetooth connection to the phone broke down. Turn Bluetooth off and on on the computer, start sync on the phone again and retry.',
     'Это устройство не поддерживает NoteClean — выберите NoteClean в списке':
       'This device does not support NoteClean — choose NoteClean in the list',
     'Устройство не выбрано. Включите «Передать профиль» на телефоне и повторите поиск — или нажмите «Показать все устройства».':

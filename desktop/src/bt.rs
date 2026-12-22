@@ -328,35 +328,98 @@ fn run_connection(
     };
     emit(json!({ "t": "state", "s": "connecting", "msg": display }));
 
-    let op = BluetoothLEDevice::FromBluetoothAddressAsync(addr).map_err(emsg)?;
-    let device = join_timeout(op, 15000)
-        .map_err(|e| format!("Не удалось открыть устройство {display}: {e}"))?;
-    if device.as_raw().is_null() {
-        return Err(format!("Устройство {display} не найдено"));
-    }
-    let _device_guard = Cleanup(|| { let _ = device.Close(); });
-    check_cancel(rx)?;
-
-    // Иногда первый обмен после установления BLE-связи срывается (стек ещё не
-    // готов, телефон не успел ответить) — даём пару повторных попыток.
-    let mut service_opt: Option<GattDeviceService> = None;
+    /* Подключение как в надёжных WinRT-клиентах (bleak):
+     *   1) BluetoothLEDevice.FromBluetoothAddressAsync;
+     *   2) GattSession.FromDeviceIdAsync + MaintainConnection = true — Windows
+     *      сам поднимает и держит BLE-соединение;
+     *   3) только потом GetGattServices(Uncached).
+     * Без GattSession/ MaintainConnection стек Windows 11 иногда отвечает на
+     * первый же GetGattServices катастрофическим сбоем 0x8000FFFF или
+     * 0x80070016. При сбое закрываем device+session, ждём и пробуем заново с
+     * новым BluetoothLEDevice: «отравленный» после ошибки объект WinRT может
+     * падать повторно. */
+    let mut chosen: Option<(BluetoothLEDevice, Option<GattSession>, GattDeviceService)> = None;
     let mut last_err = String::new();
+    let mut last_is_gatt = false;
     let mut no_service = false;
+    check_cancel(rx)?;
     for attempt in 0..3u64 {
         if attempt > 0 {
-            thread::sleep(Duration::from_millis(if attempt == 1 { 400 } else { 900 }));
-            check_cancel(rx)?;
+            let pause = match attempt {
+                1 => 400,
+                2 => 900,
+                _ => 1400,
+            };
+            thread::sleep(Duration::from_millis(pause));
         }
-        match find_nc_service(&device, 15000) {
+        if let Err(e) = check_cancel(rx) {
+            return Err(e);
+        }
+        let op = match BluetoothLEDevice::FromBluetoothAddressAsync(addr) {
+            Ok(op) => op,
+            Err(e) => {
+                last_err = format!("Не удалось открыть устройство {display}: {}", emsg(e));
+                last_is_gatt = false;
+                continue;
+            }
+        };
+        let device = match join_timeout(op, 10000) {
+            Ok(d) => d,
+            Err(e) => {
+                last_err = format!("Не удалось открыть устройство {display}: {e}");
+                last_is_gatt = false;
+                continue;
+            }
+        };
+        if device.as_raw().is_null() {
+            last_err = format!("Устройство {display} не найдено");
+            last_is_gatt = false;
+            continue;
+        }
+        let mut session: Option<GattSession> = None;
+        if let Ok(dev_id) = device.BluetoothDeviceId() {
+            if let Ok(op) = GattSession::FromDeviceIdAsync(&dev_id) {
+                if let Ok(s) = join_timeout(op, 6000) {
+                    if s.CanMaintainConnection().unwrap_or(false) {
+                        let _ = s.SetMaintainConnection(true);
+                        session = Some(s);
+                    } else {
+                        let _ = s.Close();
+                    }
+                }
+            }
+        }
+        if let Err(e) = check_cancel(rx) {
+            if let Some(s) = &session {
+                let _ = s.SetMaintainConnection(false);
+                let _ = s.Close();
+            }
+            let _ = device.Close();
+            return Err(e);
+        }
+        match find_nc_service(&device, 9000) {
             Ok(Some(svc)) => {
-                service_opt = Some(svc);
+                chosen = Some((device, session, svc));
                 break;
             }
             Ok(None) => {
                 no_service = true;
+                if let Some(s) = &session {
+                    let _ = s.SetMaintainConnection(false);
+                    let _ = s.Close();
+                }
+                let _ = device.Close();
                 break;
             }
-            Err(e) => last_err = e,
+            Err(e) => {
+                last_err = e;
+                last_is_gatt = true;
+                if let Some(s) = &session {
+                    let _ = s.SetMaintainConnection(false);
+                    let _ = s.Close();
+                }
+                let _ = device.Close();
+            }
         }
     }
     if no_service {
@@ -364,15 +427,24 @@ fn run_connection(
             "Это устройство не поддерживает NoteClean — выберите NoteClean в списке".to_string(),
         );
     }
-    let Some(service) = service_opt else {
-        return Err(format!("Не удалось получить GATT-сервисы: {last_err}"));
+    let Some((device, session, service)) = chosen else {
+        return Err(if last_is_gatt {
+            format!("Не удалось получить GATT-сервисы: {last_err}")
+        } else {
+            last_err
+        });
     };
 
+    // Порядок объявления: guard'ы срабатывают в обратном порядке —
+    // сначала service.Close(), затем session, затем device.Close().
+    let _device_guard = Cleanup(|| { let _ = device.Close(); });
+    let _session_guard = Cleanup(|| {
+        if let Some(s) = &session {
+            let _ = s.SetMaintainConnection(false);
+            let _ = s.Close();
+        }
+    });
     let _service_guard = Cleanup(|| { let _ = service.Close(); });
-    // Keep the session for MTU discovery without requesting background reconnection.
-    let session: Option<GattSession> = service.Session().ok();
-
-    let _session_guard = Cleanup(|| { if let Some(s) = &session { let _ = s.Close(); } });
     let get_char = |uuid: GUID| -> Result<GattCharacteristic, String> {
         // Как и сервис, характеристики перечисляем без фильтра по UUID:
         // Find By Type Value с ненайденным UUID — тот же 0x80070016.
