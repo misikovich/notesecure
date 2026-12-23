@@ -1425,7 +1425,7 @@
   App.renameProfile = function (id, name) {
     var p = profileById(id);
     if (!p) return Promise.reject(new Error('Профиль не найден.'));
-    var nm = String(name == null ? '' : name).trim().slice(0, 40);
+    var nm = String(name == null ? '' : name).trim();
     if (!nm) return Promise.reject(new Error('Введите название профиля.'));
     if (App.profiles.some(function (x) { return x.id !== id && x.name === nm; })) {
       return Promise.reject(new Error('Профиль с таким именем уже существует.'));
@@ -1443,7 +1443,7 @@
     if (!p) return null;
     var body = document.createElement('div');
     body.innerHTML =
-      '<label>Название профиля<input id="rn-name" maxlength="40" placeholder="Например: Работа" autocomplete="off"></label>' +
+      '<label>Название профиля<input id="rn-name" placeholder="Например: Работа" autocomplete="off"></label>' +
       '<div id="rn-err" class="err hidden"></div>';
     var input = body.querySelector('#rn-name');
     input.value = p.name;
@@ -1661,7 +1661,7 @@
     var body = document.createElement('div');
     body.innerHTML =
       '<p class="muted small">Отдельное хранилище со своим паролем.</p>' +
-      '<label>Название профиля<input id="np-name" maxlength="40" placeholder="Например: Работа"></label>' +
+      '<label>Название профиля<input id="np-name" placeholder="Например: Работа"></label>' +
       '<div id="np-err" class="err hidden"></div>';
     App.modal({
       title: 'Новый профиль',

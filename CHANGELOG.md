@@ -1,5 +1,36 @@
 # Changelog
 
+## Unreleased
+
+- **No text or table volume limits.** Removed length caps and truncation for
+  note titles/bodies/tags/folders, attachments names, sheet cells, chain
+  titles, descriptions, comments and step count, graph node
+  labels/descriptions, web names and profile names. Tables are no longer
+  capped at 500 rows × 26 columns: adding/removing rows and columns, formulas
+  (columns beyond Z, rows beyond 500), `.xlsx`/`.xls`/CSV/HTML import,
+  `.ncdata` and sync keep every cell. The 512-style palette and 50000
+  styled-cell limits are gone, and encrypted `.xlsx` decryption no longer
+  rejects sheets over 512 MB. `.ncdata` no longer truncates fields, drops
+  extra tags or rejects files by record/chain-step counts, and the 64 MiB
+  export/import limit is gone. Profile transfer no longer has a 16 MiB cap
+  or a 65534-part cap (the vault is sent in as many parts and frames as
+  needed, frames are built one part at a time). Remote records no longer
+  have an 8 MiB limit, and DOCX inflate has no 64 MiB output cap.
+- **Photos keep their original size and format.** Inserting a photo into a
+  note no longer downscales it above 4096 px or recompresses it to JPEG when
+  its data URL is over 2 MB; the original file bytes are stored.
+- **Sync of large records between updated devices.** New handshakes
+  advertise an extra `big` flag after signing (old peers ignore it); a
+  message that would need more than 65535 frames is split into encrypted
+  `part` messages and reassembled on the other side. Old peers keep the
+  previous per-message frame limit.
+- The note metadata line no longer shows the internal record version
+  number (the character counter stays).
+- Structural limits remain: handshake and profile header messages must fit
+  into a single 1.2.x message (65535 frames), DOCX export is ZIP32 (<4 GB),
+  BLE frames stay within the GATT payload, passwords are still at least 8
+  characters, and natural memory/JS/DOM limits apply.
+
 ## 2.10.0
 
 - **Windows → Android sync no longer gets stuck on a stale Windows GATT

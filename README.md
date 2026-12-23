@@ -184,7 +184,7 @@ your browser if Android asks. 2.10.0 installs in place over 2.9.1, 2.9.0, 2.8.0,
 - **Chains** — several independent chains of steps with statuses, comments
   and links to notes/nodes.
 - **`.ncdata` export/import** of selected sections (notes, tables, chains,
-  webs) as plain JSON. Both export and import accept up to 64 MiB per file.
+  webs) as plain JSON, without a file-size limit.
 - **Haptic feedback** on Android (Settings → Haptic feedback).
 - **Custom spell-check dictionary** (Russian/English youth and internet words).
 

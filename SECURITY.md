@@ -55,6 +55,25 @@ If you lose the password, you lose the data. There is no recovery by design.
 4. Nothing runs in the background. Sync starts only when the user presses the
    button.
 
+## Size and protocol limits
+
+NoteClean does not impose app-level limits on note, table, chain or web
+text, record counts, `.ncdata` size or sync record size between updated
+devices. The remaining limits are structural or physical:
+
+- A sync handshake and the profile-transfer header must each fit into one
+  framed message (at most 65535 frames of the BLE payload): this is the
+  1.2.x wire format. Vault records themselves are split into `part`
+  messages, and a profile into unlimited parts, when both peers advertise
+  `big` (older peers keep the single-message frame limit).
+- DOCX export uses ZIP32 (and CFB v3 for password-protected files), so the
+  archive must stay below 4 GB; the document is also built in memory.
+- A sheet is stored and rendered as a dense grid, so its practical size is
+  bounded by device memory and the DOM/WebView, not by a fixed row/column
+  count.
+- BLE frames must fit the negotiated GATT payload, passwords are at least 8
+  characters, and Argon2id needs 64 MiB of memory (PBKDF2 is the fallback).
+
 ## Platform hardening
 
 **Windows**

@@ -328,7 +328,7 @@
     meta.replaceChildren();
     var main = document.createElement('span');
     main.textContent = 'Изменено: ' + new Date(n.ts || n.created).toLocaleString(NC.i18n && NC.i18n.lang === 'en' ? 'en-GB' : 'ru-RU') +
-      ' · версия ' + (n.v || 1) + (n.conf ? ' · копия при конфликте' : '');
+      (n.conf ? ' · копия при конфликте' : '');
     var chars = document.createElement('span');
     chars.className = 'note-chars';
     var lab = document.createElement('span');
@@ -433,7 +433,7 @@
    * Картинка в textarea вставляется коротким токеном `![](nc-att:ID)`
    * (старые заметки с `![имя · mime](nc-att:ID)` нормализуются при открытии),
    * а имя, mime и само изображение (base64) сохраняются в n.att[ID] = {n, m, d}.
-   *_LIMIT: сторона > 4096 px или dataURL > 2 МБ → сжатие canvas → JPEG 0.85–0.5.
+   * Изображение хранится в исходном виде, без уменьшения и пережатия.
    * Внешние URL не грузятся — только data: и nc-att: (без сети). */
   function pickImage() {
     $('note-img-file').value = '';
@@ -450,27 +450,8 @@
         /* короткий id (6 символов base36): токен в теле `![](nc-att:ID)`
          * занимает ~140 px — ровно под компактный чип-превью, без пустоты */
         var attId = 'i' + Math.floor(Math.random() * 2176782336).toString(36);
-        var mime = file.type || 'image/jpeg';
-        var dataB64 = dataUrl.split(',')[1];
-        var needResize = (img.width > 4096 || img.height > 4096 || dataUrl.length > 2 * 1024 * 1024);
-        var finalData = dataB64;
-        var finalMime = mime;
-        if (needResize) {
-          var canvas = document.createElement('canvas');
-          var scale = Math.min(4096 / img.width, 4096 / img.height);
-          if (scale < 1) {
-            canvas.width = Math.round(img.width * scale);
-            canvas.height = Math.round(img.height * scale);
-          } else {
-            canvas.width = img.width; canvas.height = img.height;
-          }
-          var ctx = canvas.getContext('2d');
-          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-          var quality = dataUrl.length > 2 * 1024 * 1024 ? 0.5 : 0.85;
-          var jpeg = canvas.toDataURL('image/jpeg', quality);
-          finalData = jpeg.split(',')[1];
-          finalMime = 'image/jpeg';
-        }
+        var finalMime = file.type || 'image/jpeg';
+        var finalData = dataUrl.slice(dataUrl.indexOf(',') + 1);
         /* Сначала фиксируем несохранённый набор (таймер автосохранения):
          * иначе его commit пройдёт по старому телу и вычистит только что
          * добавленное вложение как «осиротевшее». */

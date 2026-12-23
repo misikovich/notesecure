@@ -22,9 +22,6 @@
   var U = NC.util;
   var $ = App.$;
 
-  // JSON, импорт в память и base64 в нативном мосте требуют нескольких копий файла.
-  var MAX_FILE = 64 * 1024 * 1024;
-  var TOO_LARGE = 'Размер файла превышает 64 МБ. Экспортируйте разделы по отдельности.';
   var KINDS = [
     { key: 'notes', title: 'Заметки (включая архив)' },
     { key: 'sheets', title: 'Таблицы' },
@@ -111,9 +108,7 @@
       data.profile = App.profileName ? App.profileName() : '';
       var name = 'NoteClean-data-' + stamp() + '.ncdata';
       var json = JSON.stringify(data);
-      if (json.length > MAX_FILE) throw new Error(TOO_LARGE);
       var bytes = U.utf8(json);
-      if (bytes.length > MAX_FILE) throw new Error(TOO_LARGE);
       var where = await App.downloadExport(name, bytes, 'application/json;charset=utf-8');
       if (App.store !== store) return false;
       var place = where === 'android' ? 'в папку Download/NoteClean.' : 'в папку data/exports.';
@@ -407,15 +402,10 @@
 
   function importFile(file) {
     if (!App.store || !file) return Promise.resolve(null);
-    if (typeof file.size === 'number' && file.size > MAX_FILE) {
-      setMsg(TOO_LARGE);
-      App.toast('Импорт не удался: ' + TOO_LARGE, 'err');
-      return Promise.resolve(null);
-    }
     var store = App.store;
     return App.readFile(file).then(function (bytes) {
       if (store !== App.store) return null;
-      if (!bytes || bytes.length > MAX_FILE) throw new Error(TOO_LARGE);
+      if (!bytes) throw new Error('Не удалось прочитать файл');
       /* Excel/ODS/CSV сюда не импортируются: это не .ncdata, а таблица —
        * подсказываем, где её импортировать, вместо «не в кодировке UTF-8» */
       if (looksLikeTable(bytes, file.name)) {

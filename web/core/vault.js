@@ -173,7 +173,6 @@
    * force=true — принять при РАВНОЙ версии (разрешение конфликта: победитель
    * имеет ту же версию, но другое содержимое). */
   var REMOTE_TYPES = { note: 1, node: 1, edge: 1, chain: 1, sheet: 1, setting: 1 };
-  var REMOTE_MAX_BYTES = 8 * 1024 * 1024;
   function validRemote(obj) {
     if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return false;
     if (typeof obj.id !== 'string' || !/^[A-Za-z0-9:_~-]{1,120}$/.test(obj.id)) return false;
@@ -182,7 +181,6 @@
     if (typeof v !== 'number' || !isFinite(v) || Math.floor(v) !== v || v < 0 || v > 0x7fffffff) return false;
     if (obj.d != null && (typeof obj.d !== 'string' || obj.d.length > 80)) return false;
     if (obj.ts != null && (typeof obj.ts !== 'number' || !isFinite(obj.ts))) return false;
-    try { if (JSON.stringify(obj).length > REMOTE_MAX_BYTES) return false; } catch (e) { return false; }
     return true;
   }
   Vault.validRemote = validRemote;

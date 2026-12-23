@@ -401,14 +401,14 @@ test('ncdata reports success only after the native write succeeds', async ({ pag
   expect(result.failed).toContain('disk full');
 });
 
-test('ncdata round-trips over 32 MiB and checks the UTF-8 byte limit in both directions', async ({ page }) => {
+test('ncdata round-trips files over 64 MiB without a size limit', async ({ page }) => {
   await openVault(page);
   const result = await page.evaluate(async () => {
     // Keep the real JSON and FileReader path, bypass the dev localStorage quota.
     App.save = async () => {};
     App.logAction = () => {};
     const n = App.store.createNote({ title: 'Large' });
-    const size = 33 * 1024 * 1024;
+    const size = 65 * 1024 * 1024;
     App.store.updateNote(n.id, { att: { pic: { d: 'A'.repeat(size) } } });
     let file, writes = 0;
     App.downloadExport = (name, bytes) => {
@@ -419,18 +419,19 @@ test('ncdata round-trips over 32 MiB and checks the UTF-8 byte limit in both dir
     await App.exportDataSelected();
     const imported = await App.importDataFile(file);
     const copy = App.store.listNotes().find(note => note.id !== n.id);
-    const length = copy.att.pic.d.length;
-    App.store.exportData = () => ({ notes: [{ body: 'я'.repeat(32 * 1024 * 1024) }] });
+    const length = copy ? copy.att.pic.d.length : -1;
+    // Кириллица: 33M символов = 66 МБ в UTF-8 (прежний предел 64 МБ по байтам).
+    App.store.exportData = () => ({ notes: [{ title: 'Длинный', body: 'я'.repeat(33 * 1024 * 1024) }] });
     await App.exportDataSelected();
-    const error = document.querySelector('#dx-msg').textContent;
-    await App.importDataFile({ size: 64 * 1024 * 1024 + 1 });
-    return { writes, imported: imported.notes, length, error, message: document.querySelector('#dx-msg').textContent };
+    const cyrImport = await App.importDataFile(file);
+    const cyr = App.store.listNotes().find(note => note.title === 'Длинный');
+    return { writes, imported: imported.notes, length, cyrImport: cyrImport.notes, cyrLen: cyr ? cyr.body.length : -1 };
   });
-  expect(result.writes).toBe(1);
+  expect(result.writes).toBe(2);
   expect(result.imported).toBe(1);
-  expect(result.length).toBe(33 * 1024 * 1024);
-  expect(result.error).toContain('64 МБ');
-  expect(result.message).toContain('64 МБ');
+  expect(result.length).toBe(65 * 1024 * 1024);
+  expect(result.cyrImport).toBe(1);
+  expect(result.cyrLen).toBe(33 * 1024 * 1024);
 });
 
 test('ncdata picker exports only the ticked notes, tables, chains and webs', async ({ page }) => {
@@ -579,16 +580,18 @@ test('notes: an inserted photo is shown as an inline chip in the editor and remo
   await expect.poll(() => page.evaluate(() => Object.keys(App.store.listNotes()[0].att || {}).length)).toBe(0);
 });
 
-test('note shows a live character count in the text metadata', async ({ page }) => {
+test('note shows a live character count and no version number in the metadata', async ({ page }) => {
   await openVault(page);
   await page.click('#btn-new-note');
   await page.fill('#note-title', 'Счётчик');
   await page.fill('#note-body', 'Привет, мир!');
   await expect(page.locator('#note-chars')).toHaveText('12');
   await expect(page.locator('#note-meta')).toContainText('Символов: 12');
+  await expect(page.locator('#note-meta')).not.toContainText('версия');
   await page.fill('#note-body', 'Привет, мир! 😀');
   await expect(page.locator('#note-chars')).toHaveText('14');
   await page.evaluate(() => NC.i18n.apply('en'));
   await expect(page.locator('#note-meta')).toContainText('Characters: 14');
+  await expect(page.locator('#note-meta')).not.toContainText('version');
   await page.evaluate(() => NC.i18n.apply('ru'));
 });

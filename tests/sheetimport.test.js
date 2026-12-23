@@ -238,7 +238,6 @@ test('xlsx: deflate, sharedStrings, rich text, rPh ignored, inlineStr, bool, err
   });
 
   const res = await SI.parseBuffer(xlsx, 'budget.xlsx');
-  assert.equal(res.truncated, false);
   assert.equal(res.sheets.length, 1);
   const sh = res.sheets[0];
   assert.equal(sh.title, 'budget — Отчёт');
@@ -299,18 +298,23 @@ test('xlsx: stored zip, zip64, date1904, namespaced XML, shared formulas, multi-
   }
 });
 
-test('xlsx: oversized grid sets truncated flag and clamps to 500x26', async () => {
+test('xlsx: imports columns beyond Z and rows beyond 500 without truncation', async () => {
   const xlsx = buildZip({
     'xl/worksheets/sheet1.xml': `<worksheet><sheetData>
-      <row r="1"><c r="A1"><v>1</v></c><c r="AA1"><v>99</v></c></row>
+      <row r="1"><c r="A1"><v>1</v></c><c r="AA1"><v>99</v></c><c r="AB1"><f>SUM(A1:AA1)</f><v>100</v></c></row>
       <row r="501"><c r="A501"><v>100</v></c></row>
+      <row r="1000"><c r="ZZ1000"><v>7</v></c></row>
     </sheetData></worksheet>`
   });
   const res = await SI.parseBuffer(xlsx, 'big.xlsx');
-  assert.equal(res.truncated, true);
-  assert.equal(res.sheets[0].rows, 1);
-  assert.equal(res.sheets[0].cols, 1);
-  assert.equal(res.sheets[0].data[0][0], '1');
+  const sh = res.sheets[0];
+  assert.equal(sh.rows, 1000);
+  assert.equal(sh.cols, 702);
+  assert.equal(sh.data[0][0], '1');
+  assert.equal(sh.data[0][26], '99');
+  assert.equal(sh.data[0][27], '=SUM(A1:AA1)');
+  assert.equal(sh.data[500][0], '100');
+  assert.equal(sh.data[999][701], '7');
 });
 
 test('xlsx: error cases (corrupt zip, no sheets, empty sheet, encrypted OLE xlsx)', async () => {

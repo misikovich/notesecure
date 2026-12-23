@@ -17,20 +17,17 @@
  *     поставщиком пароля); неверный пароль → 'wrong-password', редкие
  *     неподдерживаемые схемы (Extensible, XOR) → 'encrypted-old'.
  *
- * Лимиты сетки NoteClean: 500 строк × 26 столбцов (A..Z). Лишние ячейки
- * аккуратно обрезаются с флагом truncated: true. */
+ * Размер сетки NoteClean не ограничен: импортируются все строки и столбцы
+ * листа (столбцы нумеруются A..Z, AA.. и далее). */
 (function (global) {
   'use strict';
   var NC = global.NC || (global.NC = {});
-
-  var MAX_ROWS = 500;
-  var MAX_COLS = 26;
 
   var ALLOWED_FUNCS = {
     SUM: 1, AVERAGE: 1, AVG: 1, MIN: 1, MAX: 1, COUNT: 1, PRODUCT: 1,
     ROUND: 1, ABS: 1, SQRT: 1, INT: 1, MOD: 1, POWER: 1, IF: 1
   };
-  var RE_CELL_REF = /^(\$?)([A-Za-z]{1,3})(\$?)(\d{1,5})$/;
+  var RE_CELL_REF = /^(\$?)([A-Za-z]+)(\$?)(\d+)$/;
   var RE_GENERIC_SHEET = /^(sheet|лист|таблица|table)\s*\d*$/i;
   var ERR_CODES = {
     0x00: '#NULL!', 0x07: '#DIV/0!', 0x0F: '#VALUE!',
@@ -260,7 +257,7 @@
       }
       var prev = i > 0 ? src.charAt(i - 1) : '';
       if ((ch === '$' || /[A-Za-z]/.test(ch)) && !/[A-Za-z0-9_]/.test(prev)) {
-        var m = /^(\$?)([A-Za-z]{1,3})(\$?)(\d{1,5})/.exec(src.slice(i));
+        var m = /^(\$?)([A-Za-z]+)(\$?)(\d+)/.exec(src.slice(i));
         if (m) {
           var after = src.charAt(i + m[0].length);
           if (!/[A-Za-z0-9_(]/.test(after)) {
@@ -303,7 +300,7 @@
         continue;
       }
       if (ch === '$' || /[A-Za-z_]/.test(ch)) {
-        var idm = /^(\$?[A-Za-z]{1,3}\$?\d{1,5}|[A-Za-z_][A-Za-z0-9_]*)/.exec(src.slice(i));
+        var idm = /^(\$?[A-Za-z]+\$?\d+|[A-Za-z_][A-Za-z0-9_]*)/.exec(src.slice(i));
         if (!idm) return false;
         var tok = idm[0];
         var nextPos = i + tok.length;
@@ -313,7 +310,7 @@
         } else {
           var rc = parseRef(tok);
           if (rc) {
-            if (rc.r < 0 || rc.r >= MAX_ROWS || rc.c < 0 || rc.c >= MAX_COLS) return false;
+            if (rc.r < 0 || rc.c < 0) return false;
           } else {
             var up = tok.toUpperCase();
             if (up !== 'TRUE' && up !== 'FALSE') return false;
@@ -437,13 +434,12 @@
   /* ==================== сборщик сетки ==================== */
   function createGridCollector() {
     var rows = [];
-    var maxR = -1, maxC = -1, truncated = false;
+    var maxR = -1, maxC = -1;
     return {
       set: function (r, c, val) {
         if (r < 0 || c < 0) return;
         var s = sanitizeCell(val);
         if (s === '') return;
-        if (r >= MAX_ROWS || c >= MAX_COLS) { truncated = true; return; }
         if (!rows[r]) rows[r] = [];
         rows[r][c] = s;
         if (r > maxR) maxR = r;
@@ -452,7 +448,6 @@
       /* учесть габарит ячейки без значения (например, пустая ячейка с заливкой) */
       touch: function (r, c) {
         if (r < 0 || c < 0) return;
-        if (r >= MAX_ROWS || c >= MAX_COLS) { truncated = true; return; }
         if (r > maxR) maxR = r;
         if (c > maxC) maxC = c;
       },
@@ -466,9 +461,8 @@
           for (var c = 0; c < cCount; c++) out[c] = (src && src[c] != null) ? src[c] : '';
           data[r] = out;
         }
-        return { name: name || '', rows: rCount, cols: cCount, data: data, truncated: truncated };
-      },
-      hasTruncated: function () { return truncated; }
+        return { name: name || '', rows: rCount, cols: cCount, data: data };
+      }
     };
   }
 
@@ -788,7 +782,7 @@
     sheet.rowHeights = rowH;
     if (!palette || !palette.length || !styleCells) return;
     var out = {}, keys = Object.keys(styleCells), n = 0, used = {};
-    for (var i = 0; i < keys.length && n < 50000; i++) {
+    for (var i = 0; i < keys.length; i++) {
       var m = /^(\d+),(\d+)$/.exec(keys[i]);
       if (!m) continue;
       r = parseInt(m[1], 10); c = parseInt(m[2], 10);
@@ -827,7 +821,6 @@
     function styleAt(r, c, st) {
       if (st == null || st < 0) return;
       if (r < 0 || c < 0) return;
-      if (r >= MAX_ROWS || c >= MAX_COLS) { grid.touch(r, c); return; }
       styleCells[r + ',' + c] = st;
       grid.touch(r, c);
     }
@@ -922,7 +915,7 @@
           var rn = attrs.r !== undefined ? parseInt(attrs.r, 10) : NaN;
           curRow = isFinite(rn) && rn > 0 ? rn - 1 : curRow + 1;
           curCol = -1;
-          if (attrs.ht !== undefined && curRow >= 0 && curRow < MAX_ROWS) {
+          if (attrs.ht !== undefined && curRow >= 0) {
             var ht = parseFloat(attrs.ht);
             if (isFinite(ht) && ht > 0) rowTmp[curRow] = Math.round(ht * 96 / 72);
           }
@@ -996,7 +989,7 @@
       }
       finishSheetStyle(sheet, colTmp, rowTmp, defColPx, defRowPx, styleCells, palette);
     }
-    return { sheet: sheet, truncated: grid.hasTruncated() };
+    return { sheet: sheet };
   }
 
   function parseXlsx(bytes) {
@@ -1081,21 +1074,19 @@
           var sharedStrings = parseSharedStrings(meta[0]);
           var styleInfo = parseStyles(meta[1], parseTheme(meta[2]));
           var sheets = [];
-          var anyTruncated = false;
           var seq = Promise.resolve();
           sheetDefs.forEach(function (def) {
             seq = seq.then(function () {
               return readZipText(bytes, lookup, def.path).then(function (wsXml) {
                 if (!wsXml) return;
                 var parsed = parseWorksheetXml(wsXml, sharedStrings, styleInfo, date1904, def.name);
-                if (parsed.truncated) anyTruncated = true;
                 if (parsed.sheet) sheets.push(parsed.sheet);
               });
             });
           });
           return seq.then(function () {
             if (!sheets.length) throw new Error('sheet-empty');
-            return { sheets: sheets, truncated: anyTruncated };
+            return { sheets: sheets };
           });
         });
       });
@@ -1444,7 +1435,6 @@
     }
 
     var sheets = [];
-    var anyTruncated = false;
 
     boundsheets.forEach(function (bs) {
       if (bs.offset + 4 > wb.length) return;
@@ -1452,7 +1442,6 @@
       var colTmp = {}, rowTmp = {}, styleCells = {};
       function styleCell(r, c, xfIdx) {
         if (r < 0 || c < 0) return;
-        if (r >= MAX_ROWS || c >= MAX_COLS) { grid.touch(r, c); return; }
         if (xfIdx < 0 || xfIdx >= xlsStyleInfo.xfPalette.length) return;
         var st = xlsStyleInfo.xfPalette[xfIdx];
         if (st < 0) return;
@@ -1476,13 +1465,13 @@
           var cf = u16(rdata, 0), cl = u16(rdata, 2), cdx = u16(rdata, 4), cgr = u16(rdata, 8);
           if (!(cgr & 1) && cdx > 0) {
             var cpx = Math.round(cdx / 256 * 7 + 5);
-            for (var cc = cf; cc <= cl && cc < MAX_COLS; cc++) if (cc >= 0) colTmp[cc] = cpx;
+            for (var cc = cf; cc <= cl; cc++) if (cc >= 0) colTmp[cc] = cpx;
           }
           continue;
         }
         if (rid === 0x0208 && rlen >= 8) { /* ROW: высота строки в twips (1/20 pt) */
           var rrw = u16(rdata, 0), rht = u16(rdata, 6);
-          if (rrw < MAX_ROWS && rht > 0) rowTmp[rrw] = Math.round(rht / 15);
+          if (rht > 0) rowTmp[rrw] = Math.round(rht / 15);
           continue;
         }
         if (rid === 0x0207 && pendingFormula) {
@@ -1539,7 +1528,6 @@
           }
         }
       }
-      if (grid.hasTruncated()) anyTruncated = true;
       var sh = grid.finish(bs.name);
       if (sh) {
         for (var ck in colTmp) if (colTmp[ck]) colTmp[ck] = Math.max(8, Math.min(1600, colTmp[ck]));
@@ -1552,12 +1540,12 @@
     });
 
     if (!sheets.length) throw new Error('sheet-empty');
-    return { sheets: sheets, truncated: anyTruncated };
+    return { sheets: sheets };
   }
 
   /* ==================== SpreadsheetML 2003 XML и HTML-таблица (.xls) ==================== */
   function parseSpreadsheetMl(text) {
-    var sheets = [], anyTruncated = false;
+    var sheets = [];
     var grid = null, wsName = '';
     var rowIdx = -1, colIdx = -1;
     var inCell = false, inData = false, dataType = '', cellBuf = '', cellR = 0, cellC = 0;
@@ -1609,7 +1597,6 @@
         } else if (lt === 'cell') {
           inCell = false; inData = false;
         } else if (lt === 'worksheet' && grid) {
-          if (grid.hasTruncated()) anyTruncated = true;
           var sh = grid.finish(wsName);
           if (sh) sheets.push(sh);
           grid = null;
@@ -1617,11 +1604,11 @@
       }
     });
     if (!sheets.length) throw new Error('sheet-empty');
-    return { sheets: sheets, truncated: anyTruncated };
+    return { sheets: sheets };
   }
 
   function parseHtmlTable(text) {
-    var sheets = [], anyTruncated = false;
+    var sheets = [];
     var tableRe = /<table\b[^>]*>([\s\S]*?)<\/table\s*>/gi;
     var tm, idx = 0;
     while ((tm = tableRe.exec(text))) {
@@ -1638,18 +1625,17 @@
             .replace(/<[^>]+>/g, '');
           var val = sanitizeCell(decodeXmlEntities(raw)).trim();
           var spanM = /\bcolspan\s*=\s*(?:"(\d+)"|'(\d+)'|(\d+))/i.exec(cm[2]);
-          var span = spanM ? Math.min(MAX_COLS, Math.max(1, parseInt(spanM[1] || spanM[2] || spanM[3], 10))) : 1;
+          var span = spanM ? Math.max(1, parseInt(spanM[1] || spanM[2] || spanM[3], 10)) : 1;
           grid.set(r, c, val);
           c += span;
         }
         r++;
       }
-      if (grid.hasTruncated()) anyTruncated = true;
       var sh = grid.finish(idx === 1 ? '' : 'Sheet' + idx);
       if (sh) sheets.push(sh);
     }
     if (!sheets.length) throw new Error('sheet-empty');
-    return { sheets: sheets, truncated: anyTruncated };
+    return { sheets: sheets };
   }
 
   /* ==================== шифрованный .xlsx: ECMA-376 Agile Encryption ==================== */
@@ -1901,7 +1887,7 @@
         var secret = secretAll.slice(0, Math.max(16, dataKeyBits >> 3));
         var sizeLo = u32(pkg, 0), sizeHi = u32(pkg, 4);
         var total = sizeHi * 4294967296 + sizeLo;
-        if (!(total > 0) || total > 512 * 1024 * 1024) throw new Error('bad-decrypt');
+        if (!(total > 0)) throw new Error('bad-decrypt');
         var out = new Uint8Array(total);
         var outPos = 0, encPos = 8, segIdx = 0;
         function nextSeg() {
@@ -2014,7 +2000,7 @@
           if (!ok) throw new Error('wrong-password');
           var total = u32(pkg, 0) + u32(pkg, 4) * 4294967296;
           var encLen = pkg.length - 8;
-          if (!(total > 0) || total > 512 * 1024 * 1024 || encLen % 16 || encLen < total) throw new Error('bad-decrypt');
+          if (!(total > 0) || encLen % 16 || encLen < total) throw new Error('bad-decrypt');
           var dec = agileAes.decryptEcb(key, pkg.subarray(8));
           if (dec.length < total) throw new Error('bad-decrypt');
           return dec.slice(0, total);
@@ -2359,7 +2345,7 @@
 
     var sh = grid.finish('');
     if (!sh) throw new Error('sheet-empty');
-    return { sheets: [sh], truncated: grid.hasTruncated() };
+    return { sheets: [sh] };
   }
 
   /* ==================== определение формата и заголовки ==================== */
@@ -2426,8 +2412,7 @@
     else p = Promise.resolve().then(function () { return parseCsv(bytes, kind); });
     return p.then(function (res) {
       return {
-        sheets: assignTitles(res.sheets, fileName),
-        truncated: !!res.truncated
+        sheets: assignTitles(res.sheets, fileName)
       };
     });
   }
@@ -2475,13 +2460,12 @@
    * (файл пропускается без тоста об ошибке). */
   function importFiles(files, getPassword) {
     var list = Array.prototype.slice.call(files || []);
-    var created = [], errors = [], truncated = false;
+    var created = [], errors = [];
     var seq = Promise.resolve();
     var canAsk = typeof getPassword === 'function';
     list.forEach(function (file) {
       seq = seq.then(function () {
         function accept(res) {
-          if (res.truncated) truncated = true;
           if (!global.App || !global.App.store) return;
           res.sheets.forEach(function (sh) {
             created.push(global.App.store.createSheet({
@@ -2520,7 +2504,7 @@
       });
     });
     return seq.then(function () {
-      return { sheets: created, truncated: truncated, errors: errors };
+      return { sheets: created, errors: errors };
     });
   }
 
@@ -2544,8 +2528,6 @@
     parseXlsx: parseXlsx,
     parseXls: parseXls,
     parseCsv: parseCsv,
-    MAX_ROWS: MAX_ROWS,
-    MAX_COLS: MAX_COLS,
     _decryptOle: decryptOle
   };
 })(typeof globalThis !== 'undefined' ? globalThis : this);
