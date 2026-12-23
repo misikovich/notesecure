@@ -303,6 +303,7 @@
           <button id="sh-back" class="link ed-back"><svg class="btn-ico"><use href="#ico-back"/></svg>Таблицы</button>
           <div class="sheet-head">
             <input id="sheet-title" class="title-input" placeholder="Название таблицы">
+            <button id="sheet-export" class="icon-btn" type="button" title="Экспорт в Excel (.xlsx)" aria-label="Экспорт в Excel (.xlsx)"><svg class="btn-ico"><use href="#ico-upload"/></svg></button>
             <button id="sheet-del" class="icon-btn danger" type="button" title="Удалить таблицу" aria-label="Удалить таблицу"><svg class="btn-ico"><use href="#ico-trash"/></svg></button>
           </div>
           <div class="sheet-tools">
@@ -317,7 +318,7 @@
             </span>
           </div>
           <div class="tbl-wrap sheet-wrap" id="sheet-wrap"><div class="sheet-zoom-box" id="sheet-zoom-box"><div class="tbl-grid" id="sheet-grid"></div></div></div>
-          <p class="muted small" id="sheet-formula-hint" title="=A1+B1, =SUM, =AVERAGE, =MIN, =MAX, =COUNT, =PRODUCT, =ROUND, =ABS, =SQRT, =IF">Формулы как в Excel: =SUM(A1:A5)</p>
+          <p class="muted small" id="sheet-formula-hint" title="=A1+B1, =SUM, =IF, =VLOOKUP, =SUMIFS, =TEXT, =DATE, =Sheet2!A1">Формулы как в Excel: =SUM(A1:A5)</p>
         </div>
       </div>
     </section>
@@ -569,6 +570,7 @@
             <button id="ex-md" class="ghost">Markdown</button>
             <button id="ex-html" class="ghost">HTML</button>
             <button id="ex-docx" class="ghost">DOCX</button>
+            <button id="ex-xlsx" class="ghost" title="Таблицы в одну книгу Excel">XLSX</button>
           </div>
           <div id="ex-msg" class="muted small"></div>
         </div>
@@ -629,6 +631,9 @@
 <!-- ================= СКРИПТЫ ================= -->
 <script src="../vendor/argon2/argon2-bundled.min.js"></script>
 <script src="../core/util.js"></script>
+<script src="../core/numfmt.js"></script>
+<script src="../core/formula.js"></script>
+<script src="../core/zip.js"></script>
 <script src="../core/kdf.js"></script>
 <script src="../core/crypto.js"></script>
 <script src="../core/vault.js"></script>
@@ -645,6 +650,7 @@
 <script src="links.js"></script>
 <script src="graph.js"></script>
 <script src="sheetimport.js"></script>
+<script src="sheetexport.js"></script>
 <script src="sheets.js"></script>
 <script src="chains.js"></script>
 <script src="dataxfer.js"></script>

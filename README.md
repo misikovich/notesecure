@@ -83,6 +83,20 @@ your browser if Android asks. 2.11.0 installs in place over 2.10.0, 2.9.1, 2.9.0
 > refuses, export `vault.nce` in Settings → Backup and restore it after a
 > clean install.)
 
+## Excel tables, both ways
+
+- **Import and export `.xlsx`.** Tables → «Import from Excel» reads a workbook;
+  the export button above a table writes one with live formulas, number
+  formats, colours, borders, merged cells and sizes. You can set a password;
+  without one, anyone who has the file can open it.
+- **Formulas like in Excel.** About 190 functions, in English or Russian
+  (`SUMIFS` / `СУММЕСЛИМН`), and links between sheets such as `'Rates'!B2`.
+- **Copy a range in Excel and paste it into a table.** Undo reverts it.
+- **What doesn't carry over:** charts, pivot tables, conditional formatting,
+  data validation, comments, pictures and macros. A formula NoteClean can't
+  calculate becomes its last value, and you are told how many there were.
+  Formulas in old `.xls` files are imported as values.
+
 ## New in 2.11.0
 
 - **No volume limits on your data.** Note, chain, graph and table text,

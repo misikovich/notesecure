@@ -26,6 +26,7 @@ telemetry, crash reporting or auto-update.
 | Records (notes, nodes, edges, tables, settings) | AES-256-GCM, random 12-byte nonce, AAD = `NC.rec.v1 ‖ seq` |
 | Manifest frame | Encrypted list of `(id, seq, hash)` checked on open: a deleted, reordered or swapped record makes the file `CORRUPT` |
 | Sync session | ECDH P-256 → HKDF session keys, ECDSA P-256 device identities |
+| XLSX export with password | ECMA-376 Agile encryption (AES-256, SHA-512), opens in Excel 2010 and newer; without a password the file is plaintext |
 | DOCX export with password | ECMA-376 Agile encryption (AES-256, SHA-512), opens in Word |
 
 Overhead is 36 bytes per record. The plaintext header holds only the profile
@@ -66,6 +67,8 @@ devices. The remaining limits are structural or physical:
   1.2.x wire format. Vault records themselves are split into `part`
   messages, and a profile into unlimited parts, when both peers advertise
   `big` (older peers keep the single-message frame limit).
+- XLSX export uses ZIP32 too, and Excel's own limits apply (1,048,576 rows ×
+  16,384 columns, 32,767 characters per cell).
 - DOCX export uses ZIP32 (and CFB v3 for password-protected files), so the
   archive must stay below 4 GB; the document is also built in memory.
 - A sheet is stored and rendered as a dense grid, so its practical size is

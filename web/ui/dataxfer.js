@@ -22,12 +22,13 @@
   var U = NC.util;
   var $ = App.$;
 
-  var KINDS = [
+  var ALL_KINDS = [
     { key: 'notes', title: 'Заметки (включая архив)' },
     { key: 'sheets', title: 'Таблицы' },
     { key: 'chains', title: 'Цепочки' },
     { key: 'webs', title: 'Паутины (узлы и связи)' }
   ];
+  var KINDS = ALL_KINDS;
   var busy = false;
 
   function pad2(n) { return (n < 10 ? '0' : '') + n; }
@@ -214,6 +215,7 @@
    * opts: title, intro, okLabel — тексты окна;
    *       onPick(sel, msgEl) → Promise<boolean>|boolean — экспорт выбранного
    *         (true закрывает окно, false оставляет его открытым);
+   *       kinds — необязательно: только эти разделы (['sheets']);
    *       onNone() — необязательно: записей нет (по умолчанию сообщение
    *         в панель .ncdata). Возвращает true, если окно открыто. */
   function pickRecords(opts) {
@@ -221,6 +223,7 @@
     var store = App.store;
     if (!store) return false;
     var data = collect(store);
+    var KINDS = ALL_KINDS.filter(function (k) { return !opts.kinds || opts.kinds.indexOf(k.key) >= 0; });
     var total = 0;
     KINDS.forEach(function (k) { total += data[k.key].length; });
     if (!total) {

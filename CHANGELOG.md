@@ -1,5 +1,33 @@
 # Changelog
 
+## Unreleased
+
+- **Tables can be exported to Excel.** The export button above a table (and
+  `XLSX` in Settings → readable export) writes a real `.xlsx`: values, live
+  formulas with their last results, number and date formats, fonts, fills,
+  borders, alignment, merged cells, column widths and row heights. Sheets the
+  formulas refer to are put in the same file. A password is optional
+  (ECMA-376 Agile, AES-256); without one the file is not encrypted.
+- **About 190 Excel functions instead of 14.** Lookup (`VLOOKUP`, `XLOOKUP`,
+  `INDEX`/`MATCH`), conditional (`SUMIFS`, `COUNTIFS`, `IFERROR`), text, date,
+  statistical and financial functions, with Russian names (`СУММ`, `ВПР`, …),
+  Excel operator precedence and Excel error values.
+- **Formulas work across sheets.** `'Sheet name'!A1` links sheets of the same
+  imported workbook and other tables by name.
+- **Import keeps more of the workbook.** Number and date formats, merged cells,
+  borders, wrapping, strikethrough, line breaks and defined names. Shared
+  formulas no longer damage sheet names, and an empty fill in the file no
+  longer shifts the colours of all cells. A formula NoteClean cannot calculate
+  becomes its last value, and the import message says how many there were.
+- **Paste a range from Excel** into a cell: it fills the neighbouring cells and
+  can be undone. `Alt+Enter` adds a line break in wrapped or multi-line cells.
+- Not supported: charts, pivot tables, conditional formatting, data
+  validation, comments, pictures, macros, multi-cell array formulas and
+  structured table references. Formulas in old `.xls` files are still imported
+  as values. Border colours and dash styles are not kept.
+- The new table fields are additive: old vaults and `.ncdata` files open
+  unchanged.
+
 ## 2.11.0
 
 - **No text or table volume limits.** Removed length caps and truncation for

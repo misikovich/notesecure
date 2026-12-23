@@ -494,7 +494,12 @@
   /* ---- оформление таблицы из Excel (необязательные поля записи) ----
    * colWidths / rowHeights — массивы ширин столбцов и высот строк в px
    * (0 — размер по умолчанию); styles — палитра стилей ячеек
-   * { b, i, u, bg, c, fs, al }, cellStyles — карта "r,c" → индекс в styles.
+   * { b, i, u, st, bg, c, fs, al, va, wr, bd, nf }, cellStyles — карта "r,c" → индекс в styles.
+   * st — зачёркнутый, va — по вертикали, wr — перенос по словам, bd —
+   * рамка "верх-право-низ-лево" (толщина 0..3), nf — код формата Excel
+   * ('@' — текст: значение не считается числом или формулой).
+   * merges — объединённые ячейки [r0, c0, r1, c1]; xl — { book, name, no }:
+   * книга Excel, имя листа в ней (для ссылок =Лист2!A1) и его номер.
    * Старые записи этих полей не имеют — таблицы выглядят как раньше. */
   function sheetSizes(arr, n, min, max) {
     if (!Array.isArray(arr)) return null;
@@ -520,6 +525,11 @@
       if (typeof s.c === 'string' && /^#[0-9a-fA-F]{6}$/.test(s.c)) o.c = s.c.toLowerCase();
       if (typeof s.fs === 'number' && isFinite(s.fs) && s.fs >= 6 && s.fs <= 96) o.fs = Math.round(s.fs * 10) / 10;
       if (s.al === 'left' || s.al === 'center' || s.al === 'right') o.al = s.al;
+      if (s.st) o.st = 1;
+      if (s.wr) o.wr = 1;
+      if (s.va === 'top' || s.va === 'center') o.va = s.va;
+      if (typeof s.bd === 'string' && /^[0-3]{4}$/.test(s.bd) && s.bd !== '0000') o.bd = s.bd;
+      if (typeof s.nf === 'string' && s.nf && s.nf.length <= 255 && !/[\x00-\x1F]/.test(s.nf)) o.nf = s.nf;
       out.push(Object.keys(o).length ? o : null);
     }
     return out.length ? out : null;
@@ -537,8 +547,36 @@
     }
     return n ? out : null;
   }
+  /* объединения: внутри листа, больше одной ячейки, без пересечений */
+  function sheetMerges(arr, cols, rows) {
+    if (!Array.isArray(arr)) return null;
+    var out = [], byRow = {};
+    arr.forEach(function (m) {
+      if (!Array.isArray(m) || m.length !== 4) return;
+      for (var i = 0; i < 4; i++) if (typeof m[i] !== 'number' || m[i] < 0 || Math.floor(m[i]) !== m[i]) return;
+      var r0 = m[0], c0 = m[1], r1 = Math.min(m[2], rows - 1), c1 = Math.min(m[3], cols - 1);
+      if (r1 < r0 || c1 < c0 || (r0 === r1 && c0 === c1)) return;
+      var r;
+      for (r = r0; r <= r1; r++) if ((byRow[r] || []).some(function (p) { return p[0] <= c1 && p[1] >= c0; })) return;
+      for (r = r0; r <= r1; r++) (byRow[r] = byRow[r] || []).push([c0, c1]);
+      out.push([r0, c0, r1, c1]);
+    });
+    return out.length ? out : null;
+  }
   function sheetExtras(dst, src, cols, rows) {
     if (!src) return dst;
+    if (src.merges !== undefined) {
+      var mg = sheetMerges(src.merges, cols, rows);
+      if (mg) dst.merges = mg; else delete dst.merges;
+    }
+    if (src.xl !== undefined) {
+      var xl = src.xl;
+      if (xl && typeof xl.book === 'string' && xl.book && typeof xl.name === 'string' && xl.name) {
+        dst.xl = { book: xl.book, name: xl.name };
+        if (typeof xl.no === 'number' && xl.no >= 0) dst.xl.no = Math.floor(xl.no);
+      }
+      else delete dst.xl;
+    }
     if (src.colWidths !== undefined) {
       var cw = sheetSizes(src.colWidths, cols, 8, 1600);
       if (cw) dst.colWidths = cw; else delete dst.colWidths;
@@ -586,6 +624,20 @@
       });
   };
 
+  /* Лист, на который указывает имя в формуле таблицы from: сначала листы той
+   * же книги Excel, затем любая таблица с таким названием. */
+  Store.prototype.sheetByName = function (name, from) {
+    var key = String(name).trim().toLowerCase(), list = this.listSheets(), i, s;
+    if (from && from.xl) {
+      for (i = 0; i < list.length; i++) {
+        s = list[i];
+        if (s.xl && s.xl.book === from.xl.book && s.xl.name.toLowerCase() === key) return s;
+      }
+    }
+    for (i = 0; i < list.length; i++) if (String(list[i].title || '').trim().toLowerCase() === key) return list[i];
+    return null;
+  };
+
   Store.prototype.updateSheet = function (id, patch) {
     var s = this.getSheet(id);
     if (!s) return null;
@@ -597,8 +649,9 @@
         data: patch.data !== undefined ? patch.data : s.data
       });
       s.cols = g.cols; s.rows = g.rows; s.data = g.data;
+      if (s.merges && patch.merges === undefined) sheetExtras(s, { merges: s.merges }, s.cols, s.rows);
     }
-    if (patch.colWidths !== undefined || patch.rowHeights !== undefined || patch.styles !== undefined || patch.cellStyles !== undefined) {
+    if (patch.merges !== undefined || patch.colWidths !== undefined || patch.rowHeights !== undefined || patch.styles !== undefined || patch.cellStyles !== undefined) {
       sheetExtras(s, patch, s.cols, s.rows);
     }
     this.vault.put(s, this.deviceId);
@@ -805,6 +858,8 @@
         if (s.colWidths && s.colWidths.length) o.colWidths = s.colWidths.slice();
         if (s.rowHeights && s.rowHeights.length) o.rowHeights = s.rowHeights.slice();
         if (s.styles && s.cellStyles) { o.styles = s.styles; o.cellStyles = s.cellStyles; }
+        if (s.merges) o.merges = s.merges;
+        if (s.xl) o.xl = s.xl;
         return o;
       });
     }
@@ -946,6 +1001,7 @@
 
     /* --- таблицы --- */
     arr = payload.sheets || [];
+    var bookMap = Object.create(null);
     for (i = 0; i < arr.length; i++) {
       var ss = arr[i];
       if (!ss || typeof ss !== 'object' || Array.isArray(ss)) continue;
@@ -963,6 +1019,8 @@
         cols: g.cols, rows: g.rows, data: g.data, created: dxNum(ss.created, now) || now
       };
       sheetExtras(sheet, ss, g.cols, g.rows);
+      /* своя «книга» у каждого импорта: ссылки ведут на импортированные копии */
+      if (sheet.xl) sheet.xl.book = bookMap[sheet.xl.book] || (bookMap[sheet.xl.book] = freshId());
       vault.put(sheet, this.deviceId);
       res.sheets++;
     }
