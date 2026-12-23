@@ -18,7 +18,6 @@
   var U = NC.util;
   var $ = App.$;
   var TYPE_META = 3, TYPE_DATA = 4;
-  var MAX_VAULT = 16 * 1024 * 1024;
   var busy = false;
 
   function withTimeout(p, ms, msg) {
@@ -68,10 +67,11 @@
       sender = t;
       return NC.bridge.read(App.vaultFile()).then(function (bytes) {
         if (!bytes || !bytes.length) throw new Error('Файл хранилища не найден');
-        if (bytes.length > MAX_VAULT) throw new Error('Хранилище больше 16 МБ — передача недоступна');
         return U.sha256(bytes).then(function (hash) {
+          var cs = t.maxChunk || 180;
+          var parts = NC.sync.splitParts(bytes, cs);
           var metaObj = {
-            k: 'profile', v: 1, size: bytes.length,
+            k: 'profile', v: 1, size: bytes.length, parts: parts.length,
             sha: U.b64encode(hash), name: App.profileName()
           };
           /* профиль без пароля: новый (nopw) не передаёт никакого секрета —
@@ -80,10 +80,7 @@
             if (App.autoKey()) metaObj.auto = App.autoKey();
             else metaObj.nopw = true;
           }
-          var cs = t.maxChunk || 180;
           var meta = U.utf8(JSON.stringify(metaObj));
-          var frames = NC.sync.chunk(TYPE_META, 1, meta, cs)
-            .concat(NC.sync.chunk(TYPE_DATA, 2, bytes, cs));
           var def = new NC.sync.Deframer();
           var ack = new Promise(function (res, rej) {
             t.onFrame(function (f) {
@@ -97,8 +94,22 @@
               } catch (e) { rej(e); }
             });
           });
-          var chain = Promise.resolve();
-          frames.forEach(function (f) { chain = chain.then(function () { return t.send(f); }); });
+          /* кадры готовим по одной части, а не все сразу: профиль любого
+           * размера не обязан целиком помещаться в памяти кадров */
+          function sendFrames(frames) {
+            var p = Promise.resolve();
+            frames.forEach(function (f) { p = p.then(function () { return t.send(f); }); });
+            return p;
+          }
+          var chain = Promise.resolve().then(function () {
+            return sendFrames(NC.sync.chunk(TYPE_META, 1, meta, cs));
+          });
+          parts.forEach(function (part, idx) {
+            var msgId = NC.sync.profilePartMsgId(idx);
+            chain = chain.then(function () {
+              return sendFrames(NC.sync.chunk(TYPE_DATA, msgId, part, cs));
+            });
+          });
           return chain.then(function () {
             var closed = new Promise(function (_, reject) { t.onClose(reject); });
             return withTimeout(Promise.race([ack, closed]), 30000, 'Принимающее устройство не подтвердило приём');
@@ -140,6 +151,7 @@
     var cancelled = false, done = false, attemptNo = 0;
     var def = new NC.sync.Deframer();
     var meta = null;
+    var dataParts = [], dataGot = 0;
     var receiver, idle;
     function stopReceiver() {
       clearTimeout(idle);
@@ -186,6 +198,8 @@
       startBtn.disabled = true;
       allBtn.classList.add('hidden');
       meta = null;
+      dataParts = [];
+      dataGot = 0;
       def = new NC.sync.Deframer();
       status.className = 'pxfer-status';
       status.textContent = all
@@ -211,11 +225,21 @@
           var m;
           try { m = def.push(f); } catch (e) { finish('Ошибка кадра: ' + e.message, true); return; }
           if (!m) return;
+          /* каждое сообщение (заголовок и каждая часть) — отдельный Deframer:
+           * msgId частей могут повторяться после 65534 штук */
+          def = new NC.sync.Deframer();
           if (m.type === TYPE_META) {
             try {
               var o = JSON.parse(U.fromUtf8(m.bytes));
               if (o.k !== 'profile') throw new Error('Неизвестный тип передачи');
-              if (!(o.size > 0 && o.size <= MAX_VAULT)) throw new Error('Недопустимый размер профиля');
+              if (typeof o.size !== 'number' || !isFinite(o.size) || Math.floor(o.size) !== o.size || !(o.size > 0)) {
+                throw new Error('Недопустимый размер профиля');
+              }
+              var totalParts = o.parts === undefined ? 1 : o.parts;
+              if (typeof totalParts !== 'number' || !isFinite(totalParts) ||
+                  Math.floor(totalParts) !== totalParts || totalParts < 1) {
+                throw new Error('Недопустимый размер профиля');
+              }
               if (o.auto && (typeof o.auto !== 'string' || o.auto.length > 200)) {
                 throw new Error('Некорректный ключ профиля');
               }
@@ -223,28 +247,40 @@
                 throw new Error('Некорректный режим профиля');
               }
               meta = o;
+              meta.parts = totalParts;
+              dataParts = [];
+              dataGot = 0;
               status.textContent = 'Получение «' + (o.name || 'профиль') + '»…';
             } catch (e) { finish(e.message, true); return; }
           } else if (m.type === TYPE_DATA) {
             if (!meta) { finish('Данные без заголовка', true); return; }
-            if (m.bytes.length !== meta.size) { finish('Размер не совпал', true); return; }
+            dataParts.push(m.bytes);
+            dataGot += m.bytes.length;
+            if (dataParts.length > meta.parts || dataGot > meta.size) { finish('Размер не совпал', true); return; }
+            if (dataParts.length < meta.parts) { armIdle(); return; }
+            var payload = dataParts.length === 1 ? dataParts[0] : U.concat(dataParts);
+            if (payload.length !== meta.size) { finish('Размер не совпал', true); return; }
+            var curMeta = meta;
+            meta = null;
+            dataParts = [];
+            dataGot = 0;
             clearTimeout(idle);
             t.onClose(function () {}); // The complete payload is local. Finish the atomic import.
-            U.sha256(m.bytes).then(function (hash) {
-              if (U.b64encode(hash) !== meta.sha) throw new Error('Контрольная сумма не совпала');
+            U.sha256(payload).then(function (hash) {
+              if (U.b64encode(hash) !== curMeta.sha) throw new Error('Контрольная сумма не совпала');
               return NC.bridge.read(App.vaultFile()).then(function (exists) {
                 if (exists && exists.length) throw new Error('Профиль уже существует — приём отменён');
-                return NC.bridge.write(App.vaultFile(), m.bytes);
+                return NC.bridge.write(App.vaultFile(), payload);
               });
             }).then(function () {
               /* режим полученного профиля: старый auto-ключ, новый nopw-флаг
                * или обычный профиль с паролем (сбрасываем возможный старый флаг) */
-              if (meta.auto) return App.setAutoKey(meta.auto);
-              if (meta.nopw) return App.setNoPassword(true);
+              if (curMeta.auto) return App.setAutoKey(curMeta.auto);
+              if (curMeta.nopw) return App.setNoPassword(true);
               if (App.isPasswordless()) return App.setNoPassword(false);
             }).then(function () {
               /* подтверждение отправителю */
-              var ok = U.utf8(JSON.stringify({ k: 'profile-ok', size: meta.size }));
+              var ok = U.utf8(JSON.stringify({ k: 'profile-ok', size: curMeta.size }));
               var ackFrames = NC.sync.chunk(TYPE_META, 3, ok, t.maxChunk || 180);
               var chain = Promise.resolve();
               ackFrames.forEach(function (f) {
@@ -252,10 +288,10 @@
               });
               return chain;
             }).then(function () {
-              var noPw = !!(meta.auto || meta.nopw);
+              var noPw = !!(curMeta.auto || curMeta.nopw);
               finish(noPw
-                ? (meta.auto ? 'Профиль получен. Пароль не нужен — вход без пароля.'
-                             : 'Профиль получен. Пароль не задан — вход без пароля.')
+                ? (curMeta.auto ? 'Профиль получен. Пароль не нужен — вход без пароля.'
+                                 : 'Профиль получен. Пароль не задан — вход без пароля.')
                 : 'Профиль получен. Введите пароль от него.', false);
               App.toast(noPw ? 'Профиль получен — вход без пароля' : 'Профиль получен — введите пароль', 'ok');
               setTimeout(function () {

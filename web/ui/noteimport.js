@@ -74,13 +74,11 @@
       fixedLit = build(ll);
       fixedDist = build(dl);
     }
-    var MAX_INFLATE_BYTES = 64 * 1024 * 1024;
     var out = [];
     function block(lit, dist) {
       for (;;) {
         var sym = decode(lit);
         if (sym < 256) {
-          if (out.length >= MAX_INFLATE_BYTES) throw new Error('deflate: output too large');
           out.push(sym);
           continue;
         }
@@ -93,7 +91,6 @@
         var d = DIST_BASE[ds] + bits(DIST_EXTRA[ds]);
         var start = out.length - d;
         if (start < 0) throw new Error('deflate: bad back-reference');
-        if (out.length + len > MAX_INFLATE_BYTES) throw new Error('deflate: output too large');
         for (var k = 0; k < len; k++) out.push(out[start + k]);
       }
     }
@@ -107,7 +104,6 @@
         var slen = data[pos] | (data[pos + 1] << 8);
         pos += 4;
         if (pos + slen > data.length) throw new Error('deflate: stored data');
-        if (out.length + slen > MAX_INFLATE_BYTES) throw new Error('deflate: output too large');
         for (var i = 0; i < slen; i++) out.push(data[pos++]);
       } else if (type === 1) {
         fixed();

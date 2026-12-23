@@ -38,8 +38,12 @@
 
   var HDR = 8;
   var TYPE_HS = 1, TYPE_APP = 2;
-  var MAX_MSG = 128 * 1024 * 1024;
   var PUSH_BATCH = 50;
+  var FRAME_COUNT_MAX = 65535;
+  /* Большие сообщения (свыше 65535 кадров по u16-счётчику) новые версии
+   * режут на части 'part' с base64; возможность объявляется в handshake
+   * (поле big), старые собеседники его игнорируют. */
+  var PART_CAP_RAW = 8 * 1024 * 1024;
 
   /* ================= Кадрирование ================= */
 
@@ -56,7 +60,7 @@
 
   S.chunk = function (type, msgId, bytes, chunkSize) {
     var count = Math.max(1, Math.ceil(bytes.length / chunkSize));
-    if (count > 65535) throw C.err('TOO_BIG', 'Сообщение слишком большое');
+    if (count > FRAME_COUNT_MAX) throw C.err('TOO_BIG', 'Сообщение слишком большое');
     var frames = [], i;
     for (i = 0; i < count; i++) {
       var part = bytes.subarray(i * chunkSize, Math.min((i + 1) * chunkSize, bytes.length));
@@ -64,6 +68,22 @@
     }
     return frames;
   };
+
+  /* Разбить байты (например, vault.nce при передаче профиля) на части,
+   * каждая из которых помещается в одно сообщение кадрирования. */
+  S.splitParts = function (bytes, chunkSize) {
+    var cs = chunkSize || 180;
+    var cap = Math.max(1, cs * FRAME_COUNT_MAX);
+    var parts = [], i;
+    for (i = 0; i < bytes.length; i += cap) parts.push(bytes.subarray(i, Math.min(bytes.length, i + cap)));
+    if (!parts.length) parts.push(bytes.subarray(0, 0));
+    return parts;
+  };
+
+  /* msgId для частей профиля: 2..65535 (u16). Частей может быть сколько
+   * угодно — после 65534-й id повторяется, получатель к этому моменту уже
+   * собрал предыдущее сообщение и начинает Deframer заново. */
+  S.profilePartMsgId = function (idx) { return 2 + (idx % 65534); };
 
   function Deframer() {
     this.cur = null;
@@ -88,7 +108,6 @@
     this.cur.parts[idx] = payload;
     this.cur.got++;
     this.cur.len += payload.length;
-    if (this.cur.len > MAX_MSG) throw C.err('TOO_BIG', 'Переполнение сообщения');
     if (this.cur.got === this.cur.count) {
       var msg = U.concat(this.cur.parts);
       var t = this.cur.type;
@@ -141,6 +160,7 @@
     this.k = null;
     this.sas = null;
     this.peer = null;
+    this.peerBig = false;
     this.transcript = null;
     this._waitConfirm = null;
   }
@@ -160,6 +180,7 @@
       };
       return C.sign(self.ident, U.canonBytes(h1)).then(function (sig) {
         h1.sA = U.b64encode(sig);
+        h1.big = 1;
         self.h1 = h1;
         return JSON.stringify(h1);
       });
@@ -176,6 +197,7 @@
     return C.verify(U.b64decode(h1.iA), U.b64decode(h1.sA), U.canonBytes(h1base)).then(function (ok) {
       if (!ok) throw C.err('AUTH', 'Подпись h1 неверна');
       self.h1 = h1;
+      self.peerBig = !!h1.big;
       self.nA = U.b64decode(h1.nA);
       self.peer = { id: h1.iA, name: h1.nm || 'устройство', trusted: !!self.trusted[h1.iA] };
       self.state = 'h2';
@@ -193,7 +215,7 @@
           rA: U.b64encode(rh)
         };
         return C.sign(self.ident, U.canonBytes(h2base)).then(function (sig) {
-          var h2 = Object.assign({}, h2base, { sB: U.b64encode(sig) });
+          var h2 = Object.assign({}, h2base, { sB: U.b64encode(sig), big: 1 });
           self.h2 = h2;
           return self._derive(h1, h2);
         }).then(function () {
@@ -217,6 +239,7 @@
     }).then(function (ok) {
       if (!ok) throw C.err('AUTH', 'Подпись h2 неверна');
       self.peer = { id: h2.iB, name: h2.nm || 'устройство', trusted: !!self.trusted[h2.iB] };
+      self.peerBig = !!h2.big;
       return self._derive(self.h1, h2);
     }).then(function () {
       self.state = 'waitOk';
@@ -335,6 +358,8 @@
     this._done = null;
     this._sendQ = Promise.resolve(); /* очередь исходящих сообщений */
     this._rxQ = Promise.resolve();   /* FIFO-очередь обработки входящих */
+    this._inParts = Object.create(null); /* sid -> сборка больших сообщений */
+    this._partSeq = 0;
     /* счётчики завершения */
     this._expectedPushes = null; /* сколько записей ожидаем от пира (по его digest) */
     this._pushGot = 0;
@@ -360,9 +385,8 @@
     return p;
   };
 
-  Engine.prototype._sendNow = function (type, obj) {
+  Engine.prototype._emit = function (type, bytes) {
     var self = this;
-    var bytes = typeof obj === 'string' ? U.utf8(obj) : U.utf8(JSON.stringify(obj));
     var prep;
     if (type === TYPE_APP) {
       if (!this.session) return Promise.reject(C.err('PROTO', 'Сообщение до установления сессии'));
@@ -379,6 +403,32 @@
       frames.forEach(function (f) { chain = chain.then(function () { return self.o.transport.send(f); }); });
       return chain;
     });
+  };
+
+  Engine.prototype._sendNow = function (type, obj) {
+    var self = this;
+    var bytes = typeof obj === 'string' ? U.utf8(obj) : U.utf8(JSON.stringify(obj));
+    var cs = (this.o.transport && this.o.transport.maxChunk) || this.o.chunk || 400;
+    var cap = cs * FRAME_COUNT_MAX;
+    /* Сообщение, не влезающее в u16-счётчик кадров: режем на части 'part'
+     * (только если собеседник понимает big; старый протокол — как раньше). */
+    if (type === TYPE_APP && bytes.length + 64 > cap) {
+      if (!(this.hs && this.hs.peerBig)) return Promise.reject(C.err('TOO_BIG', 'Сообщение слишком большое'));
+      var rawLimit = Math.min(PART_CAP_RAW, Math.floor((cap - 4096) * 3 / 4));
+      if (rawLimit < 1) return Promise.reject(C.err('TOO_BIG', 'Сообщение слишком большое'));
+      var sid = U.id() + '-' + (++this._partSeq);
+      var n = Math.ceil(bytes.length / rawLimit);
+      var chain = Promise.resolve();
+      for (var i = 0; i < n; i++) {
+        (function (idx) {
+          var piece = bytes.subarray(idx * rawLimit, Math.min(bytes.length, (idx + 1) * rawLimit));
+          var partObj = { k: 'part', sid: sid, i: idx, n: n, b: U.b64encode(piece) };
+          chain = chain.then(function () { return self._emit(TYPE_APP, U.utf8(JSON.stringify(partObj))); });
+        })(i);
+      }
+      return chain;
+    }
+    return this._emit(type, bytes);
   };
 
   Engine.prototype.onFrame = function (frame) {
@@ -455,6 +505,26 @@
     var self = this;
     var v = this.o.vault;
     switch (m.k) {
+      case 'part': {
+        if (typeof m.sid !== 'string' || !m.sid || m.sid.length > 200 || typeof m.b !== 'string' ||
+            typeof m.i !== 'number' || typeof m.n !== 'number' ||
+            !isFinite(m.i) || !isFinite(m.n) || Math.floor(m.i) !== m.i || Math.floor(m.n) !== m.n ||
+            m.n < 1 || m.i < 0 || m.i >= m.n) {
+          throw C.err('PROTO', 'Плохая часть сообщения');
+        }
+        var st = this._inParts[m.sid];
+        if (!st) { st = this._inParts[m.sid] = { n: m.n, got: 0, parts: new Array(m.n) }; }
+        if (st.n !== m.n || st.parts[m.i] !== undefined) throw C.err('PROTO', 'Плохая часть сообщения');
+        st.parts[m.i] = U.b64decode(m.b);
+        st.got++;
+        if (st.got < st.n) return null;
+        delete this._inParts[m.sid];
+        var full = U.concat(st.parts);
+        var inner;
+        try { inner = JSON.parse(U.fromUtf8(full)); } catch (e) { throw C.err('PROTO', 'Повреждённая часть сообщения'); }
+        if (!inner || typeof inner !== 'object' || inner.k === 'part') throw C.err('PROTO', 'Плохая часть сообщения');
+        return this._handle(inner);
+      }
       case 'digest': {
         var remote = new Map();
         m.recs.forEach(function (e) { remote.set(e.id, e); });

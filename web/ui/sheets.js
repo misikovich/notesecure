@@ -175,7 +175,7 @@
     e.code = code;
     throw e;
   }
-  var RE_REF = /^\$?([A-Za-z]{1,3})\$?(\d{1,5})$/;
+  var RE_REF = /^\$?([A-Za-z]+)\$?(\d+)$/;
   function isRefTok(tok) { return RE_REF.test(String(tok || '')); }
   function refCoord(tok) {
     var m = RE_REF.exec(tok);
@@ -211,7 +211,7 @@
         continue;
       }
       if (ch === '$' || /[A-Za-z_]/.test(ch)) {
-        var m2 = /^(\$?[A-Za-z]{1,3}\$?\d{1,5}|[A-Za-z_][A-Za-z0-9_]*)/.exec(src.slice(i));
+        var m2 = /^(\$?[A-Za-z]+\$?\d+|[A-Za-z_][A-Za-z0-9_]*)/.exec(src.slice(i));
         if (!m2) ferr('#VALUE!');
         out.push({ t: 'id', v: m2[0] });
         i += m2[0].length;
@@ -571,7 +571,7 @@
 
   /* обновить видимые значения ячеек с формулами (фокусную ячейку не трогаем:
    * в ней пользователь видит/правит исходную формулу). Пересчитываем только
-   * поля формул: при 500×26 обычный ввод текста ничего не пересчитывает. */
+   * поля формул: обычный ввод текста без формул ничего не пересчитывает. */
   function refreshDisplays() {
     var s = openId && App.store ? App.store.getSheet(openId) : null;
     if (!s || !formulaInputs.length) return;
@@ -635,7 +635,6 @@
     var nr = p.r + 1;
     if (nr < s.rows) { focusCell(nr, p.c); return; }
     /* как в Excel: Enter на последней строке добавляет новую строку */
-    if (s.rows >= 500) return;
     if (saveTimer) { clearTimeout(saveTimer); saveTimer = null; }
     var data = s.data.map(function (row) { return row.slice(); });
     var empty = [];
@@ -807,7 +806,7 @@
     var r, c;
     if (kind === 'row') {
       var nr = rows + delta;
-      if (nr < 1 || nr > 500) return;
+      if (nr < 1) return;
       if (delta > 0) {
         var empty = [];
         for (c = 0; c < cols; c++) empty.push('');
@@ -816,7 +815,7 @@
       rows = nr;
     } else {
       var nc = cols + delta;
-      if (nc < 1 || nc > 26) return;
+      if (nc < 1) return;
       for (r = 0; r < rows; r++) {
         if (delta > 0) data[r].push('');
         else data[r].pop();
@@ -927,9 +926,6 @@
         App.toast(res.sheets.length === 1 ? 'Импортирована таблица'
           : ('Импортировано таблиц: ' + res.sheets.length), 'ok');
       }
-      if (res.truncated) {
-        App.toast('Часть таблицы обрезана до 500 строк × 26 столбцов');
-      }
       res.errors.forEach(function (er) {
         var msg = NC.sheetImport.errorText(er.code);
         if (NC.i18n && NC.i18n.lang === 'en' && typeof NC.i18n.t === 'function') msg = NC.i18n.t(msg);
@@ -999,7 +995,7 @@
     if ($('sheet-del-row')) $('sheet-del-row').onclick = function () { resize('row', -1); };
     if ($('sheet-del-col')) $('sheet-del-col').onclick = function () { resize('col', -1); };
 
-    /* события ячеек — делегированием на сетку: на листе 500×26 это 13 000
+    /* события ячеек — делегированием на сетку: на большом листе тысячи
      * полей, отдельные обработчики на каждое поле тормозили Android */
     var gEl = $('sheet-grid');
     if (gEl) {

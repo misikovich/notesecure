@@ -140,7 +140,7 @@
   function promptNewWeb() {
     var body = document.createElement('div');
     body.innerHTML =
-      '<label>Название паутины<input id="gw-name" maxlength="60" placeholder="Например: Проект X"></label>' +
+      '<label>Название паутины<input id="gw-name" placeholder="Например: Проект X"></label>' +
       '<p class="muted small">У каждой паутины свои узлы и связи — они не смешиваются. Заметки общие для профиля.</p>';
     App.modal({
       title: 'Новая паутина',
@@ -169,7 +169,7 @@
     var cur = ws.filter(function (w) { return w.id === activeWeb; })[0] || ws[0];
     if (!cur) return;
     var body = document.createElement('div');
-    body.innerHTML = '<label>Название паутины<input id="gw-rename" maxlength="60"></label>';
+    body.innerHTML = '<label>Название паутины<input id="gw-rename"></label>';
     body.querySelector('#gw-rename').value = cur.name;
     App.modal({
       title: 'Переименовать паутину',

@@ -478,8 +478,8 @@
   /* ============ таблицы (как в Excel) — отдельный раздел, не заметки ============ */
 
   function sheetGrid(opts) {
-    var cols = Math.max(1, Math.min(26, parseInt(opts.cols, 10) || 4));
-    var rows = Math.max(1, Math.min(500, parseInt(opts.rows, 10) || 8));
+    var cols = Math.max(1, parseInt(opts.cols, 10) || 4);
+    var rows = Math.max(1, parseInt(opts.rows, 10) || 8);
     var src = Array.isArray(opts.data) ? opts.data : [];
     var data = [];
     for (var r = 0; r < rows; r++) {
@@ -509,7 +509,7 @@
   function sheetStyleList(arr) {
     if (!Array.isArray(arr)) return null;
     var out = [];
-    for (var i = 0; i < arr.length && i < 512; i++) {
+    for (var i = 0; i < arr.length; i++) {
       var s = arr[i];
       if (!s || typeof s !== 'object' || Array.isArray(s)) { out.push(null); continue; }
       var o = {};
@@ -527,7 +527,7 @@
   function sheetCellStyles(map, styles, cols, rows) {
     if (!map || typeof map !== 'object' || Array.isArray(map) || !styles) return null;
     var out = {}, keys = Object.keys(map), n = 0;
-    for (var i = 0; i < keys.length && n < 50000; i++) {
+    for (var i = 0; i < keys.length; i++) {
       var m = /^(\d+),(\d+)$/.exec(keys[i]);
       if (!m) continue;
       var r = parseInt(m[1], 10), c = parseInt(m[2], 10);
@@ -724,12 +724,12 @@
    * существующие): каждой записи выдаётся новый id, ссылки шагов цепочек
    * (ref) и концы связей паутин (from/to) переназначаются на новые id.
    * Web id по возможности сохраняются (паутина с тем же id переиспользуется),
-   * иначе паутина создаётся. Все поля проходят проверку типов/размеров. */
+   * иначе паутина создаётся. Все поля проходят проверку типов; длина текста
+   * не ограничивается и не обрезается. */
 
-  function dxStr(v, max) {
+  function dxStr(v) {
     if (v == null) return '';
-    var s = typeof v === 'string' ? v : (typeof v === 'number' && isFinite(v) ? String(v) : '');
-    return max != null && s.length > max ? s.slice(0, max) : s;
+    return typeof v === 'string' ? v : (typeof v === 'number' && isFinite(v) ? String(v) : '');
   }
   function dxNum(v, def) {
     return (typeof v === 'number' && isFinite(v)) ? v : def;
@@ -737,8 +737,8 @@
   function dxTags(v) {
     if (!Array.isArray(v)) return [];
     var out = [], i;
-    for (i = 0; i < v.length && out.length < 500; i++) {
-      var t = dxStr(v[i], 200);
+    for (i = 0; i < v.length; i++) {
+      var t = dxStr(v[i]);
       if (t) out.push(t);
     }
     return out;
@@ -754,7 +754,7 @@
       var d = typeof a.d === 'string' ? a.d : '';
       if (!d) continue;
       if (!out) out = {};
-      out[k] = { n: dxStr(a.n, 300), m: dxStr(a.m, 100), d: d };
+      out[k] = { n: dxStr(a.n), m: dxStr(a.m), d: d };
     }
     return out;
   }
@@ -773,17 +773,6 @@
     return function (id) { return want[id] === 1; };
   }
 
-  // Одинаковые пределы в обе стороны. Проверяем до первой записи в хранилище.
-  var dxLimits = { notes: 50000, sheets: 5000, chains: 5000, webs: 500, nodes: 20000, edges: 50000 };
-  function checkDataCounts(data) {
-    var tooMany = Object.keys(dxLimits).some(function (key) {
-      return data[key] && data[key].length > dxLimits[key];
-    });
-    if (tooMany || (data.chains || []).some(function (c) {
-      return c && Array.isArray(c.items) && c.items.length > 5000;
-    })) throw new Error('Слишком много записей или шагов цепочки для одного файла.');
-  }
-
   Store.prototype.exportData = function (sel) {
     sel = sel || {};
     var out = { app: 'NoteClean', kind: 'dataxfer', v: 1, exportedAt: U.now() };
@@ -796,8 +785,8 @@
         return (a.created || 0) - (b.created || 0) || (a.ts || 0) - (b.ts || 0);
       }).map(function (n) {
         var o = {
-          id: n.id, title: dxStr(n.title, 5000), body: dxStr(n.body),
-          tags: dxTags(n.tags), folder: dxStr(n.folder, 1000),
+          id: n.id, title: dxStr(n.title), body: dxStr(n.body),
+          tags: dxTags(n.tags), folder: dxStr(n.folder),
           pinned: n.pinned ? 1 : 0, created: n.created || 0
         };
         if (n.arch) o.arch = 1;
@@ -861,7 +850,6 @@
         };
       });
     }
-    checkDataCounts(out);
     return out;
   };
 
@@ -872,7 +860,7 @@
     if (payload.app !== 'NoteClean' || payload.kind !== 'dataxfer' || payload.v !== 1) {
       throw new Error('Неподдерживаемый формат файла экспорта данных');
     }
-    var fields = Object.keys(dxLimits);
+    var fields = ['notes', 'sheets', 'chains', 'webs', 'nodes', 'edges'];
     var present = false, fi;
     for (fi = 0; fi < fields.length; fi++) {
       var fv = payload[fields[fi]];
@@ -882,7 +870,6 @@
     }
     if (!present) throw new Error('Файл не содержит данных NoteClean');
 
-    checkDataCounts(payload);
     var vault = this.vault, now = U.now();
     var res = { notes: 0, sheets: 0, chains: 0, webs: 0, nodes: 0, edges: 0 };
     var noteMap = Object.create(null), nodeMap = Object.create(null);
@@ -908,7 +895,7 @@
         if (created !== undefined) res.webs++;
         return sid;
       }
-      webList.push({ id: sid, name: dxStr(fallbackName, 200) || 'Паутина', created: dxNum(created, now) || now });
+      webList.push({ id: sid, name: dxStr(fallbackName) || 'Паутина', created: dxNum(created, now) || now });
       webKnown[sid] = 1;
       webMap[sid] = sid;
       webChanged = true;
@@ -927,7 +914,7 @@
       if (!Object.prototype.hasOwnProperty.call(webMap, wid)) {
         if (webKnown[wid]) { webMap[wid] = wid; res.webs++; }
         else {
-          webList.push({ id: wid, name: dxStr(w.name, 200) || 'Паутина', created: dxNum(w.created, now) || now });
+          webList.push({ id: wid, name: dxStr(w.name) || 'Паутина', created: dxNum(w.created, now) || now });
           webKnown[wid] = 1;
           webMap[wid] = wid;
           webChanged = true;
@@ -943,8 +930,8 @@
       if (!sn || typeof sn !== 'object' || Array.isArray(sn)) continue;
       var note = {
         id: freshId(), t: 'note',
-        title: dxStr(sn.title, 5000), body: dxStr(sn.body),
-        tags: dxTags(sn.tags), folder: dxStr(sn.folder, 1000),
+        title: dxStr(sn.title), body: dxStr(sn.body),
+        tags: dxTags(sn.tags), folder: dxStr(sn.folder),
         pinned: (sn.pinned === 1 || sn.pinned === true) ? 1 : 0,
         created: dxNum(sn.created, now) || now
       };
@@ -962,17 +949,17 @@
     for (i = 0; i < arr.length; i++) {
       var ss = arr[i];
       if (!ss || typeof ss !== 'object' || Array.isArray(ss)) continue;
-      var srcData = Array.isArray(ss.data) ? ss.data.slice(0, 500) : [];
+      var srcData = Array.isArray(ss.data) ? ss.data : [];
       var data = [];
       for (j = 0; j < srcData.length; j++) {
-        var row = Array.isArray(srcData[j]) ? srcData[j].slice(0, 26) : [];
+        var row = Array.isArray(srcData[j]) ? srcData[j] : [];
         var outRow = [];
-        for (var k = 0; k < row.length; k++) outRow.push(dxStr(row[k], 1000000));
+        for (var k = 0; k < row.length; k++) outRow.push(dxStr(row[k]));
         data.push(outRow);
       }
       var g = sheetGrid({ cols: dxNum(ss.cols, 4), rows: dxNum(ss.rows, 8), data: data });
       var sheet = {
-        id: freshId(), t: 'sheet', title: dxStr(ss.title, 1000) || 'Новая таблица',
+        id: freshId(), t: 'sheet', title: dxStr(ss.title) || 'Новая таблица',
         cols: g.cols, rows: g.rows, data: g.data, created: dxNum(ss.created, now) || now
       };
       sheetExtras(sheet, ss, g.cols, g.rows);
@@ -989,9 +976,9 @@
       var targetWeb = ensureWeb(webSrc, webSrc === 'main' ? 'Основная' : 'Импортированная паутина', undefined);
       var node = {
         id: freshId(), t: 'node', web: targetWeb,
-        label: dxStr(snode.label, 2000) || 'Узел',
-        kind: dxStr(snode.kind, 60) || 'note',
-        color: dxStr(snode.color, 60), desc: dxStr(snode.desc, 100000),
+        label: dxStr(snode.label) || 'Узел',
+        kind: dxStr(snode.kind) || 'note',
+        color: dxStr(snode.color), desc: dxStr(snode.desc),
         x: dxNum(snode.x, 0), y: dxNum(snode.y, 0),
         created: dxNum(snode.created, now) || now
       };
@@ -1011,7 +998,7 @@
       var edgeWeb = webMap[dxId(edgeWebSrc)] || webMap[String(edgeWebSrc)] || vault.get(fromNew).web || 'main';
       var edge = {
         id: freshId(), t: 'edge', web: edgeWeb, from: fromNew, to: toNew,
-        rel: dxStr(se.rel, 1000) || 'связь', created: dxNum(se.created, now) || now
+        rel: dxStr(se.rel) || 'связь', created: dxNum(se.created, now) || now
       };
       vault.put(edge, this.deviceId);
       res.edges++;
@@ -1037,13 +1024,13 @@
         var status = (it.status === 'done' || it.status === 'lead') ? it.status : 'todo';
         items.push({
           ref: refNew, refType: refType,
-          comment: dxStr(it.comment, 100000), status: status
+          comment: dxStr(it.comment), status: status
         });
       }
       var chain = {
         id: freshId(), t: 'chain',
-        title: dxStr(sc.title, 1000) || 'Цепочка',
-        desc: dxStr(sc.desc, 100000), items: items,
+        title: dxStr(sc.title) || 'Цепочка',
+        desc: dxStr(sc.desc), items: items,
         created: dxNum(sc.created, now) || now
       };
       vault.put(chain, this.deviceId);

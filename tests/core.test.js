@@ -606,6 +606,78 @@ test('sync: кадрирование — сообщение больше MTU с�
   assert.throws(() => d.push(new Uint8Array([2, 0, 0, 1, 9, 0, 1, 0])));
 });
 
+test('sync: splitParts режет байты на части, каждая влезает в u16-кадрирование', () => {
+  const bytes = Uint8Array.from({ length: 140000 }, (_, i) => (i * 31 + 7) & 255);
+  const parts = NC.sync.splitParts(bytes, 2); /* 2 * 65535 = 131070 байт на часть */
+  assert.equal(parts.length, 2);
+  const f0 = NC.sync.chunk(4, 2, parts[0], 2);
+  const f1 = NC.sync.chunk(4, 3, parts[1], 2);
+  assert.equal(f0.length, 65535);
+  assert.equal(f1.length, 4465);
+  assert.deepEqual(NC.util.concat(parts), bytes);
+  assert.equal(NC.sync.splitParts(new Uint8Array(50), 180).length, 1, 'маленький файл — одна часть');
+});
+
+test('sync: profile part msgIds wrap around 65534 without losing parts', () => {
+  /* после 65534 частей msgId снова становится 2; получатель начинает
+   * Deframer заново после каждого собранного сообщения */
+  assert.equal(NC.sync.profilePartMsgId(0), 2);
+  assert.equal(NC.sync.profilePartMsgId(65533), 65535);
+  assert.equal(NC.sync.profilePartMsgId(65534), 2);
+  let def = new NC.sync.Deframer();
+  let got = 0;
+  for (let i = 0; i < 65540; i++) {
+    const frames = NC.sync.chunk(4, NC.sync.profilePartMsgId(i), Uint8Array.of(i & 255), 1);
+    let m = null;
+    for (const f of frames) m = def.push(f);
+    assert.ok(m);
+    assert.equal(m.bytes[0], i & 255);
+    got++;
+    def = new NC.sync.Deframer();
+  }
+  assert.equal(got, 65540);
+});
+
+function fastPair(maxChunk) {
+  function T() {
+    this.peer = null; this.maxChunk = maxChunk; this._h = []; this.closed = false;
+  }
+  T.prototype.onFrame = function (h) { this._h.push(h); };
+  T.prototype.close = function () { this.closed = true; };
+  T.prototype.send = function (frame) {
+    var self = this;
+    if (this.closed || !this.peer) return Promise.resolve();
+    return Promise.resolve().then(function () {
+      var peer = self.peer;
+      if (!peer || peer.closed) return;
+      var copy = new Uint8Array(frame);
+      peer._h.forEach(function (h) { h(copy); });
+    });
+  };
+  var a = new T(), b = new T();
+  a.peer = b; b.peer = a;
+  return [a, b];
+}
+
+test('sync: сообщение больше 65535 кадров режется на части и доезжает целиком', async () => {
+  const { idA, idB } = await makePair();
+  const { vA, vB, sA, sB } = await freshStores('devA', 'devB');
+  /* 4.5 МБ текста при 64 байтах на кадр: одно сообщение = 65535 кадров = 4 194 240 байт */
+  const body = 'x'.repeat(4500000);
+  const n = sA.createNote({ title: 'Большая заметка', body });
+  const trustedA = { [idB.id]: { name: 'Droid' } }, trustedB = { [idA.id]: { name: 'Win' } };
+  const [tA, tB] = fastPair(64);
+  const A = runEngines({ side: 'A', ident: idA, name: 'W', trusted: trustedA, vault: vA, store: sA, transport: tA });
+  const B = runEngines({ side: 'B', ident: idB, name: 'D', trusted: trustedB, vault: vB, store: sB, transport: tB });
+  await Promise.all([A.run, B.run]);
+  const got = vB.get(n.id);
+  assert.ok(got, 'заметка доехала');
+  assert.equal(got.body.length, body.length);
+  assert.equal(got.body, body);
+  assert.equal(A.eng.hs.peerBig, true);
+  assert.equal(B.eng.hs.peerBig, true);
+});
+
 /* ===== .ncdata экспорт/импорт (возвращено в 2.3 из нашего 1.3.1) ===== */
 
 test('store: экспорт/импорт данных — заметки, таблицы, цепочки, паутины (новые id и ссылки)', async () => {
@@ -830,7 +902,7 @@ test('store: импорт данных — проверка формата, ог
   assert.throws(() => s.importData({ app: 'NoteClean', kind: 'dataxfer', v: 1 }), /не содержит данных/);
   assert.throws(() => s.importData({ app: 'NoteClean', kind: 'dataxfer', v: 1, notes: 'нет' }), /Неподдерживаемый/);
 
-  /* таблица выходит за лимиты 26 столбцов × 500 строк — обрезается, данные целы;
+  /* таблица шире 26 столбцов и выше 500 строк не обрезается;
    * лишние/битые поля игнорируются, прототипы не загрязняются */
   const bigRow = [];
   for (let i = 0; i < 30; i++) bigRow.push('c' + i);
@@ -840,7 +912,7 @@ test('store: импорт данных — проверка формата, ог
       { id: 'n1', title: '  Заголовок  ', body: 123, tags: ['a', '', 5, null], pinned: true, folder: 7, arch: true, att: { '__proto__': { d: 'x' }, ok: { n: 'f', m: 'image/png', d: 'QQ==' } } },
       null, 42, { id: 'n2', title: 'Без тела' }
     ],
-    sheets: [{ id: 's1', title: 'Широкая', cols: 999, rows: 999, data: [bigRow, ['x']] }],
+    sheets: [{ id: 's1', title: 'Широкая', cols: 30, rows: 600, data: [bigRow, ['x']] }],
     webs: [{ id: 'main', name: 'Основная' }, { id: 'w-custom', name: 'Своя' }, { id: 'плохой id', name: 'skip' }],
     nodes: [{ id: 'a', web: 'w-custom', label: 'A', x: 'bad', y: 12 }, { id: 'b', web: 'неизвестная', label: 'B' }],
     edges: [{ from: 'a', to: 'b', rel: 'r', web: 'w-custom' }, { from: 'a', to: 'нет' }, { from: 'a', to: 'a' }],
@@ -863,9 +935,11 @@ test('store: импорт данных — проверка формата, ог
   assert.equal(Object.prototype.hasOwnProperty.call(nn.att, '__proto__'), false, '__proto__ в вложения не попал');
   assert.equal({}.polluted, undefined);
   const sh = s.listSheets()[0];
-  assert.equal(sh.cols, 26, 'столбцов не больше 26');
-  assert.equal(sh.rows, 500, 'строк не больше 500');
+  assert.equal(sh.cols, 30, 'все 30 столбцов сохранены');
+  assert.equal(sh.rows, 600, 'все 600 строк сохранены');
   assert.equal(sh.data[0][25], 'c25');
+  assert.equal(sh.data[0][29], 'c29');
+  assert.equal(sh.data[1][0], 'x');
   const webs = s.listWebs();
   assert.equal(webs.length, 2);
   const custom = webs.find((w) => w.id === 'w-custom');
@@ -910,18 +984,87 @@ test('spell: словарь EN + RU + молодёжные слова', () => {
   for (const x of w) assert.ok(!/^(да|нет|и|в|на)$/.test(x), 'не мешает базовому словарю: ' + x);
 });
 
-test('ncdata rejects excessive chain steps before exporting or changing the destination', async () => {
+test('ncdata exports and imports long text, many tags and long chains without truncation', async () => {
   const v = await NC.vault.create('pw', null, FAST_KDF);
   const s = new NC.store(v, 'devA');
-  const c = s.createChain({ title: 'Long chain' });
-  c.items = Array(5001).fill({ comment: 'Step' });
-  assert.throws(() => s.exportData({ chains: true }), /Слишком много/);
-  const payload = {
-    app: 'NoteClean', kind: 'dataxfer', v: 1,
-    notes: [{ title: 'Must not be added' }], chains: [c]
-  };
-  assert.throws(() => s.importData(payload), /Слишком много/);
-  assert.equal(s.listNotes().length, 0);
+  const rep = (ch, n) => ch.repeat(n);
+  const title = rep('З', 6000), body = rep('я', 200000), folder = rep('п', 1500);
+  const tags = Array.from({ length: 700 }, (_, i) => 'тег-' + i + '-' + rep('т', 250));
+  const n = s.createNote({ title, body, tags, folder });
+  const attN = rep('и', 400), attM = rep('m', 150), attD = 'A'.repeat(1200000);
+  s.updateNote(n.id, { att: { 'a_b-c': { n: attN, m: attM, d: attD } } });
+  const c = s.createChain({ title: rep('Ц', 1500), desc: rep('о', 120000) });
+  const items = Array.from({ length: 5001 }, (_, i) => ({
+    ref: n.id, refType: 'note', comment: i === 0 ? rep('к', 120000) : 'шаг ' + i, status: 'todo'
+  }));
+  v.put(Object.assign({}, c, { items }), s.deviceId);
+  s.reindex();
+  const w = s.addWeb(rep('П', 250));
+  const a = s.addNode({ web: w.id, label: rep('У', 2500), kind: rep('k', 100), color: rep('c', 100), desc: rep('д', 120000) });
+  const b = s.addNode({ web: w.id, label: 'B' });
+  const e = s.addNodeEdge(a.id, b.id, rep('с', 1500), w.id);
+  const sh = s.createSheet({ title: rep('Т', 1500) });
+  s.updateSheet(sh.id, { data: [[rep('я', 1200000)]] });
+
+  const exported = s.exportData({ notes: true, sheets: true, chains: true, webs: true });
+  assert.equal(exported.notes[0].title, title);
+  assert.equal(exported.notes[0].body, body);
+  assert.equal(exported.notes[0].folder, folder);
+  assert.deepEqual(exported.notes[0].tags, tags);
+  assert.deepEqual(exported.notes[0].att['a_b-c'], { n: attN, m: attM, d: attD });
+  assert.equal(exported.chains[0].title, rep('Ц', 1500));
+  assert.equal(exported.chains[0].desc, rep('о', 120000));
+  assert.equal(exported.chains[0].items.length, 5001);
+  assert.equal(exported.chains[0].items[0].comment, rep('к', 120000));
+  assert.equal(exported.webs.find((x) => x.id === w.id).name, rep('П', 250));
+  const exNode = exported.nodes.find((x) => x.label === rep('У', 2500));
+  assert.ok(exNode, 'длинная подпись узла в экспорте');
+  assert.equal(exNode.desc, rep('д', 120000));
+  assert.equal(exNode.kind, rep('k', 100));
+  assert.equal(exNode.color, rep('c', 100));
+  assert.equal(exported.edges.find((x) => x.id && x.from === a.id).rel, rep('с', 1500));
+  assert.equal(exported.sheets[0].title, rep('Т', 1500));
+  assert.equal(exported.sheets[0].data[0][0], rep('я', 1200000));
+
+  /* импорт в чистое хранилище: ничего не обрезано */
+  const v2 = await NC.vault.create('pw', null, FAST_KDF);
+  const s2 = new NC.store(v2, 'devB');
+  const res = s2.importData(JSON.parse(JSON.stringify(exported)));
+  assert.equal(res.notes, 1);
+  assert.equal(res.sheets, 1);
+  assert.equal(res.chains, 1);
+  const n2 = s2.listNotes()[0];
+  assert.equal(n2.title, title);
+  assert.equal(n2.body, body);
+  assert.equal(n2.folder, folder);
+  assert.deepEqual(n2.tags, tags);
+  assert.deepEqual(n2.att['a_b-c'], { n: attN, m: attM, d: attD });
+  const c2 = s2.listChains()[0];
+  assert.equal(c2.title, rep('Ц', 1500));
+  assert.equal(c2.desc, rep('о', 120000));
+  assert.equal(c2.items.length, 5001);
+  assert.equal(c2.items[0].comment, rep('к', 120000));
+  assert.equal(c2.items[5000].comment, 'шаг 5000');
+  const w2 = s2.listWebs().find((x) => x.name === rep('П', 250));
+  assert.ok(w2, 'длинное имя паутины сохранено');
+  const a2 = s2.listNodes(w2.id).find((x) => x.label === rep('У', 2500));
+  assert.ok(a2, 'длинная подпись узла сохранена');
+  assert.equal(a2.desc, rep('д', 120000));
+  assert.equal(a2.kind, rep('k', 100));
+  assert.equal(a2.color, rep('c', 100));
+  const e2 = s2.listEdges(w2.id)[0];
+  assert.equal(e2.rel, rep('с', 1500));
+  const sh2 = s2.listSheets()[0];
+  assert.equal(sh2.title, rep('Т', 1500));
+  assert.equal(sh2.data[0][0], rep('я', 1200000));
+});
+
+test('vault: applyRemote accepts a record whose JSON exceeds 8 MiB', async () => {
+  const v = await NC.vault.create('pw', null, FAST_KDF);
+  const body = 'x'.repeat(9 * 1024 * 1024);
+  const rec = { id: 'big-note', t: 'note', title: 'Big', body, v: 1, ts: 1 };
+  assert.equal(v.applyRemote(rec), true);
+  assert.equal(v.get('big-note').body.length, body.length);
 });
 
 test('sheets: Excel sizes and cell styles are validated, exported and imported', async () => {
@@ -971,6 +1114,56 @@ test('sheets: Excel sizes and cell styles are validated, exported and imported',
   assert.equal(plain.rowHeights, undefined);
   assert.equal(plain.styles, undefined);
   assert.equal(plain.cellStyles, undefined);
+});
+
+test('sheets: grid has no 500x26 cap in create, update, export and import', async () => {
+  const v = await NC.vault.create('pw', null, FAST_KDF);
+  const s = new NC.store(v, 'devA');
+  const data = Array.from({ length: 501 }, (_, r) =>
+    Array.from({ length: 28 }, (_, c) => (r === 500 && c === 27 ? 'далеко' : '')));
+  const sh = s.createSheet({ title: 'Большая', rows: 501, cols: 28, data });
+  assert.equal(sh.rows, 501);
+  assert.equal(sh.cols, 28);
+  assert.equal(sh.data[500][27], 'далеко');
+
+  const upd = s.updateSheet(sh.id, { rows: 1000, cols: 40 });
+  assert.equal(upd.rows, 1000);
+  assert.equal(upd.cols, 40);
+  assert.equal(upd.data[500][27], 'далеко');
+
+  const part = s.exportData({ sheets: [sh.id] });
+  assert.equal(part.sheets[0].rows, 1000);
+  assert.equal(part.sheets[0].cols, 40);
+
+  const v2 = await NC.vault.create('pw2', null, FAST_KDF);
+  const t = new NC.store(v2, 'devB');
+  t.importData(JSON.parse(JSON.stringify(part)));
+  const sh2 = t.listSheets()[0];
+  assert.equal(sh2.rows, 1000);
+  assert.equal(sh2.cols, 40);
+  assert.equal(sh2.data[500][27], 'далеко');
+});
+
+test('sheets: style palette and cell style map have no 512/50000 caps', async () => {
+  const v = await NC.vault.create('pw', null, FAST_KDF);
+  const s = new NC.store(v, 'devA');
+  const rows = 224, cols = 225; /* 50400 ячеек */
+  const styles = Array.from({ length: 600 }, (_, i) => ({ b: i % 2, bg: '#112233' }));
+  const cellStyles = {};
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) cellStyles[r + ',' + c] = (r * cols + c) % 600;
+  }
+  const sh = s.createSheet({ title: 'Стили', rows, cols, styles, cellStyles });
+  assert.equal(sh.styles.length, 600);
+  assert.equal(Object.keys(sh.cellStyles).length, rows * cols);
+  const part = s.exportData({ sheets: [sh.id] });
+  const v2 = await NC.vault.create('pw2', null, FAST_KDF);
+  const t = new NC.store(v2, 'devB');
+  t.importData(JSON.parse(JSON.stringify(part)));
+  const sh2 = t.listSheets()[0];
+  assert.equal(sh2.styles.length, 600);
+  assert.equal(Object.keys(sh2.cellStyles).length, rows * cols);
+  assert.equal(sh2.cellStyles['223,224'], ((223 * cols + 224) % 600));
 });
 
 test('sync: disconnect aborts a pending first send and settles run only once', async () => {
