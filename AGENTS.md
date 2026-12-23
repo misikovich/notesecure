@@ -103,7 +103,7 @@ dialogue journals; they are requirements, not suggestions.
 - **Version discipline.** The next version follows the upstream GitHub
   repository (`misikovich/notesecure`): check its latest release, tag,
   `package.json` and `android/app/build.gradle` first. The current release is
-  2.9.1 (`versionCode` 31), so the next minor is 2.10.0 (`versionCode` 32).
+  2.10.0 (`versionCode` 32), so the next minor is 2.11.0 (`versionCode` 33).
   Bump together: `VERSION` in
   `web/ui/app.js`, `package.json` + lock, `desktop/Cargo.toml` + lock,
   `desktop/assets/app.rc`, Android `versionCode` / `versionName`, and
@@ -168,8 +168,10 @@ and Android that works without a server and does not lose data.
 **Open and not yet verified (honest status)**
 - A Windows release build and an Android debug build completed BLE pairing
   with matching codes, note transfers in both directions and reconnection after
-  restarting Windows NoteClean on real hardware. Test vaults showed conflicts
-  on cardSize and actionLog settings. Profile transfer remains unverified.
+  restarting Windows NoteClean on real hardware. The 2.10.0 Android Service
+  Changed cache-refresh was verified live with the official Windows 2.9.1 build
+  (first pairing and repeat trusted syncs). Test vaults showed conflicts on
+  cardSize and actionLog settings. Profile transfer remains unverified.
 - Android haptics, biometrics, safe areas, file picker and handing links to
   the system browser still need dedicated device tests.
 - VirusTotal: 1.2.11 was checked (APK 0/65, EXE 1/68 Microsoft ML heuristic);
@@ -178,7 +180,7 @@ and Android that works without a server and does not lose data.
   the agent prepares `гитхабрелиз_*` and the owner uploads it.
 - Android 2.0.0 and 2.1.0 were signed with the debug key; users on them need
   export → uninstall → install 2.3.0+ → restore. 2.3.0 restored the original
-  certificate (`87772d32…3d7d`); 2.9.1 keeps it (`versionCode` 31).
+  certificate (`87772d32…3d7d`); 2.10.0 keeps it (`versionCode` 32).
 
 **Definition of done for a task**
 - Behaviour implemented in the shared `web/` layer where possible, both
@@ -286,7 +288,7 @@ npm run build:android
   build is signed with the debug key. That APK installs, but it can't update
   an install signed with the real key. Since 2.2.0 the original keystore is
   used again (same certificate SHA-256 `87772d32…3d7d` as 1.3.1 and 2.2.0;
-  `versionCode` 31 installs over them). 2.0.0 and 2.1.0 were signed with the
+  `versionCode` 32 installs over them). 2.0.0 and 2.1.0 were signed with the
   debug key (`adf38494…96e9`) and need export → uninstall → install →
   restore. Back up the keystore: losing it breaks updates.
 - `./gradlew assembleDebug` builds `local.noteclean.debug`, which installs
