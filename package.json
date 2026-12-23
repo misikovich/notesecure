@@ -1,6 +1,6 @@
 {
   "name": "noteclean",
-  "version": "2.9.1",
+  "version": "2.10.0",
   "private": true,
   "description": "Local, encrypted notes — dev tooling for the shared web UI",
   "scripts": {

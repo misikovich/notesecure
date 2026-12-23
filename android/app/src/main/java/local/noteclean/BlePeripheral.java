@@ -18,6 +18,8 @@ import android.bluetooth.le.BluetoothLeAdvertiser;
 import android.content.Context;
 import android.content.pm.PackageManager;
 import android.os.Build;
+import android.os.Handler;
+import android.os.Looper;
 import android.os.ParcelUuid;
 
 import java.util.ArrayList;
@@ -48,6 +50,13 @@ public class BlePeripheral {
      * обрывается на «Не удалось включить уведомления GATT». */
     public static final UUID CCCD = UUID.fromString("00002902-0000-1000-8000-00805f9b34fb");
 
+    /* Временный сервис: его добавление/удаление меняет GATT-базу и заставляет
+     * стек Android отправить bonded-клиентам Service Changed Indication
+     * (0x2A05). Windows сбрасывает устаревший кэш GATT и заново открывает
+     * сервисы NoteClean. */
+    private static final UUID REFRESH_SERVICE = UUID.fromString("6e40fff0-b5a3-f393-e0a9-e50e24dcca9e");
+    private static final UUID REFRESH_CHAR = UUID.fromString("6e40fff1-b5a3-f393-e0a9-e50e24dcca9e");
+
     private static final int MTU_REQUEST = 247; // целимся в 247; central сам запрашивает MTU
 
     public interface EventSink {
@@ -65,6 +74,9 @@ public class BlePeripheral {
 
     private AdvertiseCallback advCallback;
     private int pendingSend;
+    private BluetoothGattService refreshService;
+    private boolean refreshPending;
+    private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private final class Advertising extends AdvertiseCallback {
         @Override
         public void onStartSuccess(AdvertiseSettings settingsInEffect) {
@@ -129,15 +141,34 @@ public class BlePeripheral {
         @Override
         public void onCharacteristicReadRequest(BluetoothDevice device, int id, int offset, BluetoothGattCharacteristic ch) {
             synchronized (BlePeripheral.this) {
-                if (callback == this) server.sendResponse(device, id, BluetoothGatt.GATT_READ_NOT_PERMITTED, offset, null);
+                if (callback != this) return;
+                if (REFRESH_CHAR.equals(ch.getUuid())) {
+                    server.sendResponse(device, id, BluetoothGatt.GATT_SUCCESS, offset,
+                            offset == 0 ? new byte[]{0} : null);
+                    return;
+                }
+                server.sendResponse(device, id, BluetoothGatt.GATT_READ_NOT_PERMITTED, offset, null);
             }
         }
 
         @Override
         public void onConnectionStateChange(BluetoothDevice device, int status, int newState) {
             synchronized (BlePeripheral.this) {
-                if (callback != this || newState != BluetoothProfile.STATE_DISCONNECTED) return;
+                if (callback != this) return;
+                if (newState == BluetoothProfile.STATE_CONNECTED) {
+                    nudgeServiceChanged(this);
+                    return;
+                }
+                if (newState != BluetoothProfile.STATE_DISCONNECTED) return;
                 mtus.remove(device);
+                if (refreshService != null && server != null) {
+                    try {
+                        server.removeService(refreshService);
+                    } catch (Exception ignored) {
+                    }
+                }
+                refreshService = null;
+                refreshPending = false;
                 if (!device.equals(central)) return;
                 central = null;
                 mtu = 23;
@@ -276,6 +307,32 @@ public class BlePeripheral {
         return "ok";
     }
 
+    /* Добавление сервиса уже после подключения клиента меняет GATT-базу:
+     * стек отправляет Service Changed Indication, и Windows сбрасывает кэш. */
+    private void nudgeServiceChanged(ServerCallback cb) {
+        if (refreshPending || refreshService != null) return;
+        refreshPending = true;
+        mainHandler.postDelayed(() -> {
+            synchronized (BlePeripheral.this) {
+                if (callback != cb) return;
+                refreshPending = false;
+                if (server == null || refreshService != null) return;
+                BluetoothGattService svc = new BluetoothGattService(REFRESH_SERVICE,
+                        BluetoothGattService.SERVICE_TYPE_PRIMARY);
+                svc.addCharacteristic(new BluetoothGattCharacteristic(REFRESH_CHAR,
+                        BluetoothGattCharacteristic.PROPERTY_READ,
+                        BluetoothGattCharacteristic.PERMISSION_READ));
+                boolean ok;
+                try {
+                    ok = server.addService(svc);
+                } catch (Exception e) {
+                    ok = false;
+                }
+                if (ok) refreshService = svc;
+            }
+        }, 300);
+    }
+
     private void advertise() {
         advCallback = new Advertising();
         AdvertiseSettings settings = new AdvertiseSettings.Builder()
@@ -335,6 +392,9 @@ public class BlePeripheral {
         running = false;
         pendingSend = 0;
         callback = null;
+        refreshService = null;
+        refreshPending = false;
+        mainHandler.removeCallbacksAndMessages(null);
         mtus.clear();
         mtu = 23;
         if (advertiser != null) {

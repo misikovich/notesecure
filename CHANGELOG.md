@@ -1,5 +1,24 @@
 # Changelog
 
+## 2.10.0
+
+- **Windows → Android sync no longer gets stuck on a stale Windows GATT
+  cache (`0x80070016` / `0x8000FFFF`).** Windows keeps a GATT service cache
+  for a bonded Pixel; after the phone's service table changes, Windows can
+  rediscover services against that stale cache and fail the service request.
+  On connect the Android peripheral now adds a temporary GATT service, so the
+  Android Bluetooth stack sends the standard Service Changed indication
+  (`0x2A05`, range up to `0xFFFF`); Windows drops the old cache and opens the
+  live services. The temporary service is removed when the central
+  disconnects, and the NoteClean service keeps the same sync protocol and
+  UUIDs as before.
+- Verified live with the official Windows 2.7.0 and 2.9.1 builds and the
+  updated Android debug build: pairing with matching SAS, note transfers in
+  both directions, and repeat syncs with a trusted device.
+- Version 2.10.0: `App.VERSION`, `package.json` / `package-lock.json`,
+  `desktop/Cargo.toml` / `Cargo.lock`, `desktop/assets/app.rc` (2,10,0,0),
+  Android `versionCode 32` / `versionName "2.10.0"`.
+
 ## 2.9.1
 
 - **Windows → Android sync: `0x8000FFFF` («Разрушительный сбой») on the first
