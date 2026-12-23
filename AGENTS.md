@@ -103,7 +103,7 @@ dialogue journals; they are requirements, not suggestions.
 - **Version discipline.** The next version follows the upstream GitHub
   repository (`misikovich/notesecure`): check its latest release, tag,
   `package.json` and `android/app/build.gradle` first. The current release is
-  2.11.0 (`versionCode` 33), so the next minor is 2.12.0 (`versionCode` 34).
+  2.12.0 (`versionCode` 34), so the next minor is 2.13.0 (`versionCode` 35).
   Bump together: `VERSION` in
   `web/ui/app.js`, `package.json` + lock, `desktop/Cargo.toml` + lock,
   `desktop/assets/app.rc`, Android `versionCode` / `versionName`, and
@@ -181,7 +181,7 @@ and Android that works without a server and does not lose data.
   the agent prepares `гитхабрелиз_*` and the owner uploads it.
 - Android 2.0.0 and 2.1.0 were signed with the debug key; users on them need
   export → uninstall → install 2.3.0+ → restore. 2.3.0 restored the original
-  certificate (`87772d32…3d7d`); 2.11.0 keeps it (`versionCode` 33).
+  certificate (`87772d32…3d7d`); 2.12.0 keeps it (`versionCode` 34).
 
 **Definition of done for a task**
 - Behaviour implemented in the shared `web/` layer where possible, both

@@ -499,7 +499,7 @@ test('ncdata round-trips files over 64 MiB without a size limit', async ({ page 
     const copy = App.store.listNotes().find(note => note.id !== n.id);
     const length = copy ? copy.att.pic.d.length : -1;
     // Кириллица: 33M символов = 66 МБ в UTF-8 (прежний предел 64 МБ по байтам).
-    App.store.exportData = () => ({ notes: [{ title: 'Длинный', body: 'я'.repeat(33 * 1024 * 1024) }] });
+    App.store.exportData = () => ({ app: 'NoteClean', kind: 'dataxfer', v: 1, notes: [{ title: 'Длинный', body: 'я'.repeat(33 * 1024 * 1024) }] });
     await App.exportDataSelected();
     const cyrImport = await App.importDataFile(file);
     const cyr = App.store.listNotes().find(note => note.title === 'Длинный');
