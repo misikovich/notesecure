@@ -69,19 +69,33 @@ Your notes live in a `data` folder next to the exe, so moving that folder
 moves your notes.
 
 **Android 8 or newer:** download the `.apk` and open it. Allow installs from
-your browser if Android asks. 2.10.0 installs in place over 2.9.1, 2.9.0, 2.8.0,
-2.7.0, 2.6.0, 2.5.0, 2.4.0, 2.3.0, 2.2.0 and 1.3.1 (same signing key;
-`versionCode` 32).
+your browser if Android asks. 2.11.0 installs in place over 2.10.0, 2.9.1, 2.9.0,
+2.8.0, 2.7.0, 2.6.0, 2.5.0, 2.4.0, 2.3.0, 2.2.0 and 1.3.1 (same signing key;
+`versionCode` 33).
 
 > **Coming from 2.0.0 or 2.1.0 on Android?** Those two builds were signed with
-> a debug key, so 2.10.0 can't install over them. Export a `vault.nce` backup
-> first, uninstall the old app, install 2.10.0 and use "Restore from backup".
+> a debug key, so 2.11.0 can't install over them. Export a `vault.nce` backup
+> first, uninstall the old app, install 2.11.0 and use "Restore from backup".
 > Uninstalling deletes the app's local data.
 >
 > **Coming from 1.0–1.3.1?** The signing key is the original one again, so
-> 2.10.0 installs over 1.3.1 as a regular update. (If a very old 1.x build
+> 2.11.0 installs over 1.3.1 as a regular update. (If a very old 1.x build
 > refuses, export `vault.nce` in Settings → Backup and restore it after a
 > clean install.)
+
+## New in 2.11.0
+
+- **No volume limits on your data.** Note, chain, graph and table text,
+  names and tags are no longer cut off; tables can grow past 500 rows × 26
+  columns (including formulas, Excel import, `.ncdata` and sync); photos in
+  notes keep their original size and format; `.ncdata`, remote records and
+  DOCX text no longer have fixed size caps. Large records are split into
+  parts during Bluetooth sync between updated devices.
+- **Structural limits only.** The handshake and profile header still fit
+  into one 1.2.x message, old devices keep the per-message frame limit,
+  DOCX export is ZIP32 (<4 GB), and passwords stay at least 8 characters.
+  Details are in `SECURITY.md`.
+- The note metadata line no longer shows the internal record version number.
 
 ## New in 2.10.0
 

@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2.11.0
 
 - **No text or table volume limits.** Removed length caps and truncation for
   note titles/bodies/tags/folders, attachments names, sheet cells, chain
@@ -30,6 +30,9 @@
   into a single 1.2.x message (65535 frames), DOCX export is ZIP32 (<4 GB),
   BLE frames stay within the GATT payload, passwords are still at least 8
   characters, and natural memory/JS/DOM limits apply.
+- Version 2.11.0: `App.VERSION`, `package.json` / `package-lock.json`,
+  `desktop/Cargo.toml` / `Cargo.lock`, `desktop/assets/app.rc` (2,11,0,0),
+  Android `versionCode 33` / `versionName "2.11.0"`.
 
 ## 2.10.0
 
