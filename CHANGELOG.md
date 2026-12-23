@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2.12.0
 
 - **Tables can be exported to Excel.** The export button above a table (and
   `XLSX` in Settings → readable export) writes a real `.xlsx`: values, live
@@ -27,6 +27,9 @@
   as values. Border colours and dash styles are not kept.
 - The new table fields are additive: old vaults and `.ncdata` files open
   unchanged.
+- Version 2.12.0: `App.VERSION`, `package.json` / `package-lock.json`,
+  `desktop/Cargo.toml` / `Cargo.lock`, `desktop/assets/app.rc` (2,12,0,0),
+  Android `versionCode 34` / `versionName "2.12.0"`.
 
 ## 2.11.0
 
