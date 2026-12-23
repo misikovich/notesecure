@@ -216,7 +216,7 @@ test('sheets: import xlsx with date, formula and cached fallback, persists acros
     'xl/styles.xml': '<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><cellXfs count="2"><xf numFmtId="0"/><xf numFmtId="14"/></cellXfs></styleSheet>',
     'xl/worksheets/sheet1.xml': '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>' +
       '<row r="1"><c r="A1" t="inlineStr"><is><t>Сумма</t></is></c><c r="B1" t="inlineStr"><is><t>Дата</t></is></c><c r="C1" t="inlineStr"><is><t>Заметка</t></is></c></row>' +
-      '<row r="2"><c r="A2"><v>120</v></c><c r="B2" s="1"><v>45658</v></c><c r="C2"><f>VLOOKUP(A2,A2:B3,2,FALSE)</f><v>ок-кэш</v></c></row>' +
+      '<row r="2"><c r="A2"><v>120</v></c><c r="B2" s="1"><v>45658</v></c><c r="C2"><f>CUBEVALUE(A2)</f><v>ок-кэш</v></c></row>' +
       '<row r="3"><c r="A3"><v>80</v></c><c r="B3" s="1"><v>45659</v></c></row>' +
       '<row r="4"><c r="A4"><f>SUM($A$2:$A$3)</f><v>200</v></c></row>' +
       '</sheetData></worksheet>'
@@ -290,7 +290,7 @@ test('sheets: password-protected xlsx asks for the password, retries on a wrong 
     inp.dispatchEvent(new Event('change', { bubbles: true }));
   }, xlsx.toString('base64'));
 
-  const modal = page.locator('#modals .modal');
+  const modal = page.locator('#modals .modal-back:not(.closing) .modal');
   await expect(modal.locator('h3')).toHaveText('Пароль файла Excel');
   await expect(modal.locator('p b')).toHaveText('322(книга).xlsx');
   await expect(modal.locator('#sh-imp-pw')).toHaveAttribute('type', 'password');
@@ -298,13 +298,91 @@ test('sheets: password-protected xlsx asks for the password, retries on a wrong 
   await expect(modal.locator('#sh-imp-err')).toHaveText('Введите пароль файла.');
   await modal.locator('#sh-imp-pw').fill('wrong-pass');
   await modal.locator('.actions button.primary').click();
-  await expect(page.locator('#modals .modal #sh-imp-err')).toHaveText('Неверный пароль файла. Попробуйте ещё раз.', { timeout: 20_000 });
+  await expect(modal.locator('#sh-imp-err')).toHaveText('Неверный пароль файла. Попробуйте ещё раз.', { timeout: 20_000 });
   await expect(page.locator('#sheet-cards .note-card')).toHaveCount(0);
-  await page.fill('#sh-imp-pw', 'ExcelPass#42');
-  await page.locator('#modals .modal .actions button.primary').click();
+  await modal.locator('#sh-imp-pw').fill('ExcelPass#42');
+  await modal.locator('.actions button.primary').click();
   await expect(page.locator('#sheet-cards .note-card', { hasText: '322(книга) — Смета' })).toBeVisible({ timeout: 20_000 });
   await expect(page.locator('#sheet-cards .note-card', { hasText: '322(книга) — Дата' })).toBeVisible();
   await expect(page.locator('#modals .modal')).toHaveCount(0);
+});
+
+test('sheets: merged and wrapped cells, number formats, export back to xlsx with a password', async ({ page }) => {
+  const errors = await openVault(page);
+  await page.click('nav button[data-view=sheets]');
+  await page.evaluate(() => {
+    const st = App.store;
+    const a = st.createSheet({ title: 'Продажи', rows: 4, cols: 3, xl: { book: 'b', name: 'Продажи', no: 0 },
+      data: [['Отчёт', '', ''], ['Хлеб', '1234.5', '0.25'], ['две\nстроки', '100', '=B2*C2'], ['Итог', '=СУММ(B2:B3)', "='Курс'!A1*2"]],
+      merges: [[0, 0, 0, 2]], styles: [{ nf: '#,##0.00' }, { nf: '0%' }, { b: 1, al: 'center', bd: '1111' }], cellStyles: { '0,0': 2, '1,1': 0, '1,2': 1, '3,1': 0 } });
+    st.createSheet({ title: 'Курс', rows: 1, cols: 1, data: [['45']], xl: { book: 'b', name: 'Курс', no: 1 } });
+    NC.sheets.open(a.id);
+    window.__saved = null;
+    App.downloadExport = async (name, bytes) => { window.__saved = { name, bytes }; return 'dev'; };
+  });
+  const cell = (rc) => page.locator(`#sheet-grid .tbl-cell[data-rc="${rc}"]`);
+  await expect(cell('1,1')).toHaveValue('1\u00a0234.50');
+  await expect(cell('1,2')).toHaveValue('25%');
+  await expect(cell('3,1')).toHaveValue('1\u00a0334.50');
+  await expect(cell('3,2')).toHaveValue('90');
+  await expect(cell('0,1')).toHaveCount(0);
+  const b = async (l) => l.boundingBox();
+  expect((await b(cell('0,0'))).width).toBeGreaterThan((await b(cell('1,0'))).width * 2.9);
+  expect(await cell('2,0').evaluate((el) => el.tagName)).toBe('TEXTAREA');
+
+  // focus shows what is stored, blur without edits changes nothing
+  await cell('1,2').click();
+  await expect(cell('1,2')).toHaveValue('25%');
+  await cell('1,1').click();
+  await expect(cell('1,1')).toHaveValue('1234.5');
+  await cell('1,2').fill('50%');
+  await cell('1,1').click();
+  await expect(cell('2,2')).toHaveValue('617.25');
+
+  await page.click('#sheet-export');
+  const modal = page.locator('#modals .modal-back:not(.closing) .modal');
+  await expect(modal.locator('h3')).toHaveText('Экспорт в Excel');
+  await expect(modal).toContainText('Листов в файле: 2');
+  await modal.locator('#sh-exp-pw').fill('Секрет-1');
+  await modal.locator('.actions button.primary').click();
+  await expect(modal).toHaveCount(0, { timeout: 30_000 });
+  const back = await page.evaluate(async () => {
+    const { name, bytes } = window.__saved;
+    let locked = '';
+    try { await NC.sheetImport.parseBuffer(bytes, name); } catch (e) { locked = e.message; }
+    const r = await NC.sheetImport.parseBuffer(bytes, name, '', 'Секрет-1');
+    return { name, locked, names: r.sheets.map((s) => s.name), data: r.sheets[0].data, merges: r.sheets[0].merges };
+  });
+  expect(back.name).toBe('Продажи.xlsx');
+  expect(back.locked).toBe('encrypted');
+  expect(back.names).toEqual(['Продажи', 'Курс']);
+  expect(back.data[2]).toEqual(['две\nстроки', '100', '=B2*C2']);
+  expect(back.data[3]).toEqual(['Итог', '=SUM(B2:B3)', "='Курс'!A1*2"]);
+  expect(back.merges).toEqual([[0, 0, 0, 2]]);
+  expect(errors).toEqual([]);
+});
+
+test('sheets: pasting a range from Excel fills cells, grows the table and can be undone', async ({ page }) => {
+  const errors = await openVault(page);
+  await page.click('nav button[data-view=sheets]');
+  await page.evaluate(() => {
+    const s = App.store.createSheet({ title: 'Вставка', rows: 2, cols: 2, data: [['a', 'b'], ['c', 'd']] });
+    NC.sheets.open(s.id);
+  });
+  const paste = (text) => page.evaluate((t) => {
+    const dt = new DataTransfer();
+    dt.setData('text/plain', t);
+    const el = document.querySelector('#sheet-grid .tbl-cell[data-rc="1,1"]');
+    el.focus();
+    el.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }));
+  }, text);
+  const data = () => page.evaluate(() => App.store.getSheet(NC.sheets.openId()).data);
+  await paste('1 234,5\t"две\nстроки"\r\n007\t=B2*2\r\n');
+  expect(await data()).toEqual([['a', 'b', ''], ['c', '1234.5', 'две\nстроки'], ['', '007', '=B2*2']]);
+  await expect(page.locator('#sheet-grid .tbl-cell[data-rc="2,2"]')).toHaveValue('2469');
+  await page.locator('#toasts button', { hasText: 'Отменить' }).click();
+  expect(await data()).toEqual([['a', 'b'], ['c', 'd']]);
+  expect(errors).toEqual([]);
 });
 
 test('sheets: zoom out/in like Excel via toolbar buttons and Ctrl+wheel', async ({ page }) => {

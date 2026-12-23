@@ -805,6 +805,23 @@ mark { background: rgba(227, 178, 90, .3); color: inherit; padding: 0 2px; borde
  * поверх неё (inline background-color иначе перекрывал :hover/:focus) */
 .tbl-cell.has-fill:hover { box-shadow: inset 0 0 0 999px var(--hover); }
 .tbl-cell.has-fill:focus { box-shadow: inset 0 0 0 999px var(--accent-soft); }
+/* ячейка с переносом строк — textarea; объединённая занимает все свои дорожки */
+#sheet-grid textarea.tbl-cell { display: block; min-height: 0; padding-top: 2px; padding-bottom: 2px; line-height: 1.25; resize: none; overflow: hidden; }
+#sheet-grid textarea.tbl-cell:focus { overflow: auto; }
+#sheet-grid.tbl-grid .tbl-cell.is-merged { height: 100%; }
+/* рамки из Excel: сторона (t r b l) и толщина (1–3) */
+#sheet-grid .tbl-cell.bd-t1 { border-top: 1px solid var(--fg); }
+#sheet-grid .tbl-cell.bd-t2 { border-top: 2px solid var(--fg); }
+#sheet-grid .tbl-cell.bd-t3 { border-top: 3px solid var(--fg); }
+#sheet-grid .tbl-cell.bd-r1 { border-right: 1px solid var(--fg); }
+#sheet-grid .tbl-cell.bd-r2 { border-right: 2px solid var(--fg); }
+#sheet-grid .tbl-cell.bd-r3 { border-right: 3px solid var(--fg); }
+#sheet-grid .tbl-cell.bd-b1 { border-bottom: 1px solid var(--fg); }
+#sheet-grid .tbl-cell.bd-b2 { border-bottom: 2px solid var(--fg); }
+#sheet-grid .tbl-cell.bd-b3 { border-bottom: 3px solid var(--fg); }
+#sheet-grid .tbl-cell.bd-l1 { border-left: 1px solid var(--fg); }
+#sheet-grid .tbl-cell.bd-l2 { border-left: 2px solid var(--fg); }
+#sheet-grid .tbl-cell.bd-l3 { border-left: 3px solid var(--fg); }
 .tbl-head-cell { background: var(--raised); font-weight: 500; }
 
 /* ---------- settings and sync: a centred column of cards ---------- */

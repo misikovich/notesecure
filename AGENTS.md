@@ -150,8 +150,9 @@ and Android that works without a server and does not lose data.
   lead / done), comments, links to notes and nodes.
 - Web: several webs, tree and map layouts, node cards, search, path between
   nodes, collapse, inspector, keyboard shortcuts.
-- Tables: separate section, several tables, Excel-like formulas, `.xlsx`
-  import (dates, styles, shared formulas), CSV import.
+- Tables: separate section, several tables, Excel formulas with links between
+  sheets, `.xlsx` import and export (formulas, number formats, styles, borders,
+  merged cells), `.xls` and CSV import, pasting ranges from Excel.
 - Data exchange: `vault.nce` backup/export/import, `.ncdata` selective
   export/import of sections or individual records (additive), auto backup
   (day / week / month), readable exports TXT / MD / HTML / DOCX
@@ -198,7 +199,8 @@ and Android that works without a server and does not lose data.
 
 ```
 web/
-  core/        crypto, vault file format, store, BLE sync protocol (no DOM), spell.js (2.3)
+  core/        crypto, vault file format, store, BLE sync protocol (no DOM), spell.js (2.3),
+               formula.js + numfmt.js (Excel formulas and number formats), zip.js
   ui/          index.html, app.css, one script per area (notes, graph, sheets, chains, sync, settings);
                android.css + m3.js are the Material 3 phone skin; design.css holds the
                Material 3 · Pixel tokens; classic.css is the full 1.3 Office skin (with its

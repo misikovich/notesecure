@@ -9,14 +9,10 @@
  * следующей ячейке. Кнопки «+ Строка», «+ Столбец», «− Строка»,
  * «− Столбец». Ячейки автосохраняются (debounce 400 мс, blur — сразу).
  *
- * Формулы (как в Excel): ячейка, начинающаяся с «=»:
- *   =A1+B1, =(A1+B1)*2, =SUM(A1:A5), =AVERAGE(A1:A5), =MIN(...), =MAX(...),
- *   =COUNT(...), =PRODUCT(...), =ROUND(A1;2), =ABS(A1), =SQRT(A1),
- *   =INT(A1), =MOD(A1;3), =POWER(A1;2), =IF(A1>10;1;0);
- *   операторы + - * / ^, сравнения = <> < > <= >=, скобки, ссылки A1,
- *   диапазоны A1:B5 в аргументах функций. В покое ячейка показывает
- *   результат, при нажатии — исходную формулу. Ошибки: #DIV/0!, #VALUE!,
- *   #NAME?, #REF!, #NUM!, #CIRC!. Хранится/синхронизируется исходный текст. */
+ * Формулы — ячейка, начинающаяся с «=» — считает core/formula.js: функции
+ * Excel (имена английские или русские), ссылки на другие листы (=Лист2!A1).
+ * В покое ячейка показывает результат в формате ячейки, при нажатии —
+ * исходную формулу. Хранится и синхронизируется исходный текст. */
 (function (global) {
   'use strict';
   var NC = global.NC;
@@ -164,279 +160,29 @@
     var a = inp.getAttribute('data-rc').split(',');
     return { r: parseInt(a[0], 10), c: parseInt(a[1], 10) };
   }
+  function uiLang() { return NC.i18n && NC.i18n.lang === 'en' ? 'en' : 'ru'; }
+  /* поиск листа по имени в формуле; ответы помним на время одного расчёта */
+  function sheetResolver() {
+    var memo = new Map();
+    return function (name, from) {
+      var m = memo.get(from);
+      if (!m) memo.set(from, m = {});
+      if (!(name in m)) m[name] = App.store.sheetByName(name, from);
+      return m[name];
+    };
+  }
+  function newCalc() { return NC.formula.evaluator({ resolve: sheetResolver(), lang: uiLang() }); }
   function cellRaw(s, r, c) {
     return (s.data && s.data[r] && s.data[r][c] != null) ? String(s.data[r][c]) : '';
   }
-  function isFormula(raw) { return /^\s*=/.test(raw); }
-
-  /* ================= формулы (как в Excel) ================= */
-  function ferr(code) {
-    var e = new Error(code);
-    e.code = code;
-    throw e;
-  }
-  var RE_REF = /^\$?([A-Za-z]+)\$?(\d+)$/;
-  function isRefTok(tok) { return RE_REF.test(String(tok || '')); }
-  function refCoord(tok) {
-    var m = RE_REF.exec(tok);
-    if (!m) ferr('#REF!');
-    var s = m[1].toUpperCase(), c = 0;
-    for (var i = 0; i < s.length; i++) c = c * 26 + (s.charCodeAt(i) - 64);
-    return { r: parseInt(m[2], 10) - 1, c: c - 1 };
-  }
-  function parseNumOrNull(v) {
-    v = String(v == null ? '' : v).trim();
-    if (!/^[-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][-+]?\d+)?$/.test(v)) return null;
-    return Number(v);
-  }
-  function formatNum(n) {
-    if (!isFinite(n)) ferr('#NUM!');
-    var r = Math.round(n * 1e10) / 1e10;
-    return String(r);
-  }
-  function safeNumStr(n) {
-    try { return formatNum(n); } catch (e) { return '#NUM!'; }
-  }
-
-  function tokenize(src) {
-    var out = [], i = 0, n = src.length;
-    while (i < n) {
-      var ch = src.charAt(i);
-      if (/\s/.test(ch)) { i++; continue; }
-      if (/[0-9.]/.test(ch)) {
-        var m = /^(?:\d+(?:\.\d*)?|\.\d+)/.exec(src.slice(i));
-        if (!m) ferr('#VALUE!');
-        out.push({ t: 'num', v: parseFloat(m[0]) });
-        i += m[0].length;
-        continue;
-      }
-      if (ch === '$' || /[A-Za-z_]/.test(ch)) {
-        var m2 = /^(\$?[A-Za-z]+\$?\d+|[A-Za-z_][A-Za-z0-9_]*)/.exec(src.slice(i));
-        if (!m2) ferr('#VALUE!');
-        out.push({ t: 'id', v: m2[0] });
-        i += m2[0].length;
-        continue;
-      }
-      if (ch === '"') {
-        var j = i + 1, str = '';
-        while (j < n && src.charAt(j) !== '"') { str += src.charAt(j); j++; }
-        if (j >= n) ferr('#VALUE!');
-        out.push({ t: 'str', v: str });
-        i = j + 1;
-        continue;
-      }
-      var two = src.slice(i, i + 2);
-      if (two === '<>' || two === '<=' || two === '>=') { out.push({ t: 'op', v: two }); i += 2; continue; }
-      if ('+-*/^(),;:<>='.indexOf(ch) >= 0) { out.push({ t: 'op', v: ch === ';' ? ',' : ch }); i++; continue; }
-      ferr('#VALUE!');
-    }
-    return out;
-  }
-
-  function callFunc(name, args, ctx) {
-    var fn = name.toUpperCase();
-    function nums() {
-      var out = [];
-      args.forEach(function (a) {
-        if (a.k === 'rng') {
-          ctx.each(a.a, a.b, function (v) {
-            if (v.k === 'e') ferr(v.v);
-            if (v.k === 'n') out.push(v.v);
-          });
-        } else {
-          if (a.k === 'e') ferr(a.v);
-          if (a.k === 'n') out.push(a.v);
-          else if (a.k === 'empty') out.push(0);
-          else if (a.k === 's') { var x = parseNumOrNull(a.v); if (x !== null) out.push(x); }
-        }
-      });
-      return out;
-    }
-    function argNum(i) {
-      if (!args[i]) ferr('#VALUE!');
-      var a = args[i];
-      if (a.k === 'e') ferr(a.v);
-      if (a.k === 'n') return a.v;
-      if (a.k === 'empty') return 0;
-      if (a.k === 's') { var x = parseNumOrNull(a.v); if (x !== null) return x; }
-      ferr('#VALUE!');
-    }
-    function sum(a) { return a.reduce(function (s, x) { return s + x; }, 0); }
-    switch (fn) {
-      case 'SUM': return { k: 'n', v: sum(nums()) };
-      case 'AVERAGE': case 'AVG': {
-        var a1 = nums();
-        if (!a1.length) ferr('#DIV/0!');
-        return { k: 'n', v: sum(a1) / a1.length };
-      }
-      case 'MIN': { var a2 = nums(); return { k: 'n', v: a2.length ? Math.min.apply(null, a2) : 0 }; }
-      case 'MAX': { var a3 = nums(); return { k: 'n', v: a3.length ? Math.max.apply(null, a3) : 0 }; }
-      case 'COUNT': return { k: 'n', v: nums().length };
-      case 'PRODUCT': { var a4 = nums(); return { k: 'n', v: a4.reduce(function (s, x) { return s * x; }, 1) }; }
-      case 'ROUND': {
-        var x = argNum(0), d = args.length > 1 ? Math.round(argNum(1)) : 0;
-        var f = Math.pow(10, d);
-        return { k: 'n', v: Math.round(x * f) / f };
-      }
-      case 'ABS': return { k: 'n', v: Math.abs(argNum(0)) };
-      case 'SQRT': { var v = argNum(0); if (v < 0) ferr('#NUM!'); return { k: 'n', v: Math.sqrt(v) }; }
-      case 'INT': return { k: 'n', v: Math.floor(argNum(0)) };
-      case 'MOD': { var m1 = argNum(0), m2 = argNum(1); if (!m2) ferr('#DIV/0!'); return { k: 'n', v: m1 % m2 }; }
-      case 'POWER': return { k: 'n', v: Math.pow(argNum(0), argNum(1)) };
-      case 'IF': {
-        if (!args[0]) ferr('#VALUE!');
-        var cond = args[0];
-        if (cond.k === 'e') ferr(cond.v);
-        var cv;
-        if (cond.k === 'n') cv = cond.v;
-        else if (cond.k === 'empty') cv = 0;
-        else { var cn = parseNumOrNull(cond.v); cv = cn === null ? 0 : cn; }
-        return cv ? (args[1] || { k: 'n', v: 1 }) : (args[2] || { k: 'n', v: 0 });
-      }
-      default: ferr('#NAME?');
-    }
-  }
-
-  function evalTokens(tokens, ctx) {
-    var p = 0;
-    function peek() { return tokens[p]; }
-    function eat(v) { var x = tokens[p]; if (x && x.t === 'op' && x.v === v) { p++; return true; } return false; }
-    function expect(v) { if (!eat(v)) ferr('#VALUE!'); }
-    function toNum(a) {
-      if (a.k === 'e') ferr(a.v);
-      if (a.k === 'n') return a.v;
-      if (a.k === 'empty') return 0;
-      if (a.k === 's') { var x = parseNumOrNull(a.v); if (x !== null) return x; }
-      ferr('#VALUE!');
-    }
-    function prim() {
-      var tk = tokens[p];
-      if (!tk) ferr('#VALUE!');
-      if (tk.t === 'num') { p++; return { k: 'n', v: tk.v }; }
-      if (tk.t === 'str') { p++; return { k: 's', v: tk.v }; }
-      if (tk.t === 'op' && tk.v === '(') { p++; var e = cmpr(); expect(')'); return e; }
-      if (tk.t === 'id') {
-        p++;
-        var name = tk.v;
-        if (peek() && peek().t === 'op' && peek().v === '(') {
-          p++;
-          var args = [];
-          if (!(peek() && peek().t === 'op' && peek().v === ')')) {
-            for (;;) {
-              var a = peek(), b = tokens[p + 1], cc = tokens[p + 2];
-              if (a && a.t === 'id' && isRefTok(a.v) && b && b.t === 'op' && b.v === ':' && cc && cc.t === 'id' && isRefTok(cc.v)) {
-                args.push({ k: 'rng', a: refCoord(a.v), b: refCoord(cc.v) });
-                p += 3;
-              } else args.push(cmpr());
-              if (eat(',')) continue;
-              break;
-            }
-          }
-          expect(')');
-          return callFunc(name, args, ctx);
-        }
-        if (isRefTok(name)) { var rc = refCoord(name); return ctx.cell(rc.r, rc.c); }
-        var up = name.toUpperCase();
-        if (up === 'TRUE') return { k: 'n', v: 1 };
-        if (up === 'FALSE') return { k: 'n', v: 0 };
-        ferr('#NAME?');
-      }
-      ferr('#VALUE!');
-    }
-    function unary() {
-      if (eat('-')) return { k: 'n', v: -toNum(unary()) };
-      if (eat('+')) return unary();
-      return prim();
-    }
-    function power() {
-      var a = unary();
-      if (eat('^')) { var b = unary(); return { k: 'n', v: Math.pow(toNum(a), toNum(b)) }; }
-      return a;
-    }
-    function mul() {
-      var a = power();
-      for (;;) {
-        if (eat('*')) a = { k: 'n', v: toNum(a) * toNum(power()) };
-        else if (eat('/')) { var d = toNum(power()); if (d === 0) ferr('#DIV/0!'); a = { k: 'n', v: toNum(a) / d }; }
-        else break;
-      }
-      return a;
-    }
-    function add() {
-      var a = mul();
-      for (;;) {
-        if (eat('+')) a = { k: 'n', v: toNum(a) + toNum(mul()) };
-        else if (eat('-')) a = { k: 'n', v: toNum(a) - toNum(mul()) };
-        else break;
-      }
-      return a;
-    }
-    function cmpr() {
-      var a = add(), op = peek();
-      if (op && op.t === 'op' && ['=', '<>', '<', '>', '<=', '>='].indexOf(op.v) >= 0) {
-        p++;
-        var b = add(), x = toNum(a), y = toNum(b), r;
-        if (op.v === '=') r = x === y;
-        else if (op.v === '<>') r = x !== y;
-        else if (op.v === '<') r = x < y;
-        else if (op.v === '>') r = x > y;
-        else if (op.v === '<=') r = x <= y;
-        else r = x >= y;
-        return { k: 'n', v: r ? 1 : 0 };
-      }
-      return a;
-    }
-    var out = cmpr();
-    if (p !== tokens.length) ferr('#VALUE!');
-    return out;
-  }
-
-  /* Пересчёт всех формул листа: "r,c" → строка результата */
-  function evalFormulaMap(s) {
-    var rows = s.rows, cols = s.cols;
-    var cache = {}, visiting = {};
-    var ctx = {
-      cell: function (r, c) { return getCell(r, c); },
-      each: function (a, b, cb) {
-        var r0 = Math.max(0, Math.min(a.r, b.r)), r1 = Math.max(a.r, b.r);
-        var c0 = Math.max(0, Math.min(a.c, b.c)), c1 = Math.max(a.c, b.c);
-        if (r0 > rows - 1 || c0 > cols - 1) ferr('#REF!');
-        for (var r = r0; r <= Math.min(r1, rows - 1); r++) {
-          for (var c = c0; c <= Math.min(c1, cols - 1); c++) cb(getCell(r, c));
-        }
-      }
-    };
-    function getCell(r, c) {
-      if (r < 0 || c < 0 || r >= rows || c >= cols) ferr('#REF!');
-      var key = r + ',' + c;
-      if (Object.prototype.hasOwnProperty.call(cache, key)) return cache[key];
-      var raw = cellRaw(s, r, c);
-      if (!isFormula(raw)) {
-        var v;
-        if (raw === '') v = { k: 'empty' };
-        else { var num = parseNumOrNull(raw); v = num !== null ? { k: 'n', v: num } : { k: 's', v: raw }; }
-        cache[key] = v;
-        return v;
-      }
-      if (visiting[key]) return { k: 'e', v: '#CIRC!' };
-      visiting[key] = 1;
-      var res;
-      try { res = evalTokens(tokenize(raw.trim().slice(1)), ctx); }
-      catch (e) { res = { k: 'e', v: (e && e.code) || '#VALUE!' }; }
-      delete visiting[key];
-      cache[key] = res;
-      return res;
-    }
-    var out = {};
-    for (var r = 0; r < rows; r++) {
-      for (var c = 0; c < cols; c++) {
-        var raw = cellRaw(s, r, c);
-        if (!isFormula(raw)) continue;
-        var v = getCell(r, c);
-        out[r + ',' + c] = v.k === 'n' ? safeNumStr(v.v) : (v.k === 'e' || v.k === 's') ? v.v : '';
-      }
-    }
-    return out;
+  /* формат ячейки: '@' — текст, даже если он начинается с «=» */
+  function cellFormat(s, r, c) { var st = cellStyleAt(s, r, c); return (st && st.nf) || ''; }
+  function isFormula(s, r, c) { return NC.formula.isFormula(cellRaw(s, r, c)) && cellFormat(s, r, c) !== '@'; }
+  /* текст ячейки для правки: формула или значение; проценты — «50%», а не 0.5 */
+  function editText(s, r, c) {
+    var raw = cellRaw(s, r, c);
+    if (/%/.test(cellFormat(s, r, c)) && /^\s*[-+]?[\d.]+\s*$/.test(raw)) return NC.numfmt.general(Number(raw) * 100) + '%';
+    return raw;
   }
 
   /* ================= размеры и оформление из Excel ================= */
@@ -465,11 +211,21 @@
     var y = (r * 299 + g * 587 + b * 114) / 1000;
     return y > 145 ? '#000000' : '#ffffff';
   }
-  function applyCellStyle(inp, st) {
+  function applyCellStyle(inp, st, s, r, c) {
     if (!st) return;
     if (st.b) inp.style.fontWeight = '700';
     if (st.i) inp.style.fontStyle = 'italic';
-    if (st.u) inp.style.textDecoration = 'underline';
+    if (st.u || st.st) inp.style.textDecoration = (st.u ? 'underline' : '') + (st.st ? ' line-through' : '');
+    if (st.bd) {
+      /* общую сторону соседних ячеек рисуем один раз — справа или снизу */
+      var up = cellStyleAt(s, r - 1, c), left = cellStyleAt(s, r, c - 1);
+      for (var i = 0; i < 4; i++) {
+        if (st.bd.charAt(i) === '0') continue;
+        if (i === 0 && up && up.bd && up.bd.charAt(2) !== '0') continue;
+        if (i === 3 && left && left.bd && left.bd.charAt(1) !== '0') continue;
+        inp.classList.add('bd-' + 'trbl'.charAt(i) + st.bd.charAt(i));
+      }
+    }
     if (st.bg) {
       inp.style.backgroundColor = st.bg;
       inp.classList.add('has-fill');
@@ -486,21 +242,21 @@
     return [s.rows, s.cols,
       s.colWidths ? s.colWidths.join(',') : '',
       s.rowHeights ? s.rowHeights.join(',') : '',
-      s.styles ? s.styles.length : 0, csN].join('|');
+      s.styles ? s.styles.length : 0, csN, s.merges ? s.merges.join(';') : ''].join('|');
   }
-  function sheetHasFormulas(s) {
-    for (var r = 0; r < s.rows; r++) {
-      var row = s.data && s.data[r];
-      if (!row) continue;
-      for (var c = 0; c < s.cols; c++) {
-        var v = row[c];
-        if (v != null) {
-          v = String(v);
-          if (v.indexOf('=') >= 0 && isFormula(v)) return true;
-        }
-      }
-    }
-    return false;
+  /* "r,c" верхней левой ячейки → [строк, столбцов] и карта закрытых ячеек */
+  function mergeMap(s) {
+    var m = { span: {}, hidden: {} };
+    (s.merges || []).forEach(function (g) {
+      m.span[g[0] + ',' + g[1]] = [g[2] - g[0] + 1, g[3] - g[1] + 1];
+      for (var r = g[0]; r <= g[2]; r++) for (var c = g[1]; c <= g[3]; c++) if (r !== g[0] || c !== g[1]) m.hidden[r + ',' + c] = 1;
+    });
+    return m;
+  }
+  /* многострочный текст и «перенос по словам» — textarea, остальное — input */
+  function isMultiline(s, r, c) {
+    var st = cellStyleAt(s, r, c);
+    return !!(st && st.wr) || (cellRaw(s, r, c).indexOf('\n') >= 0 && !isFormula(s, r, c));
   }
 
   /* ================= список и редактор ================= */
@@ -540,7 +296,7 @@
   }
 
   function focusCell(r, c) {
-    var inp = document.querySelector('#sheet-grid input[data-rc="' + r + ',' + c + '"]');
+    var inp = document.querySelector('#sheet-grid .tbl-cell[data-rc="' + r + ',' + c + '"]');
     if (!inp) return;
     inp.focus();
     if (inp.scrollIntoView) inp.scrollIntoView({ block: 'nearest', inline: 'nearest' });
@@ -576,14 +332,17 @@
     var s = openId && App.store ? App.store.getSheet(openId) : null;
     if (!s || !formulaInputs.length) return;
     var ae = document.activeElement;
-    var fmap = evalFormulaMap(s);
+    var calc = newCalc();
     for (var i = 0; i < formulaInputs.length; i++) {
       var fi = formulaInputs[i], inp = fi.inp;
       if (!inp || inp === ae || !inp.isConnected) continue;
-      var raw = cellRaw(s, fi.r, fi.c);
-      var v = isFormula(raw) ? (fmap[fi.r + ',' + fi.c] != null ? fmap[fi.r + ',' + fi.c] : '') : raw;
-      if (inp.value !== v) inp.value = v;
+      setShown(inp, calc.text(s, fi.r, fi.c));
     }
+  }
+
+  function setShown(inp, v) {
+    if (inp.tagName === 'INPUT') v = v.replace(/\n/g, ' ');
+    if (inp.value !== v) inp.value = v;
   }
 
   function onCellInput(inp) {
@@ -592,7 +351,7 @@
     var p = cellCoord(inp);
     if (!s.data[p.r]) s.data[p.r] = [];
     s.data[p.r][p.c] = inp.value;
-    if (inp.value.indexOf('=') >= 0 && isFormula(inp.value) && !inp.classList.contains('is-formula')) {
+    if (isFormula(s, p.r, p.c) && !inp.classList.contains('is-formula')) {
       inp.classList.add('is-formula');
       formulaInputs.push({ inp: inp, r: p.r, c: p.c });
     }
@@ -605,8 +364,7 @@
     var sh = openId && App.store ? App.store.getSheet(openId) : null;
     if (!sh) return;
     var p = cellCoord(inp);
-    var rw = cellRaw(sh, p.r, p.c);
-    if (isFormula(rw)) inp.value = rw;
+    setShown(inp, editText(sh, p.r, p.c));
   }
 
   /* blur: сохранить отложенную правку и показать результат формулы */
@@ -615,15 +373,18 @@
     var sh = openId && App.store ? App.store.getSheet(openId) : null;
     if (!sh) return;
     var p = cellCoord(inp);
-    var rw = cellRaw(sh, p.r, p.c);
-    if (isFormula(rw)) {
-      var fm = evalFormulaMap(sh);
-      inp.value = fm[p.r + ',' + p.c] != null ? fm[p.r + ',' + p.c] : '';
-    } else inp.value = rw;
+    setShown(inp, newCalc().text(sh, p.r, p.c));
   }
 
   function onCellKey(e) {
     if (e.key !== 'Enter') return;
+    /* Alt+Enter — новая строка внутри ячейки (как в Excel) */
+    if (e.altKey && this.tagName === 'TEXTAREA') {
+      e.preventDefault();
+      this.setRangeText('\n', this.selectionStart, this.selectionEnd, 'end');
+      onCellInput(this);
+      return;
+    }
     /* Enter во время ввода IME (подсказки/составление слова на Android)
      * подтверждает слово, а не переводит фокус в другую ячейку — иначе
      * хвост длинного текста мог уехать в соседнюю строку */
@@ -632,10 +393,12 @@
     var p = cellCoord(this);
     var s = openId && App.store ? App.store.getSheet(openId) : null;
     if (!s) return;
-    var nr = p.r + 1;
+    var nr = p.r + 1, hidden = mergeMap(s).hidden;
+    while (hidden[nr + ',' + p.c]) nr++;
     if (nr < s.rows) { focusCell(nr, p.c); return; }
     /* как в Excel: Enter на последней строке добавляет новую строку */
     if (saveTimer) { clearTimeout(saveTimer); saveTimer = null; }
+    nr = s.rows;
     var data = s.data.map(function (row) { return row.slice(); });
     var empty = [];
     for (var i = 0; i < s.cols; i++) empty.push('');
@@ -656,16 +419,13 @@
     var grid = $('sheet-grid');
     if (!grid) return;
     var ae = document.activeElement;
-    var inputs = grid.querySelectorAll('input[data-rc]');
-    var hasF = formulaInputs.length > 0 || sheetHasFormulas(s);
-    var fmap = hasF ? evalFormulaMap(s) : null;
+    var inputs = grid.querySelectorAll('.tbl-cell[data-rc]');
+    var calc = newCalc();
     for (var i = 0; i < inputs.length; i++) {
       var inp = inputs[i];
       if (inp === ae) continue;
       var p = cellCoord(inp);
-      var raw = cellRaw(s, p.r, p.c);
-      var v = (fmap && isFormula(raw)) ? (fmap[p.r + ',' + p.c] != null ? fmap[p.r + ',' + p.c] : '') : raw;
-      if (inp.value !== v) inp.value = v;
+      setShown(inp, calc.text(s, p.r, p.c));
     }
   }
 
@@ -698,15 +458,23 @@
       tpl = '40px repeat(' + s.cols + ', minmax(96px, 1fr))';
     }
     grid.style.gridTemplateColumns = tpl;
-    var hasF = sheetHasFormulas(s);
-    var fmap = hasF ? evalFormulaMap(s) : null;
+    var calc = newCalc();
+    var mm = s.merges ? mergeMap(s) : null;
+    /* с объединениями автопоток сетки не годится: место задаём явно */
+    function place(el, r, c, span) {
+      if (!mm) return;
+      el.style.gridRow = (r + 1) + (span ? ' / span ' + span[0] : '');
+      el.style.gridColumn = (c + 1) + (span ? ' / span ' + span[1] : '');
+    }
     var corner = document.createElement('div');
     corner.className = 'tbl-h tbl-corner';
+    place(corner, 0, 0);
     frag.appendChild(corner);
     for (var c = 0; c < s.cols; c++) {
       var ch = document.createElement('div');
       ch.className = 'tbl-h tbl-col';
       ch.textContent = colLetter(c);
+      place(ch, 0, c + 1);
       frag.appendChild(ch);
     }
     for (var r = 0; r < s.rows; r++) {
@@ -715,26 +483,35 @@
       rh.textContent = String(r + 1);
       var rowH = s.rowHeights ? rowHeightPx(s, r) : 0;
       if (rowH) rh.style.height = rowH + 'px';
+      place(rh, r + 1, 0);
       frag.appendChild(rh);
       for (c = 0; c < s.cols; c++) {
-        var inp = document.createElement('input');
-        inp.type = 'text';
+        if (mm && mm.hidden[r + ',' + c]) continue;
+        var inp = document.createElement(isMultiline(s, r, c) ? 'textarea' : 'input');
+        if (inp.tagName === 'INPUT') inp.type = 'text';
+        else inp.rows = 1;
         inp.className = 'tbl-cell';
         inp.setAttribute('data-rc', r + ',' + c);
         inp.setAttribute('autocomplete', 'off');
         inp.setAttribute('spellcheck', 'false');
         inp.setAttribute('aria-label', colLetter(c) + (r + 1));
-        var raw = cellRaw(s, r, c);
-        var isF = isFormula(raw);
-        inp.value = isF ? (fmap && fmap[r + ',' + c] != null ? fmap[r + ',' + c] : '') : raw;
-        if (isF) {
+        setShown(inp, calc.text(s, r, c));
+        if (isFormula(s, r, c)) {
           inp.classList.add('is-formula');
           formulaInputs.push({ inp: inp, r: r, c: c });
         }
         if (rowH) inp.style.height = rowH + 'px';
+        var span = mm && mm.span[r + ',' + c];
+        place(inp, r + 1, c + 1, span);
+        if (span) {
+          inp.classList.add('is-merged');
+          inp.style.height = '';
+        }
         if (s.styles) {
           var st = cellStyleAt(s, r, c);
-          if (st) applyCellStyle(inp, st);
+          if (st) applyCellStyle(inp, st, s, r, c);
+          /* число или дата с форматом Excel без явного выравнивания — вправо */
+          if (st && st.nf && st.nf !== '@' && !st.al && typeof calc.value(s, r, c) === 'number') inp.style.textAlign = 'right';
         }
         frag.appendChild(inp);
       }
@@ -909,6 +686,154 @@
     });
   }
 
+  /* ================= экспорт в Excel ================= */
+  /* sheets — таблицы для файла; password — необязательный пароль на открытие.
+   * → Promise: куда сохранено ('android' | …). */
+  function exportXlsx(sheets, baseName, password) {
+    return Promise.resolve().then(function () {
+      var bytes = NC.sheetExport.build(sheets, { resolve: sheetResolver(), lang: uiLang() });
+      return password ? NC.docxCrypt(bytes, password) : bytes;
+    }).then(function (bytes) {
+      var name = String(baseName || '').replace(/[\x00-\x1F<>:"\/\\|?*]/g, ' ').replace(/\s+/g, ' ').replace(/^[. ]+|[. ]+$/g, '').slice(0, 80);
+      return App.downloadExport((name || 'NoteClean') + '.xlsx', bytes, NC.sheetExport.MIME);
+    }).catch(function (e) {
+      if (e && e.message === 'xlsx-limit') throw new Error('Не помещается в Excel: ' + e.sheet + ', ' + e.where);
+      throw e;
+    });
+  }
+
+  function exportOpenSheet() {
+    if (!openId || !App.store) return;
+    saveNow();
+    var store = App.store, s = store.getSheet(openId);
+    if (!s) return;
+    /* вместе с таблицей — листы её книги (в исходном порядке) и таблицы,
+     * на которые ссылаются формулы */
+    var set = [s];
+    if (s.xl) set = store.listSheets().filter(function (x) { return x.xl && x.xl.book === s.xl.book; })
+      .sort(function (a, b) { return (a.xl.no || 0) - (b.xl.no || 0); });
+    set = NC.sheetExport.withReferenced(set, sheetResolver());
+
+    var body = document.createElement('div');
+    var info = document.createElement('p');
+    info.className = 'muted small';
+    info.textContent = 'Без пароля файл сможет открыть любой, у кого он окажется.';
+    body.appendChild(info);
+    if (set.length > 1) {
+      var cnt = document.createElement('p');
+      cnt.className = 'muted small';
+      cnt.textContent = 'Листов в файле: ' + set.length;
+      var list = document.createElement('p');
+      list.className = 'small';
+      list.setAttribute('data-nc-notr', '');
+      list.textContent = set.map(function (x) { return x.title || '—'; }).join(', ');
+      body.appendChild(cnt);
+      body.appendChild(list);
+    }
+    var label = document.createElement('label');
+    label.appendChild(document.createTextNode('Пароль файла (необязательно) '));
+    var inp = document.createElement('input');
+    inp.type = 'password';
+    inp.id = 'sh-exp-pw';
+    inp.setAttribute('autocomplete', 'new-password');
+    inp.setAttribute('spellcheck', 'false');
+    label.appendChild(inp);
+    body.appendChild(label);
+    var err = document.createElement('div');
+    err.className = 'err hidden';
+    err.id = 'sh-exp-err';
+    err.setAttribute('role', 'alert');
+    body.appendChild(err);
+    var busy = false, m;
+    function go() {
+      if (busy) return;
+      busy = true;
+      err.classList.add('hidden');
+      exportXlsx(set, s.title, inp.value).then(function (where) {
+        m.close();
+        App.toast(where === 'android' ? 'Сохранено в Download/NoteClean' : 'Сохранено в data/exports', 'ok');
+        App.logAction('Экспорт таблиц в Excel: ' + set.length + (inp.value ? ' (с паролем)' : ''));
+      }, function (e) {
+        busy = false;
+        err.textContent = 'Ошибка экспорта: ' + ((e && e.message) || e);
+        err.classList.remove('hidden');
+      });
+    }
+    m = App.modal({
+      title: 'Экспорт в Excel',
+      body: body,
+      actions: [{ label: 'Отмена' }, { label: 'Экспортировать', primary: true, onClick: function () { go(); return false; } }]
+    });
+    inp.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); go(); } });
+  }
+
+  /* ================= вставка из Excel ================= */
+  /* Текст буфера (Excel кладёт ячейки через табуляцию) → строки ячеек */
+  function parseClipboard(text) {
+    var rows = [[]], i = 0, n = text.length, field = '', quoted = false;
+    text = text.replace(/\r\n?/g, '\n').replace(/\n$/, '');
+    n = text.length;
+    for (; i < n; i++) {
+      var ch = text.charAt(i);
+      if (quoted) {
+        if (ch === '"') { if (text.charAt(i + 1) === '"') { field += '"'; i++; } else quoted = false; } else field += ch;
+      } else if (ch === '"' && field === '' && /^"(?:[^"]|"")*"(?:[\t\n]|$)/.test(text.slice(i))) quoted = true;
+      else if (ch === '\t' || ch === '\n') {
+        rows[rows.length - 1].push(field); field = '';
+        if (ch === '\n') rows.push([]);
+      } else field += ch;
+    }
+    rows[rows.length - 1].push(field);
+    return rows;
+  }
+
+  /* числа в буфере записаны по правилам языка: «1 234,50» или «1,234.50» */
+  function pastedValue(v) {
+    if (uiLang() === 'en') return /^[-+]?\d{1,3}(?:,\d{3})+(?:\.\d+)?%?$/.test(v) ? v.replace(/,/g, '') : v;
+    return /^[-+]?(?:\d{1,3}(?:[ \u00a0\u202f]\d{3})+(?:,\d+)?|\d+,\d+)%?$/.test(v) ? v.replace(/[ \u00a0\u202f]/g, '').replace(',', '.') : v;
+  }
+
+  function onCellPaste(inp, e) {
+    var text = e.clipboardData && e.clipboardData.getData('text/plain');
+    /* одна ячейка или обычный текст — стандартная вставка в поле */
+    if (!text || text.indexOf('\t') < 0 && (inp.tagName === 'TEXTAREA' || !/[\r\n](?=[\s\S]*\S)/.test(text))) return;
+    var id = openId, s = id && App.store ? App.store.getSheet(id) : null;
+    if (!s) return;
+    e.preventDefault();
+    saveNow();
+    var cells = parseClipboard(text), p = cellCoord(inp), hidden = mergeMap(s).hidden;
+    var w = cells.reduce(function (m, row) { return Math.max(m, row.length); }, 0);
+    var before = { rows: s.rows, cols: s.cols, data: s.data, colWidths: s.colWidths || null, rowHeights: s.rowHeights || null };
+    var rows = Math.max(s.rows, p.r + cells.length), cols = Math.max(s.cols, p.c + w);
+    var data = [];
+    for (var r = 0; r < rows; r++) {
+      var row = (s.data[r] || []).slice();
+      while (row.length < cols) row.push('');
+      var src = cells[r - p.r];
+      if (src) for (var c = 0; c < src.length; c++) if (!hidden[r + ',' + (p.c + c)]) row[p.c + c] = pastedValue(src[c]);
+      data.push(row);
+    }
+    var patch = { rows: rows, cols: cols, data: data };
+    resizeExtras(s, rows, cols, patch);
+    applyPatch(id, patch);
+    focusCell(p.r, p.c);
+    var after = data;
+    App.toast('Вставлено ячеек: ' + cells.length + ' × ' + w, 'ok', { label: 'Отменить', onClick: function () {
+      var cur = App.store && App.store.getSheet(id);
+      if (!cur) return;
+      /* таблицу успели изменить — отмена стёрла бы новые правки */
+      if (saveTimer || JSON.stringify(cur.data) !== JSON.stringify(after)) { App.toast('Таблица уже изменена — вставку не отменить', 'err'); return; }
+      applyPatch(id, before);
+    } });
+  }
+  function applyPatch(id, patch) {
+    skipSyncOnce = true;
+    App.store.updateSheet(id, patch);
+    App.save(true);
+    renderList();
+    if (openId === id) renderDetail(true);
+  }
+
   function importSelectedFiles(fileList) {
     if (!App.store || !fileList || !fileList.length) return;
     if (!NC.sheetImport) return;
@@ -925,6 +850,7 @@
         App.logAction('Импорт таблиц: ' + res.sheets.length);
         App.toast(res.sheets.length === 1 ? 'Импортирована таблица'
           : ('Импортировано таблиц: ' + res.sheets.length), 'ok');
+        if (res.lost) App.toast('Формул заменено значениями: ' + res.lost);
       }
       res.errors.forEach(function (er) {
         var msg = NC.sheetImport.errorText(er.code);
@@ -1006,6 +932,10 @@
       gEl.addEventListener('keydown', function (e) {
         var t = e.target;
         if (t && t.classList && t.classList.contains('tbl-cell')) onCellKey.call(t, e);
+      });
+      gEl.addEventListener('paste', function (e) {
+        var t = e.target;
+        if (t && t.classList && t.classList.contains('tbl-cell')) onCellPaste(t, e);
       });
       gEl.addEventListener('focusin', function (e) {
         var t = e.target;
@@ -1123,6 +1053,7 @@
         focusCell(0, 0);
       }
     };
+    if ($('sheet-export')) $('sheet-export').onclick = exportOpenSheet;
     $('sheet-del').onclick = function () {
       if (!openId) return;
       App.confirm('Удалить таблицу?', 'Таблица будет удалена безвозвратно.', true).then(function (ok) {
@@ -1178,7 +1109,10 @@
     openId: function () { return openId; },
     importFiles: importSelectedFiles,
     zoom: function (pct) { if (pct !== undefined) setSheetZoom(pct); return sheetZoom; },
-    evalMap: function (id) { var s = id ? App.store.getSheet(id) : (openId && App.store.getSheet(openId)); return s ? evalFormulaMap(s) : {}; }
+    evalMap: function (id) { var s = id ? App.store.getSheet(id) : (openId && App.store.getSheet(openId)); return s ? newCalc().map(s) : {}; },
+    /* расчёт с видимым текстом ячеек: calc().text(лист, r, c) */
+    calc: newCalc,
+    exportXlsx: exportXlsx
   };
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);

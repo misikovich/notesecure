@@ -2,9 +2,10 @@
  *
  * Полностью локально, без зависимостей и сети:
  *   - .xlsx / .xlsm: ZIP-читатель из NC.noteImport + потоковый XML-разборщик
- *     (sharedStrings, inlineStr, styles/numFmts, date1904, формулы и общие
- *     формулы со сдвигом относительных ссылок, откат на кэш для неподдерживаемых
- *     формул).
+ *     (sharedStrings, inlineStr, styles/numFmts, date1904, объединённые ячейки,
+ *     именованные диапазоны, формулы и общие формулы со сдвигом относительных
+ *     ссылок; формула, которую formula.js не вычислит, заменяется своим
+ *     последним значением из файла).
  *   - .xls: OLE2/CFB + BIFF8 (BOUNDSHEET, SST + CONTINUE, LABELSST, LABEL,
  *     RSTRING, NUMBER, RK, MULRK, BOOLERR, FORMULA + STRING), а также текстовые
  *     выгрузки SpreadsheetML 2003 XML и HTML-таблицы с расширением .xls.
@@ -23,10 +24,6 @@
   'use strict';
   var NC = global.NC || (global.NC = {});
 
-  var ALLOWED_FUNCS = {
-    SUM: 1, AVERAGE: 1, AVG: 1, MIN: 1, MAX: 1, COUNT: 1, PRODUCT: 1,
-    ROUND: 1, ABS: 1, SQRT: 1, INT: 1, MOD: 1, POWER: 1, IF: 1
-  };
   var RE_CELL_REF = /^(\$?)([A-Za-z]+)(\$?)(\d+)$/;
   var RE_GENERIC_SHEET = /^(sheet|лист|таблица|table)\s*\d*$/i;
   var ERR_CODES = {
@@ -110,14 +107,14 @@
   }
 
   function sanitizeCell(s) {
-    return String(s == null ? '' : s).replace(/\r\n|\r|\n/g, ' ');
+    return String(s == null ? '' : s).replace(/\r\n?/g, '\n');
   }
 
   function cleanNumber(n) {
     if (typeof n !== 'number' || !isFinite(n)) return '';
     if (n === 0) return '0';
     if (Math.abs(n) < 1e15 && Math.floor(n) === n) return String(n);
-    var r = Number(n.toPrecision(12));
+    var r = Number(n.toPrecision(15));
     return r === 0 ? '0' : String(r);
   }
 
@@ -158,48 +155,48 @@
     return '';
   }
 
-  function firstFormatSection(code) {
-    var out = '', i = 0, n = code.length, inQ = false, inB = false;
-    while (i < n) {
-      var ch = code.charAt(i);
-      if (inQ) {
-        if (ch === '"') inQ = false;
-        i++; continue;
-      }
-      if (ch === '\\') { i += 2; continue; }
-      if (ch === '"') { inQ = true; i++; continue; }
-      if (ch === '[') { inB = true; out += ch; i++; continue; }
-      if (ch === ']') { inB = false; out += ch; i++; continue; }
-      if (ch === ';' && !inB) break;
-      out += ch;
-      i++;
-    }
-    return out;
-  }
-
-  function customDateKind(code) {
-    if (!code) return '';
-    var sec = firstFormatSection(String(code));
-    var hasElapsed = /\[\s*(?:h+|m+|s+)\s*\]/i.test(sec);
-    var stripped = sec.replace(/\[[^\]]*\]/g, '').toLowerCase().replace(/am\/pm|a\/p/g, '');
-    var hasY = /y/.test(stripped);
-    var hasD = /d/.test(stripped);
-    var hasH = /h/.test(stripped) || hasElapsed;
-    var hasS = /s/.test(stripped);
-    var hasM = /m/.test(stripped);
-    var isTime = hasH || hasS;
-    var isDate = hasY || hasD || (!isTime && hasM);
-    if (isDate && isTime) return 'datetime';
-    if (isDate) return 'date';
-    if (isTime) return 'time';
-    return '';
-  }
-
   function dateKindFor(fmtId, customFmts) {
     if (customFmts && Object.prototype.hasOwnProperty.call(customFmts, fmtId)) {
-      return customDateKind(customFmts[fmtId]);
+      return NC.numfmt.dateKind(customFmts[fmtId]);
     }
     return builtinDateKind(fmtId);
+  }
+
+  /* код формата по numFmtId; '' — «Общий» */
+  function formatCodeFor(fmtId, customFmts) {
+    var code = customFmts && Object.prototype.hasOwnProperty.call(customFmts, fmtId)
+      ? String(customFmts[fmtId]) : (NC.numfmt.BUILTIN[fmtId] || (builtinDateKind(fmtId) ? 'm/d/yyyy' : ''));
+    return /^general$/i.test(code) || code.length > 255 ? '' : code;
+  }
+
+  /* палитра оформления листа: cell(стиль XF, формат) → индекс. Формат '@'
+   * помечает текст, который иначе прочёлся бы как число, дата или формула. */
+  function stylePicker(info) {
+    var palette = ((info && info.palette) || []).slice(), variants = {};
+    return {
+      palette: palette,
+      pick: function (base, nf) {
+        if (!nf) return base;
+        var key = base + '|' + nf;
+        if (variants[key] === undefined) {
+          var st = {}, src = base >= 0 ? palette[base] : null;
+          if (src) Object.keys(src).forEach(function (k) { st[k] = src[k]; });
+          st.nf = nf;
+          variants[key] = palette.push(st) - 1;
+        }
+        return variants[key];
+      }
+    };
+  }
+  /* текст, который без пометки '@' сетка приняла бы за что-то другое */
+  function looksTyped(s) {
+    return s !== '' && (NC.formula.isFormula(s) || typeof NC.numfmt.parseLiteral(s).v !== 'string');
+  }
+  /* формат числа в ячейке; системные форматы даты показываем как ISO */
+  function valueFormat(nf, isFormulaCell) {
+    if (!nf || nf === '@') return '';
+    if (!isFormulaCell && (nf === 'm/d/yyyy' || nf === 'm/d/yyyy h:mm')) return '';
+    return nf;
   }
 
   function formatExcelSerial(val, kind, date1904) {
@@ -255,12 +252,19 @@
         i = j;
         continue;
       }
+      if (ch === "'") { /* 'Имя листа'! */
+        var qe = i + 1;
+        while (qe < n && (src.charAt(qe) !== "'" || src.charAt(qe + 1) === "'")) qe += src.charAt(qe) === "'" ? 2 : 1;
+        out += src.slice(i, qe + 1);
+        i = qe + 1;
+        continue;
+      }
       var prev = i > 0 ? src.charAt(i - 1) : '';
-      if ((ch === '$' || /[A-Za-z]/.test(ch)) && !/[A-Za-z0-9_]/.test(prev)) {
+      if ((ch === '$' || /[A-Za-z]/.test(ch)) && !/[A-Za-z0-9_.\u0080-\uFFFF]/.test(prev)) {
         var m = /^(\$?)([A-Za-z]+)(\$?)(\d+)/.exec(src.slice(i));
         if (m) {
           var after = src.charAt(i + m[0].length);
-          if (!/[A-Za-z0-9_(]/.test(after)) {
+          if (!/[A-Za-z0-9_(!.\u0080-\uFFFF]/.test(after)) {
             var absC = !!m[1], absR = !!m[3];
             var nc = colToIdx(m[2]) + (absC ? 0 : dc);
             var nr = parseInt(m[4], 10) - 1 + (absR ? 0 : dr);
@@ -277,52 +281,18 @@
     return out;
   }
 
-  function isSupportedFormula(raw, fType) {
-    if (fType === 'array' || fType === 'dataTable') return false;
-    var src = String(raw || '').trim().replace(/^=/, '').trim();
-    if (!src) return false;
-    var i = 0, n = src.length;
-    while (i < n) {
-      var ch = src.charAt(i);
-      if (/\s/.test(ch)) { i++; continue; }
-      if (ch === '"') {
-        var j = i + 1;
-        while (j < n && src.charAt(j) !== '"') j++;
-        if (j >= n) return false;
-        i = j + 1;
-        continue;
-      }
-      if (ch === '!' || ch === '{' || ch === '}' || ch === '[' || ch === ']') return false;
-      if (/[0-9.]/.test(ch)) {
-        var nm = /^(?:\d+(?:\.\d*)?|\.\d+)/.exec(src.slice(i));
-        if (!nm) return false;
-        i += nm[0].length;
-        continue;
-      }
-      if (ch === '$' || /[A-Za-z_]/.test(ch)) {
-        var idm = /^(\$?[A-Za-z]+\$?\d+|[A-Za-z_][A-Za-z0-9_]*)/.exec(src.slice(i));
-        if (!idm) return false;
-        var tok = idm[0];
-        var nextPos = i + tok.length;
-        while (nextPos < n && /\s/.test(src.charAt(nextPos))) nextPos++;
-        if (src.charAt(nextPos) === '(') {
-          if (!ALLOWED_FUNCS[tok.toUpperCase()]) return false;
-        } else {
-          var rc = parseRef(tok);
-          if (rc) {
-            if (rc.r < 0 || rc.c < 0) return false;
-          } else {
-            var up = tok.toUpperCase();
-            if (up !== 'TRUE' && up !== 'FALSE') return false;
-          }
-        }
-        i += tok.length;
-        continue;
-      }
-      if ('+-*/^(),;:<>='.indexOf(ch) >= 0) { i++; continue; }
-      return false;
+  /* Формула файла → наша запись: { text, sheets } или null, если вычислить её
+   * нельзя (тогда берём значение, посчитанное Excel). names — именованные
+   * диапазоны; own — формула массива ровно на эту ячейку. */
+  function localFormula(src, names, own) {
+    var text = String(src).replace(/^=/, '').replace(/_xl(?:fn|ws)\./gi, '');
+    var info = NC.formula.inspect(text);
+    if (!info.ok && names) {
+      info = NC.formula.inspect(text, names);
+      if (info.ok) text = NC.formula.print(info.ast);
     }
-    return true;
+    if (!info.ok || (info.array && !own)) return null;
+    return { text: '=' + text, sheets: info.sheets };
   }
 
   /* ==================== потоковый XML-разборщик ==================== */
@@ -433,7 +403,7 @@
 
   /* ==================== сборщик сетки ==================== */
   function createGridCollector() {
-    var rows = [];
+    var rows = [], merges = [];
     var maxR = -1, maxC = -1;
     return {
       set: function (r, c, val) {
@@ -451,6 +421,7 @@
         if (r > maxR) maxR = r;
         if (c > maxC) maxC = c;
       },
+      merge: function (r0, c0, r1, c1) { merges.push([r0, c0, r1, c1]); },
       finish: function (name) {
         if (maxR < 0 || maxC < 0) return null;
         var rCount = maxR + 1, cCount = maxC + 1;
@@ -461,7 +432,10 @@
           for (var c = 0; c < cCount; c++) out[c] = (src && src[c] != null) ? src[c] : '';
           data[r] = out;
         }
-        return { name: name || '', rows: rCount, cols: cCount, data: data };
+        var sheet = { name: name || '', rows: rCount, cols: cCount, data: data };
+        merges = merges.filter(function (m) { return m[0] < rCount && m[1] < cCount; });
+        if (merges.length) sheet.merges = merges;
+        return sheet;
       }
     };
   }
@@ -661,20 +635,21 @@
    * kinds[стиль] — вид даты, xfPalette[стиль] — индекс в palette или -1. */
   function parseStyles(xml, theme) {
     var customFmts = {};
-    var result = { kinds: [], palette: [], xfPalette: [] };
+    var result = { kinds: [], palette: [], xfPalette: [], formats: [] };
     if (!xml) return result;
     theme = theme || DEFAULT_THEME;
     var fonts = [], fills = [], paletteMap = {};
+    var borders = [], border = null, inBorders = false;
     var inFonts = false, inFills = false, inCellXfs = false;
     var font = null, fill = null, fillType = '', xf = null;
 
     function endFont() {
       if (!font) return;
-      fonts.push({ b: font.b, i: font.i, u: font.u, sz: font.sz, c: font.c || '#000000' });
+      fonts.push({ b: font.b, i: font.i, u: font.u, st: font.st, sz: font.sz, c: font.c || '#000000' });
       font = null;
     }
     function endFill() {
-      if (!fill && !fillType) return;
+      /* пустой <patternFill/> тоже занимает номер в списке заливок */
       fills.push(fillType === 'solid' ? (fill || null) : null);
       fill = null; fillType = '';
     }
@@ -683,6 +658,7 @@
       var cur = xf; xf = null;
       var nf = cur.numFmtId;
       result.kinds.push(isFinite(nf) ? dateKindFor(nf, customFmts) : '');
+      result.formats.push(isFinite(nf) ? formatCodeFor(nf, customFmts) : '');
       var defF = fonts[0] || { b: false, i: false, u: false, sz: 11, c: '#000000' };
       var f = (cur.applyFont !== '0' && cur.fontId >= 0 && fonts[cur.fontId]) ? fonts[cur.fontId] : null;
       var st = {};
@@ -698,6 +674,10 @@
       }
       if (cur.applyFill !== '0' && cur.fillId >= 0 && cur.fillId < fills.length && fills[cur.fillId]) st.bg = fills[cur.fillId];
       if (cur.al) st.al = cur.al;
+      if (f && f.st) st.st = 1;
+      if (cur.wr) st.wr = 1;
+      if (cur.va) st.va = cur.va;
+      if (cur.applyBorder !== '0' && borders[cur.borderId]) st.bd = borders[cur.borderId];
       if (Object.keys(st).length) {
         var key = JSON.stringify(st);
         if (paletteMap[key] === undefined) {
@@ -717,10 +697,19 @@
         }
         if (tag === 'fonts') { inFonts = !selfClosing; return; }
         if (tag === 'fills') { inFills = !selfClosing; return; }
+        if (tag === 'borders') { inBorders = !selfClosing; return; }
         if (tag === 'cellXfs') { inCellXfs = !selfClosing; return; }
+        if (inBorders) {
+          if (tag === 'border') { border = [0, 0, 0, 0]; if (selfClosing) { borders.push(''); border = null; } return; }
+          var side = { top: 0, right: 1, end: 1, bottom: 2, left: 3, start: 3 }[tag];
+          if (border && side !== undefined && attrs.style && attrs.style !== 'none') {
+            border[side] = /^(thick|double)$/.test(attrs.style) ? 3 : /^(medium|slant)/.test(attrs.style) ? 2 : 1;
+          }
+          return;
+        }
         if (inFonts) {
           if (tag === 'font') {
-            font = { b: false, i: false, u: false, sz: null, c: null };
+            font = { b: false, i: false, u: false, st: false, sz: null, c: null };
             if (selfClosing) endFont();
             return;
           }
@@ -728,12 +717,13 @@
           if (tag === 'b') font.b = attrs.val !== '0' && attrs.val !== 'false';
           else if (tag === 'i') font.i = attrs.val !== '0' && attrs.val !== 'false';
           else if (tag === 'u') font.u = attrs.val !== 'none' && attrs.val !== '0' && attrs.val !== 'false';
+          else if (tag === 'strike') font.st = attrs.val !== '0' && attrs.val !== 'false';
           else if (tag === 'sz') { var sz = parseFloat(attrs.val); if (isFinite(sz) && sz > 0) font.sz = sz; }
           else if (tag === 'color') { var fc = excelColor(attrs, theme); if (fc) font.c = fc; }
           return;
         }
         if (inFills) {
-          if (tag === 'fill') { fill = null; fillType = ''; return; }
+          if (tag === 'fill') { fill = null; fillType = ''; if (selfClosing) endFill(); return; }
           if (tag === 'patternFill') { fillType = attrs.patternType || ''; return; }
           if (tag === 'fgColor' && fillType === 'solid') {
             var bg = excelColor(attrs, theme);
@@ -747,7 +737,9 @@
               numFmtId: attrs.numFmtId !== undefined ? parseInt(attrs.numFmtId, 10) : 0,
               fontId: attrs.fontId !== undefined ? parseInt(attrs.fontId, 10) : 0,
               fillId: attrs.fillId !== undefined ? parseInt(attrs.fillId, 10) : 0,
-              applyFont: attrs.applyFont, applyFill: attrs.applyFill, al: ''
+              borderId: attrs.borderId !== undefined ? parseInt(attrs.borderId, 10) : 0,
+              applyFont: attrs.applyFont, applyFill: attrs.applyFill, applyBorder: attrs.applyBorder,
+              al: '', va: '', wr: false
             };
             if (selfClosing) endXf();
           } else if (tag === 'alignment' && xf) {
@@ -755,12 +747,16 @@
             if (h === 'center' || h === 'centerContinuous') xf.al = 'center';
             else if (h === 'right') xf.al = 'right';
             else if (h === 'left' || h === 'justify') xf.al = 'left';
+            if (attrs.vertical === 'top' || attrs.vertical === 'center') xf.va = attrs.vertical;
+            xf.wr = attrs.wrapText === '1' || attrs.wrapText === 'true';
           }
         }
       },
       onClose: function (tag) {
         if (tag === 'fonts') { if (font) endFont(); inFonts = false; }
-        else if (tag === 'fills') { if (fill || fillType) endFill(); inFills = false; }
+        else if (tag === 'fills') inFills = false;
+        else if (tag === 'borders') inBorders = false;
+        else if (tag === 'border' && border) { var bd = border.join(''); borders.push(bd === '0000' ? '' : bd); border = null; }
         else if (tag === 'font' && inFonts) endFont();
         else if (tag === 'fill' && inFills) endFill();
         else if (tag === 'xf' && inCellXfs) endXf();
@@ -805,7 +801,7 @@
     sheet.cellStyles = out;
   }
 
-  function parseWorksheetXml(xml, sharedStrings, styleInfo, date1904, name) {
+  function parseWorksheetXml(xml, sharedStrings, styleInfo, date1904, name, names) {
     var grid = createGridCollector();
     var sharedMasters = {};
     var inSheetData = false;
@@ -813,7 +809,9 @@
     var cell = null;
     var xfKinds = (styleInfo && styleInfo.kinds) || [];
     var xfPalette = (styleInfo && styleInfo.xfPalette) || [];
-    var palette = (styleInfo && styleInfo.palette) || [];
+    var xfFormats = (styleInfo && styleInfo.formats) || [];
+    var picker = stylePicker(styleInfo);
+    var links = [], lost = 0; /* формулы со ссылками на листы; заменённые значением */
     var colTmp = {}, rowTmp = {}, styleCells = {};
     var defColChars = 8.43, defRowPt = 15;
     var colDefs = [];
@@ -828,20 +826,27 @@
     function finalizeCell(c) {
       if (!c) return;
       if (c.st >= 0) styleAt(c.r, c.c, c.st);
-      var cached = '';
+      var cached = '', isNum = false, isTxt = false;
+      var fmt = (c.s >= 0 && xfFormats[c.s]) || '';
+      function setStyle(nf) { if (nf) styleAt(c.r, c.c, picker.pick(c.st, nf)); }
+      function setCached() {
+        grid.set(c.r, c.c, cached);
+        if (isTxt && looksTyped(cached)) setStyle('@');
+        else if (isNum) setStyle(valueFormat(fmt, false));
+      }
       var hasCached = false;
       if (c.t === 's') {
         var idx = parseInt(c.v.trim(), 10);
         if (isFinite(idx) && idx >= 0 && idx < sharedStrings.length) {
           cached = sanitizeCell(sharedStrings[idx]);
-          hasCached = cached !== '';
+          hasCached = isTxt = cached !== '';
         }
       } else if (c.t === 'inlineStr') {
         cached = sanitizeCell(unescapeOoxml(c.isText));
-        hasCached = cached !== '';
+        hasCached = isTxt = cached !== '';
       } else if (c.t === 'str') {
         cached = sanitizeCell(unescapeOoxml(c.v));
-        hasCached = cached !== '';
+        hasCached = isTxt = cached !== '';
       } else if (c.t === 'b') {
         var bv = c.v.trim().toLowerCase();
         if (bv !== '') { cached = (bv === '1' || bv === 'true') ? 'TRUE' : 'FALSE'; hasCached = true; }
@@ -855,6 +860,7 @@
         var num = Number(c.v.trim());
         var dk = (c.s >= 0 && c.s < xfKinds.length) ? xfKinds[c.s] : '';
         if (isFinite(num)) {
+          isNum = true;
           cached = dk ? formatExcelSerial(num, dk, date1904) : cleanNumber(num);
         } else {
           cached = sanitizeCell(c.v);
@@ -874,19 +880,30 @@
           }
         }
         if (fExpr) {
-          if (isSupportedFormula(fExpr, c.fType)) {
-            grid.set(c.r, c.c, '=' + fExpr.replace(/^=/, ''));
+          var own = c.fType === 'array' && !!c.fRef && c.fRef.replace(/\$/g, '').split(':')
+            .every(function (x) { var p = parseRef(x); return p && p.r === c.r && p.c === c.c; });
+          var local = c.fType === 'dataTable' || (c.fType === 'array' && !own) ? null : localFormula(fExpr, names, own);
+          if (local) {
+            grid.set(c.r, c.c, local.text);
+            var wasStyle = c.st;
+            setStyle(valueFormat(fmt, true));
+            if (local.sheets.length) {
+              links.push({ sheets: local.sheets, undo: function (sheet) {
+                sheet.data[c.r][c.c] = hasCached ? cached : '';
+                var nf = isTxt && looksTyped(cached) ? '@' : isNum ? valueFormat(fmt, false) : '';
+                var ix = picker.pick(wasStyle, nf);
+                if (ix >= 0) styleCells[c.r + ',' + c.c] = ix; else delete styleCells[c.r + ',' + c.c];
+              } });
+            }
             return;
           }
-          if (hasCached) {
-            grid.set(c.r, c.c, cached);
-            return;
-          }
+          lost++;
+          if (hasCached) { setCached(); return; }
           grid.set(c.r, c.c, '=' + fExpr.replace(/^=/, ''));
           return;
         }
       }
-      if (hasCached) grid.set(c.r, c.c, cached);
+      if (hasCached) setCached();
     }
 
     scanXml(xml, {
@@ -910,6 +927,11 @@
           return;
         }
         if (tag === 'sheetData') { inSheetData = !selfClosing; return; }
+        if (tag === 'mergeCell' && attrs.ref) {
+          var mm = String(attrs.ref).split(':').map(parseRef);
+          if (mm.length === 2 && mm[0] && mm[1]) grid.merge(mm[0].r, mm[0].c, mm[1].r, mm[1].c);
+          return;
+        }
         if (!inSheetData) return;
         if (tag === 'row') {
           var rn = attrs.r !== undefined ? parseInt(attrs.r, 10) : NaN;
@@ -935,7 +957,7 @@
             t: attrs.t || '',
             s: isFinite(sIdx) ? sIdx : -1,
             st: stIdx,
-            v: '', f: '', hasF: false, fType: '', si: '',
+            v: '', f: '', hasF: false, fType: '', fRef: '', si: '',
             isText: '', inV: false, inF: false, inIs: false, inT: false, rPhDepth: 0
           };
           if (selfClosing) { finalizeCell(cell); cell = null; }
@@ -946,6 +968,7 @@
         if (tag === 'f') {
           cell.hasF = true;
           cell.fType = attrs.t || '';
+          cell.fRef = attrs.ref || '';
           cell.si = attrs.si !== undefined ? String(attrs.si) : '';
           cell.inF = !selfClosing;
           return;
@@ -987,9 +1010,40 @@
           rowTmp[rk] = Math.max(8, Math.min(1600, rowTmp[rk]));
         }
       }
-      finishSheetStyle(sheet, colTmp, rowTmp, defColPx, defRowPx, styleCells, palette);
     }
-    return { sheet: sheet };
+    return {
+      sheet: sheet, name: name, lost: lost,
+      /* known — имена импортированных листов: формула со ссылкой на пустой,
+       * скрытый или чужой лист остаётся своим последним значением */
+      finish: function (known) {
+        if (!sheet) return 0;
+        links.forEach(function (l) {
+          if (l.sheets.every(function (n) { return known[n.toLowerCase()]; })) return;
+          l.undo(sheet);
+          lost++;
+        });
+        finishSheetStyle(sheet, colTmp, rowTmp, defColPx, defRowPx, styleCells, picker.palette);
+        return lost;
+      }
+    };
+  }
+
+  /* именованные диапазоны и константы, видимые листу № no: ИМЯ → дерево.
+   * Относительные ссылки в именах зависят от ячейки — их не подставляем. */
+  function namesFor(defined, no) {
+    var out = null;
+    [false, true].forEach(function (own) {
+      defined.forEach(function (d) {
+        if (own ? Number(d.local) !== no || d.local === undefined : d.local !== undefined) return;
+        var info = NC.formula.inspect(d.text), n = info.ast;
+        if (!info.ok || !d.name) return;
+        var abs = n.t === 'ref' && n.sh !== null &&
+          (n.full === 'r' || (n.ac0 && (!n.rng || n.ac1))) && (n.full === 'c' || (n.ar0 && (!n.rng || n.ar1)));
+        if (!abs && !/^(num|str|bool)$/.test(n.t)) return;
+        (out = out || {})[d.name.toUpperCase()] = n;
+      });
+    });
+    return out;
   }
 
   function parseXlsx(bytes) {
@@ -1021,24 +1075,29 @@
         var wbXml = res[0];
         var wbRels = parseRels(res[1]);
         var date1904 = false;
-        var sheetDefs = [];
+        var sheetDefs = [], sheetNo = -1, defined = [], curName = null;
         if (wbXml) {
           scanXml(wbXml, {
             onOpen: function (tag, attrs) {
               if (tag === 'workbookPr') {
                 var d = attrs.date1904;
                 if (d === '1' || d === 'true') date1904 = true;
+              } else if (tag === 'definedName') {
+                curName = { name: attrs.name || '', local: attrs.localSheetId, text: '' };
               } else if (tag === 'sheet') {
+                sheetNo++;
                 if (attrs.state === 'veryHidden') return;
                 var rid = getAttr(attrs, 'id') || attrs.id || '';
                 var rel = rid && wbRels[rid];
                 if (rel && rel.type && /\/(chartsheet|dialogsheet|macrosheet)$/i.test(rel.type)) return;
                 var target = rel && rel.target ? resolveZipPath(wbPath, rel.target) : '';
                 if (target && lookup.get(target)) {
-                  sheetDefs.push({ name: attrs.name || '', path: target });
+                  sheetDefs.push({ name: attrs.name || '', path: target, no: sheetNo });
                 }
               }
-            }
+            },
+            onText: function (t) { if (curName) curName.text += t; },
+            onClose: function (tag) { if (tag === 'definedName' && curName) { defined.push(curName); curName = null; } }
           });
         }
         if (!sheetDefs.length) {
@@ -1073,20 +1132,23 @@
         ]).then(function (meta) {
           var sharedStrings = parseSharedStrings(meta[0]);
           var styleInfo = parseStyles(meta[1], parseTheme(meta[2]));
-          var sheets = [];
+          var parsedAll = [];
           var seq = Promise.resolve();
           sheetDefs.forEach(function (def) {
             seq = seq.then(function () {
               return readZipText(bytes, lookup, def.path).then(function (wsXml) {
                 if (!wsXml) return;
-                var parsed = parseWorksheetXml(wsXml, sharedStrings, styleInfo, date1904, def.name);
-                if (parsed.sheet) sheets.push(parsed.sheet);
+                var parsed = parseWorksheetXml(wsXml, sharedStrings, styleInfo, date1904, def.name, namesFor(defined, def.no));
+                if (parsed.sheet) parsedAll.push(parsed);
               });
             });
           });
           return seq.then(function () {
-            if (!sheets.length) throw new Error('sheet-empty');
-            return { sheets: sheets };
+            if (!parsedAll.length) throw new Error('sheet-empty');
+            var known = {}, lost = 0;
+            parsedAll.forEach(function (p) { known[p.name.toLowerCase()] = 1; });
+            parsedAll.forEach(function (p) { lost += p.finish(known); });
+            return { sheets: parsedAll.map(function (p) { return p.sheet; }), lost: lost, book: true };
           });
         });
       });
@@ -1329,7 +1391,7 @@
   /* Палитра стилей BIFF8 (.xls): шрифты (1-based индекс в XF), XF (шрифт,
    * заливка, выравнивание). Формат — тот же { kinds, palette, xfPalette }. */
   function buildXlsStyles(fonts, xfs, kinds) {
-    var result = { kinds: kinds || [], palette: [], xfPalette: [] };
+    var result = { kinds: kinds || [], palette: [], xfPalette: [], formats: [] };
     var defF = fonts[0] || { b: false, i: false, u: false, sz: 11, c: '#000000' };
     var map = {};
     for (var i = 0; i < xfs.length; i++) {
@@ -1354,6 +1416,8 @@
       if (h === 1 || h === 5) st.al = 'left';
       else if (h === 2 || h === 6) st.al = 'center';
       else if (h === 3) st.al = 'right';
+      if (f && f.st) st.st = 1;
+      if (x.align & 0x08) st.wr = 1;
       if (Object.keys(st).length) {
         var key = JSON.stringify(st);
         if (map[key] === undefined) { map[key] = result.palette.length; result.palette.push(st); }
@@ -1397,7 +1461,7 @@
         var dy = u16(rec, 0), fgr = u16(rec, 2), ficv = u16(rec, 4), uls = rec[10];
         var fcol = indexedColor(ficv);
         xlsFonts.push({
-          b: !!(fgr & 1), i: !!(fgr & 2), u: !!(fgr & 4) || uls > 0,
+          b: !!(fgr & 1), i: !!(fgr & 2), u: !!(fgr & 4) || uls > 0, st: !!(fgr & 8),
           sz: dy / 20, c: fcol || '#000000'
         });
       } else if (id === 0x00E0 && len >= 4) {
@@ -1427,6 +1491,8 @@
     if (!boundsheets.length) throw new Error('no-sheets');
     var xfKinds = xlsXfs.map(function (x) { return dateKindFor(x.fmtId, customFmts); });
     var xlsStyleInfo = buildXlsStyles(xlsFonts, xlsXfs, xfKinds);
+    var xlsFormats = xlsXfs.map(function (x) { return formatCodeFor(x.fmtId, customFmts); });
+    var lost = 0;
     var sst = readSst(sstChunks, codepage);
 
     function formatNum(val, xf) {
@@ -1439,7 +1505,15 @@
     boundsheets.forEach(function (bs) {
       if (bs.offset + 4 > wb.length) return;
       var grid = createGridCollector();
-      var colTmp = {}, rowTmp = {}, styleCells = {};
+      var colTmp = {}, rowTmp = {}, styleCells = {}, picker = stylePicker(xlsStyleInfo);
+      /* значение с пометкой формата: число — форматом ячейки, текст,
+       * похожий на число или формулу, — '@' */
+      function put(r, c, xfIdx, val, isNum) {
+        grid.set(r, c, val);
+        var nf = isNum ? valueFormat(xlsFormats[xfIdx], false) : looksTyped(sanitizeCell(val)) ? '@' : '';
+        if (!nf) return;
+        styleCells[r + ',' + c] = picker.pick(xlsStyleInfo.xfPalette[xfIdx] >= 0 ? xlsStyleInfo.xfPalette[xfIdx] : -1, nf);
+      }
       function styleCell(r, c, xfIdx) {
         if (r < 0 || c < 0) return;
         if (xfIdx < 0 || xfIdx >= xlsStyleInfo.xfPalette.length) return;
@@ -1475,7 +1549,7 @@
           continue;
         }
         if (rid === 0x0207 && pendingFormula) {
-          grid.set(pendingFormula.r, pendingFormula.c, decodeBiffStr(rdata, 0, 2, codepage));
+          put(pendingFormula.r, pendingFormula.c, pendingFormula.xf, decodeBiffStr(rdata, 0, 2, codepage), false);
           pendingFormula = null;
           continue;
         }
@@ -1494,23 +1568,28 @@
           var sr = u16(rdata, 0), sc = u16(rdata, 2);
           styleCell(sr, sc, u16(rdata, 4));
           var sIdx = u32(rdata, 6);
-          if (sIdx < sst.length) grid.set(sr, sc, sst[sIdx]);
+          if (sIdx < sst.length) put(sr, sc, u16(rdata, 4), sst[sIdx], false);
+        } else if (rid === 0x00E5 && rlen >= 2) { /* MERGEDCELLS */
+          for (var mi = 0, mn = u16(rdata, 0); mi < mn && 10 + mi * 8 <= rlen; mi++) {
+            var mp = 2 + mi * 8;
+            grid.merge(u16(rdata, mp), u16(rdata, mp + 4), u16(rdata, mp + 2), u16(rdata, mp + 6));
+          }
         } else if ((rid === 0x0204 || rid === 0x00D6) && rlen >= 9) {
           styleCell(u16(rdata, 0), u16(rdata, 2), u16(rdata, 4));
-          grid.set(u16(rdata, 0), u16(rdata, 2), decodeBiffStr(rdata, 6, 2, codepage));
+          put(u16(rdata, 0), u16(rdata, 2), u16(rdata, 4), decodeBiffStr(rdata, 6, 2, codepage), false);
         } else if (rid === 0x0203 && rlen >= 14) {
           styleCell(u16(rdata, 0), u16(rdata, 2), u16(rdata, 4));
-          grid.set(u16(rdata, 0), u16(rdata, 2), formatNum(f64(rdata, 6), u16(rdata, 4)));
+          put(u16(rdata, 0), u16(rdata, 2), u16(rdata, 4), formatNum(f64(rdata, 6), u16(rdata, 4)), true);
         } else if (rid === 0x027E && rlen >= 10) {
           styleCell(u16(rdata, 0), u16(rdata, 2), u16(rdata, 4));
-          grid.set(u16(rdata, 0), u16(rdata, 2), formatNum(decodeRk(i32(rdata, 6)), u16(rdata, 4)));
+          put(u16(rdata, 0), u16(rdata, 2), u16(rdata, 4), formatNum(decodeRk(i32(rdata, 6)), u16(rdata, 4)), true);
         } else if (rid === 0x00BD && rlen >= 12) {
           var mr = u16(rdata, 0), cFirst = u16(rdata, 2), cLast = u16(rdata, rlen - 2);
           for (var mc = cFirst; mc <= cLast; mc++) {
             var mo = 4 + (mc - cFirst) * 6;
             if (mo + 6 > rlen - 2) break;
             styleCell(mr, mc, u16(rdata, mo));
-            grid.set(mr, mc, formatNum(decodeRk(i32(rdata, mo + 2)), u16(rdata, mo)));
+            put(mr, mc, u16(rdata, mo), formatNum(decodeRk(i32(rdata, mo + 2)), u16(rdata, mo)), true);
           }
         } else if (rid === 0x0205 && rlen >= 8) {
           var bval = rdata[6], isErr = rdata[7];
@@ -1519,12 +1598,13 @@
         } else if (rid === 0x0006 && rlen >= 14) {
           var fr = u16(rdata, 0), fc = u16(rdata, 2), fxf = u16(rdata, 4);
           styleCell(fr, fc, fxf);
+          lost++; /* формулы .xls хранятся байт-кодом: берём посчитанное значение */
           if (rdata[12] === 0xFF && rdata[13] === 0xFF) {
-            if (rdata[6] === 0) pendingFormula = { r: fr, c: fc };
+            if (rdata[6] === 0) pendingFormula = { r: fr, c: fc, xf: fxf };
             else if (rdata[6] === 1) grid.set(fr, fc, rdata[8] ? 'TRUE' : 'FALSE');
             else if (rdata[6] === 2) grid.set(fr, fc, ERR_CODES[rdata[8]] || '#VALUE!');
           } else {
-            grid.set(fr, fc, formatNum(f64(rdata, 6), fxf));
+            put(fr, fc, fxf, formatNum(f64(rdata, 6), fxf), true);
           }
         }
       }
@@ -1534,13 +1614,13 @@
         for (var rk2 in rowTmp) if (rowTmp[rk2]) rowTmp[rk2] = Math.max(8, Math.min(1600, rowTmp[rk2]));
         finishSheetStyle(sh, colTmp, rowTmp,
           Math.max(8, Math.min(1600, stdColPx)), Math.max(8, Math.min(1600, defRowPx)),
-          styleCells, xlsStyleInfo.palette);
+          styleCells, picker.palette);
         sheets.push(sh);
       }
     });
 
     if (!sheets.length) throw new Error('sheet-empty');
-    return { sheets: sheets };
+    return { sheets: sheets, lost: lost, book: true };
   }
 
   /* ==================== SpreadsheetML 2003 XML и HTML-таблица (.xls) ==================== */
@@ -2391,6 +2471,8 @@
         title = base + ' — ' + sname;
       }
       var o = { title: title, rows: sh.rows, cols: sh.cols, data: sh.data };
+      if (sname) o.name = sname;
+      if (sh.merges) o.merges = sh.merges;
       if (sh.colWidths) o.colWidths = sh.colWidths;
       if (sh.rowHeights) o.rowHeights = sh.rowHeights;
       if (sh.styles && sh.cellStyles) { o.styles = sh.styles; o.cellStyles = sh.cellStyles; }
@@ -2412,7 +2494,9 @@
     else p = Promise.resolve().then(function () { return parseCsv(bytes, kind); });
     return p.then(function (res) {
       return {
-        sheets: assignTitles(res.sheets, fileName)
+        sheets: assignTitles(res.sheets, fileName),
+        book: !!res.book,
+        lost: res.lost || 0
       };
     });
   }
@@ -2460,14 +2544,17 @@
    * (файл пропускается без тоста об ошибке). */
   function importFiles(files, getPassword) {
     var list = Array.prototype.slice.call(files || []);
-    var created = [], errors = [];
+    var created = [], errors = [], lost = 0;
     var seq = Promise.resolve();
     var canAsk = typeof getPassword === 'function';
     list.forEach(function (file) {
       seq = seq.then(function () {
         function accept(res) {
           if (!global.App || !global.App.store) return;
-          res.sheets.forEach(function (sh) {
+          /* листы одной книги помнят друг друга: =Лист2!A1 */
+          var book = res.book && NC.util ? NC.util.id() : '';
+          lost += res.lost;
+          res.sheets.forEach(function (sh, no) {
             created.push(global.App.store.createSheet({
               title: sh.title,
               rows: sh.rows,
@@ -2476,7 +2563,9 @@
               colWidths: sh.colWidths,
               rowHeights: sh.rowHeights,
               styles: sh.styles,
-              cellStyles: sh.cellStyles
+              cellStyles: sh.cellStyles,
+              merges: sh.merges,
+              xl: book && sh.name ? { book: book, name: sh.name, no: no } : undefined
             }));
           });
         }
@@ -2504,7 +2593,7 @@
       });
     });
     return seq.then(function () {
-      return { sheets: created, errors: errors };
+      return { sheets: created, errors: errors, lost: lost };
     });
   }
 

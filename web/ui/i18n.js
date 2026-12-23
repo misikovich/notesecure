@@ -474,6 +474,15 @@
     'Импорт таблиц': 'Import tables',
     'Импорт из Excel': 'Import from Excel',
     'Импортирована таблица': 'Table imported',
+    'Экспорт в Excel (.xlsx)': 'Export to Excel (.xlsx)',
+    'Экспорт в Excel': 'Export to Excel',
+    'Таблицы в одну книгу Excel': 'Tables in one Excel workbook',
+    'Без пароля файл сможет открыть любой, у кого он окажется.': 'Without a password, anyone who gets the file can open it.',
+    'Пароль файла (необязательно)': 'File password (optional)',
+    'Сохранено в Download/NoteClean': 'Saved to Download/NoteClean',
+    'Сохранено в data/exports': 'Saved to data/exports',
+    '(с паролем)': '(with a password)',
+    'Таблица уже изменена — вставку не отменить': 'The table has changed since, so the paste can no longer be undone',
     'Файл защищён паролем': 'The file is password-protected',
     'Файл Excel защищён паролем. Введите пароль, чтобы расшифровать его и импортировать таблицу.':
       'The Excel file is password-protected. Enter its password to decrypt it and import the table.',
@@ -1007,22 +1016,29 @@
     [/^Цепочка · (.*)$/, function (m) { return 'Chain · ' + m[1]; }],
 
     /* читаемый экспорт (TXT/MD/HTML/DOCX): окно выбора, итоги, журнал */
-    [/^Экспорт данных \((TXT|MD|HTML|DOCX)\)$/, function (m) { return 'Export data (' + m[1] + ')'; }],
-    [/^Отметьте записи, которые нужно включить в файл (TXT|MD|HTML|DOCX)\.$/,
+    [/^Экспорт данных \((TXT|MD|HTML|DOCX|XLSX)\)$/, function (m) { return 'Export data (' + m[1] + ')'; }],
+    [/^Отметьте записи, которые нужно включить в файл (TXT|MD|HTML|DOCX|XLSX)\.$/,
       function (m) { return 'Tick the records to include in the ' + m[1] + ' file.'; }],
     [/^заметок: (\d+), таблиц: (\d+), цепочек: (\d+), паутин: (\d+)$/,
       function (m) {
         return 'notes: ' + m[1] + ', tables: ' + m[2] + ', chains: ' + m[3] + ', webs: ' + m[4];
       }],
-    [/^(TXT|MD|HTML|DOCX), заметок: (\d+), таблиц: (\d+), цепочек: (\d+), паутин: (\d+)(.*)$/,
+    [/^(TXT|MD|HTML|DOCX|XLSX), заметок: (\d+), таблиц: (\d+), цепочек: (\d+), паутин: (\d+)(.*)$/,
       function (m) {
         return m[1] + ', notes: ' + m[2] + ', tables: ' + m[3] + ', chains: ' + m[4] +
           ', webs: ' + m[5] + tr(m[6], 1);
       }],
-    [/^Экспортировано \((TXT|MD|HTML|DOCX), (.+)\) в папку Download\/NoteClean\.$/,
+    [/^Экспортировано \((TXT|MD|HTML|DOCX|XLSX), (.+)\) в папку Download\/NoteClean\.$/,
       function (m) { return 'Exported (' + m[1] + ', ' + tr(m[2], 1) + ') to the Download/NoteClean folder.'; }],
-    [/^Экспортировано \((TXT|MD|HTML|DOCX), (.+)\) в папку data\/exports\.$/,
+    [/^Экспортировано \((TXT|MD|HTML|DOCX|XLSX), (.+)\) в папку data\/exports\.$/,
       function (m) { return 'Exported (' + m[1] + ', ' + tr(m[2], 1) + ') to the data/exports folder.'; }],
+
+    /* таблицы: экспорт в Excel и вставка */
+    [/^Листов в файле: (\d+)$/, function (m) { return 'Sheets in the file: ' + m[1]; }],
+    [/^Формул заменено значениями: (\d+)$/, function (m) { return 'Formulas replaced with values: ' + m[1]; }],
+    [/^Вставлено ячеек: (\d+) × (\d+)$/, function (m) { return 'Cells pasted: ' + m[1] + ' × ' + m[2]; }],
+    [/^Экспорт таблиц в Excel: (\d+)( \(с паролем\))?$/, function (m) { return 'Tables exported to Excel: ' + m[1] + (m[2] ? ' (with a password)' : ''); }],
+    [/^Не помещается в Excel: (.+)$/, function (m) { return 'Does not fit into Excel: ' + m[1]; }],
 
     /* .ncdata: счётчики, итоги, журнал */
     [/^Выбрано: (\d+) из (\d+)$/, function (m) { return 'Selected: ' + m[1] + ' of ' + m[2]; }],

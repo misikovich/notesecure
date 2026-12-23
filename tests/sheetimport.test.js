@@ -6,7 +6,7 @@ const zlib = require('zlib');
 const test = require('node:test');
 const assert = require('node:assert/strict');
 
-for (const f of ['util', 'kdf', 'crypto', 'vault', 'store', 'sync']) {
+for (const f of ['util', 'numfmt', 'formula', 'zip', 'kdf', 'crypto', 'vault', 'store', 'sync']) {
   require(path.join(__dirname, '..', 'web', 'core', f + '.js'));
 }
 require(path.join(__dirname, '..', 'web', 'ui', 'noteimport.js'));
@@ -244,9 +244,9 @@ test('xlsx: deflate, sharedStrings, rich text, rPh ignored, inlineStr, bool, err
   assert.equal(sh.rows, 4);
   assert.equal(sh.cols, 4);
   assert.deepEqual(sh.data[0], ['Товар', 'Цена', 'Дата', 'Флаг']);
-  assert.deepEqual(sh.data[1], ['Строка 1 Строка 2', '19.99', '2025-01-01', 'TRUE']);
+  assert.deepEqual(sh.data[1], ['Строка 1\nСтрока 2', '19.99', '2025-01-01', 'TRUE']);
   assert.deepEqual(sh.data[2], ['Книга', '10.01', '2025-01-02', '#N/A']);
-  assert.deepEqual(sh.data[3], ['Итого', '=SUM($B$2:$B$3)', '2025-01-01 12:00', '19.99']);
+  assert.deepEqual(sh.data[3], ['Итого', '=SUM($B$2:$B$3)', '2025-01-01 12:00', '=VLOOKUP(A2,A2:B3,2,FALSE)']);
 });
 
 test('xlsx: stored zip, zip64, date1904, namespaced XML, shared formulas, multi-sheet skipping empty & veryHidden', async () => {
@@ -718,7 +718,7 @@ test('csv/tsv: UTF-8 BOM, Windows-1251 semicolon, RFC 4180 quotes/multiline, sep
 
   const quoted = '\uFEFFsep=;\r\n"A;B";"line1\r\nline2";"he said ""ok"""\r\n1;2;3\r\n';
   const r2 = await SI.parseBuffer(Buffer.from(quoted, 'utf8'), 'data.csv');
-  assert.deepEqual(r2.sheets[0].data, [['A;B', 'line1 line2', 'he said "ok"'], ['1', '2', '3']]);
+  assert.deepEqual(r2.sheets[0].data, [['A;B', 'line1\nline2', 'he said "ok"'], ['1', '2', '3']]);
 
   const tsv = 'Col1\tCol2\n10\t20\n';
   const r3 = await SI.parseBuffer(Buffer.from(tsv, 'utf8'), 'grid.tsv');
@@ -902,9 +902,10 @@ test('xls: COLINFO/ROW sizes, FONT/XF styles (bold, colour, fill, alignment) and
   assert.deepEqual(sh.rowHeights, [40, 20], 'ROW в twips → px');
   assert.deepEqual(sh.styles, [
     { b: 1, c: '#ff0000', fs: 16, al: 'center' },
-    { bg: '#ffff00' }
+    { bg: '#ffff00' },
+    { nf: 'dd.mm.yyyy' }
   ]);
-  assert.deepEqual(sh.cellStyles, { '0,0': 0, '0,1': 1, '1,1': 1 });
+  assert.deepEqual(sh.cellStyles, { '0,0': 0, '0,1': 1, '1,0': 2, '1,1': 1 });
 });
 
 /* ==================== Store + Vault round-trip ==================== */
