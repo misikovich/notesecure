@@ -470,6 +470,7 @@ h1 { font-size: 20px; line-height: 28px; margin: 0; font-weight: 500; }
 .notes-list { width: 320px; flex: none; display: flex; flex-direction: column; background: var(--bg); }
 .notes-editor { flex: 1; min-width: 0; display: flex; flex-direction: column; background: var(--surface); padding: 0 !important; }
 .folder-item, .tag-item {
+  position: relative;
   display: flex; align-items: center; gap: 10px;
   height: 32px; padding: 0 8px; border-radius: var(--r); cursor: pointer;
   color: var(--fg2); font-size: 14px;
@@ -480,7 +481,46 @@ h1 { font-size: 20px; line-height: 28px; margin: 0; font-weight: 500; }
 .folder-item svg, .tag-item svg { color: var(--muted); transition: color var(--t-fast) var(--ease); }
 .folder-item.active svg, .tag-item.active svg { color: var(--accent); }
 .folder-item:hover, .tag-item:hover { background: var(--hover); color: var(--fg); }
+/* иконка на наведённой строке светлеет вместе с названием, а не остаётся
+ * приглушённой на подсвеченном фоне (цель перетаскивания — акцентная) */
+.folder-item:hover:not(.active):not(.drop-target) > svg.btn-ico, .tag-item:hover > svg.btn-ico { color: var(--fg); }
 .folder-item.active, .tag-item.active { background: var(--surface); color: var(--fg); box-shadow: inset 0 0 0 1px var(--line); }
+/* папки: создание в заголовке колонки, переименование/удаление у пользовательских
+ * папок (у «Все заметки» их нет). Счётчик прижат к правому краю; кнопки лежат
+ * поверх него и проявляются при наведении/фокусе/выборе, а счётчик на это время
+ * гаснет — строка не прыгает, цифры в колонке стоят на одной вертикали. На
+ * сенсорных экранах и в Android-скине кнопки видны сразу и занимают своё место. */
+.notes-folders > .panel-title .icon-btn { width: 24px; height: 24px; margin: -4px -4px -4px 0; padding: 0; flex: none; }
+.notes-folders > .panel-title .icon-btn svg.btn-ico { width: 16px; height: 16px; }
+.folder-acts {
+  position: absolute; right: 8px; top: 50%; transform: translateY(-50%);
+  display: inline-flex; align-items: center; gap: 0; flex: none;
+  visibility: hidden; opacity: 0; transition: opacity var(--t-fast) var(--ease);
+}
+.folder-item:hover .folder-acts, .folder-item:focus-within .folder-acts, .folder-item.active .folder-acts,
+.folder-item:active .folder-acts { visibility: visible; opacity: 1; }
+/* пока на строку перетаскивают заметку, кнопки не перекрывают счётчик */
+.folder-item.drop-target .folder-acts { visibility: hidden; opacity: 0; }
+.folder-item > .small { transition: opacity var(--t-fast) var(--ease); }
+.folder-item.has-acts:hover > .small, .folder-item.has-acts:focus-within > .small,
+.folder-item.has-acts.active > .small, .folder-item.has-acts:active > .small { opacity: 0; }
+.folder-item.drop-target.has-acts > .small { opacity: 1; }
+.folder-item .folder-acts .icon-btn {
+  width: 24px; height: 24px; min-width: 0; padding: 0; flex: none;
+  background: transparent; border: none; border-radius: var(--r-sm);
+}
+.folder-item .folder-acts .icon-btn:hover { background: var(--hover); }
+.folder-item .folder-acts svg.btn-ico { width: 14px; height: 14px; }
+.folder-item .folder-acts svg { color: var(--fg2); }
+.folder-item .folder-acts .icon-btn:hover svg { color: var(--fg); }
+.folder-item .folder-acts .icon-btn.danger:hover svg { color: var(--err); }
+@media (hover: none) {
+  .folder-acts { position: static; transform: none; visibility: visible; opacity: 1; }
+  .folder-item.has-acts:hover > .small, .folder-item.has-acts:focus-within > .small,
+  .folder-item.has-acts.active > .small, .folder-item.has-acts:active > .small { opacity: 1; }
+}
+body.android .folder-acts { position: static; transform: none; visibility: visible; opacity: 1; }
+body.android .folder-item.has-acts > .small { opacity: 1; }
 #folder-archive, #folder-trash {
   width: 100%; justify-content: flex-start; gap: 10px; height: 32px; padding: 0 8px;
   background: transparent; border: none; color: var(--fg2); font-weight: 400; font-size: 14px;
@@ -518,6 +558,12 @@ h1 { font-size: 20px; line-height: 28px; margin: 0; font-weight: 500; }
 #note-cards .note-card.dragging { opacity: .5; background: var(--raised); outline: 1px dashed var(--line-2); outline-offset: -1px; }
 body.nc-dragging { cursor: grabbing; -webkit-user-select: none; user-select: none; }
 body.nc-dragging .note-card { transition: none; }
+/* перетаскивание заметки на папку: подсветка цели в колонке папок */
+.folder-item.drop-target, .folder-item.drop-target:hover, .folder-item.drop-target.active {
+  background: var(--accent-soft); color: var(--fg);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+.folder-item.drop-target svg, .folder-item.drop-target .small { color: var(--accent); }
 .chip {
   display: inline-flex; align-items: center; height: 20px; padding: 0 6px; border-radius: var(--r-sm);
   background: var(--raised); color: var(--fg2); font-size: 12px;
@@ -922,6 +968,29 @@ mark { background: rgba(227, 178, 90, .3); color: inherit; padding: 0 2px; borde
   margin-top: 8px; padding: 8px 12px; background: var(--bg); border: 1px solid var(--line); border-radius: var(--r);
   word-break: break-all; max-height: 120px; overflow-y: auto;
 }
+/* список папок в окне «Папки» (узкие экраны и телефоны) */
+.folder-manager { min-height: 48px; }
+.fm-list { display: flex; flex-direction: column; gap: 4px; margin: 8px 0 4px; }
+.fm-row {
+  display: flex; align-items: center; gap: 8px; min-height: 40px;
+  padding: 4px 4px 4px 10px; border-radius: var(--r); background: var(--raised);
+}
+.fm-row > svg.btn-ico { width: 16px; height: 16px; color: var(--muted); }
+.fm-row .fm-name {
+  flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-size: 14px; color: var(--fg);
+}
+.fm-row .icon-btn { width: 32px; height: 32px; flex: none; }
+.fm-empty { margin: 8px 0; }
+/* выбор папки для заметки (окно из кнопки в шапке редактора) */
+.folder-picker { min-height: 48px; }
+button.fm-pick { width: 100%; height: auto; justify-content: flex-start; text-align: left; font-weight: 400; font-size: 14px; }
+button.fm-pick:hover { background: var(--hover); }
+button.fm-pick.on { box-shadow: inset 0 0 0 1px var(--line); }
+button.fm-pick.on > svg.btn-ico, button.fm-pick .fm-check { color: var(--accent); }
+button.fm-pick.ghost { background: transparent; }
+button.fm-pick.ghost:hover { background: var(--hover); }
+button.fm-pick.ghost .fm-name { flex: 0 1 auto; color: var(--fg2); }
 
 /* ---------- toasts ---------- */
 #toasts {
@@ -1049,6 +1118,13 @@ body.splitting * { cursor: col-resize !important; }
   .chip-btn.on .chip-check { display: block; color: var(--accent); }
   .chip-btn.on .chip-ico { display: none; }
   .chip-btn .chip-n { font-family: var(--mono); font-size: 12px; color: var(--muted); }
+  /* цель перетаскивания заметки — чип папки */
+  .chip-btn.drop-target { background: var(--accent-soft); border-color: var(--accent); color: var(--fg); }
+  .chip-btn.drop-target .chip-ico, .chip-btn.drop-target .chip-n { color: var(--accent); }
+  /* пока заметку тянут, ряд чипов с папками остаётся под рукой (даже если список прокручен) */
+  body.nc-dragging .chip-row:not(.hidden) {
+    position: sticky; top: 0; z-index: 6; background: var(--bg);
+  }
 }
 
 /* Android (Material 3) lives in android.css. */

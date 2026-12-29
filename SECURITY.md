@@ -28,6 +28,7 @@ telemetry, crash reporting or auto-update.
 | Sync session | ECDH P-256 → HKDF session keys, ECDSA P-256 device identities |
 | XLSX export with password | ECMA-376 Agile encryption (AES-256, SHA-512), opens in Excel 2010 and newer; without a password the file is plaintext |
 | DOCX export with password | ECMA-376 Agile encryption (AES-256, SHA-512), opens in Word |
+| Locked DOCX / XLSX import | ECMA-376 Agile (4.4) and Standard (2.2–4.2) decryption in memory; the file password is never stored |
 
 Overhead is 36 bytes per record. The plaintext header holds only the profile
 name, the format version and the KDF parameters.

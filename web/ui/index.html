@@ -150,7 +150,7 @@
     <!-- ---------- Заметки ---------- -->
     <section id="view-notes" class="view">
       <div class="notes-folders panel">
-        <div class="panel-title">Папки</div>
+        <div class="panel-title"><span>Папки</span><button id="btn-new-folder" class="icon-btn" type="button" title="Новая папка" aria-label="Новая папка"><svg class="btn-ico"><use href="#ico-plus"/></svg></button></div>
         <div id="folder-list"></div>
         <div class="panel-title">Теги</div>
         <div id="tag-list"></div>
@@ -178,6 +178,7 @@
           <button id="ed-back" class="link ed-back"><svg class="btn-ico"><use href="#ico-back"/></svg>Заметки</button>
           <input id="note-title" class="title-input" placeholder="Заголовок">
           <div class="ed-row">
+            <button id="note-move" class="icon-btn" type="button" title="Переместить в папку" aria-label="Переместить в папку"><svg class="btn-ico"><use href="#ico-folder"/></svg></button>
             <button id="note-pin" class="icon-btn" title="Закрепить"><svg class="btn-ico"><use href="#ico-pin"/></svg></button>
             <button id="note-preview" class="icon-btn" title="Предпросмотр Markdown"><svg class="btn-ico"><use href="#ico-eye"/></svg></button>
             <button id="note-arch" class="icon-btn" title="В архив"><svg class="btn-ico"><use href="#ico-archive"/></svg></button>
@@ -206,7 +207,6 @@
           <div id="note-md" class="markdown hidden"></div>
           <div id="note-meta" class="meta muted small"></div>
         </div>
-        <datalist id="dl-folders"></datalist>
       </div>
     </section>
 

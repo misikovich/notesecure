@@ -6,11 +6,15 @@
  * целиком. DOCX распаковывается встроенным ZIP-читателем (stored + deflate:
  * DecompressionStream('deflate-raw'), иначе чистый JS inflate) и разбирается
  * word/document.xml: абзацы w:p → строки, w:t → текст, w:tab → \t, w:br → \n.
+ * Запароленный DOCX (Word «Зашифровать паролем»: OLE/CFB-контейнер с Agile
+ * или Standard Encryption) сначала расшифровывается по паролю через
+ * NC.sheetImport._decryptOle (там же готовый разбор CFB и AES-CBC/ECB), затем
+ * полученный ZIP идёт в тот же разбор. Пароль спрашивается один раз на файл
+ * (модалка), неверный — предлагается повторить, отмена — файл пропускается.
  * Сеть не используется, ничего не отправляется наружу. */
 (function (global) {
   'use strict';
   var NC = global.NC;
-  var App = global.App;
 
   /* ==================== inflate (RFC 1951) ==================== */
   var LEN_BASE = [3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 15, 17, 19, 23, 27, 31,
@@ -280,8 +284,31 @@
     return text;
   }
 
-  function parseDocx(buffer) {
-    var bytes = new Uint8Array(buffer);
+  /* ==================== запароленный DOCX: OLE/CFB + Agile/Standard ==================== */
+  function isCfb(bytes) {
+    return bytes.length >= 8 && bytes[0] === 0xD0 && bytes[1] === 0xCF && bytes[2] === 0x11 && bytes[3] === 0xE0 &&
+      bytes[4] === 0xA1 && bytes[5] === 0xB1 && bytes[6] === 0x1A && bytes[7] === 0xE1;
+  }
+
+  /* Расшифровка CFB-контейнера по паролю (Agile Encryption 4.4 и Standard
+   * Encryption 2.2/3.2/4.2 — те же, что у Word «Зашифровать паролем»).
+   * Сама криптография и разбор OLE уже есть в sheetimport.js (шифрованный
+   * .xlsx устроен точно так же): здесь только коды ошибок DOCX. */
+  function decryptDocx(bytes, password) {
+    var si = NC.sheetImport;
+    if (!si || typeof si._decryptOle !== 'function') return Promise.reject(new Error('bad-decrypt'));
+    return si._decryptOle(bytes, password).then(null, function (e) {
+      var code = e && e.message;
+      if (code === 'wrong-password' || code === 'encrypted-old' || code === 'bad-decrypt' || code === 'bad-zip') {
+        throw new Error(code);
+      }
+      /* CFB без потоков шифрования (например, старый .doc) — не наш формат */
+      if (code === 'not-encrypted') throw new Error('bad-zip');
+      throw new Error('bad-decrypt');
+    });
+  }
+
+  function parseDocxZip(bytes) {
     var entries;
     try { entries = zipEntries(bytes); }
     catch (e) { return Promise.reject(new Error('bad-zip')); }
@@ -297,6 +324,28 @@
       if (!text.replace(/\s+/g, '')) throw new Error('docx-empty');
       return text;
     }, function () { throw new Error('unpack-failed'); });
+  }
+
+  /* password — необязательный пароль: без него шифрованный DOCX
+   * отклоняется с ошибкой 'encrypted' (нужно спросить пароль). Простой OLE
+   * (например, старый .doc) и битый контейнер пароля не требуют — 'bad-zip'. */
+  function parseDocx(buffer, password) {
+    var bytes = buffer instanceof Uint8Array ? buffer : new Uint8Array(buffer);
+    if (!isCfb(bytes)) return parseDocxZip(bytes);
+    if (password == null || password === '') {
+      /* пробуем пустой пароль только чтобы отличить шифрованный OOXML от
+       * обычного OLE; если он вдруг подошёл — документ сразу разбирается */
+      return decryptDocx(bytes, '').then(function (zip) {
+        return parseDocxZip(zip instanceof Uint8Array ? zip : new Uint8Array(zip));
+      }, function (e) {
+        var code = e && e.message;
+        if (code === 'bad-zip') throw e;
+        throw new Error('encrypted');
+      });
+    }
+    return decryptDocx(bytes, String(password)).then(function (zip) {
+      return parseDocxZip(zip instanceof Uint8Array ? zip : new Uint8Array(zip));
+    });
   }
 
   /* ==================== TXT → текст ==================== */
@@ -354,20 +403,21 @@
   }
 
   /* Читает один файл и возвращает {title, body}. Ошибки — с кодом:
-   * unsupported | empty | bad-zip | no-document | unpack-failed | docx-empty | read */
-  function parseFile(file) {
+   * unsupported | empty | bad-zip | no-document | unpack-failed | docx-empty | read |
+   * encrypted | wrong-password | encrypted-old | bad-decrypt (запароленный DOCX) */
+  function parseFile(file, password) {
     var kind = fileKind(file);
     if (!kind) return Promise.reject(new Error('unsupported'));
     return readBuffer(file).then(function (buf) {
       if (!buf || !buf.byteLength) throw new Error('empty');
       if (kind === 'docx') {
-        return parseDocx(buf).then(function (text) { return splitTitle(text, file.name); });
+        return parseDocx(buf, password).then(function (text) { return splitTitle(text, file.name); });
       }
       var text = decodeText(buf);
       if (!String(text).replace(/\s+/g, '')) throw new Error('empty');
       return splitTitle(text, file.name);
     }, function (e) {
-      if (e && /^(unsupported|empty|bad-zip|no-document|unpack-failed|docx-empty|read)$/.test(e.message)) throw e;
+      if (e && /^(unsupported|empty|bad-zip|no-document|unpack-failed|docx-empty|read|encrypted|wrong-password|encrypted-old|bad-decrypt)$/.test(e.message)) throw e;
       throw new Error('read');
     });
   }
@@ -380,29 +430,59 @@
       case 'unpack-failed': return 'Не удалось распаковать DOCX';
       case 'docx-empty': return 'В DOCX нет текста';
       case 'bad-zip': return 'Не удалось разобрать DOCX';
+      case 'encrypted': return 'Файл защищён паролем';
+      case 'wrong-password': return 'Неверный пароль файла';
+      case 'encrypted-old': return 'Этот тип шифрования Word не поддерживается — пересохраните файл в новом Word или снимите пароль';
+      case 'bad-decrypt': return 'Не удалось расшифровать файл Word';
+      case 'cancelled': return 'Файл защищён паролем — импорт отменён';
       default: return 'Не удалось прочитать текст файла';
     }
   }
 
-  /* Импорт списка файлов в хранилище. Возвращает {notes, errors}. */
+  /* Импорт списка файлов в хранилище. Возвращает {notes, errors}.
+   * opts.getPassword(file, isRetry) → Promise<string|null> — необязательный
+   * источник пароля для запароленных DOCX; isRetry=true — предыдущий пароль
+   * не подошёл; null — отмена (файл пропускается с кодом cancelled). Ошибка
+   * на одном файле не мешает остальным и не создаёт запись. */
   function importFiles(files, opts) {
     opts = opts || {};
     var list = Array.prototype.slice.call(files || []);
     var created = [], errors = [];
+    var getPassword = typeof opts.getPassword === 'function' ? opts.getPassword : null;
     var seq = Promise.resolve();
+    function accept(res) {
+      var app = global.App;
+      if (!app || !app.store) return;
+      var note = app.store.createNote({
+        title: res.title,
+        body: res.body,
+        folder: opts.folder || '',
+        tags: []
+      });
+      created.push(note);
+    }
     list.forEach(function (file) {
       seq = seq.then(function () {
-        return parseFile(file).then(function (res) {
-          if (!App.store) return;
-          var note = App.store.createNote({
-            title: res.title,
-            body: res.body,
-            folder: opts.folder || '',
-            tags: []
+        return parseFile(file).then(accept, function (e) {
+          var code = (e && e.message) || 'read';
+          if (code !== 'encrypted' || !getPassword) {
+            errors.push({ name: (file && file.name) || '', code: code });
+            return;
+          }
+          var attempts = 0;
+          function ask(again) {
+            return Promise.resolve().then(function () { return getPassword(file, again); }).then(function (pw) {
+              if (pw == null || pw === '') return 'cancelled'; /* окно закрыто без пароля */
+              return parseFile(file, String(pw)).then(function (res) { accept(res); return null; }, function (e2) {
+                var c2 = (e2 && e2.message) || 'read';
+                if (c2 === 'wrong-password' && attempts < 10) { attempts++; return ask(true); }
+                return c2;
+              });
+            });
+          }
+          return ask(false).then(function (bad) {
+            if (bad) errors.push({ name: (file && file.name) || '', code: bad });
           });
-          created.push(note);
-        }, function (e) {
-          errors.push({ name: file && file.name || '', code: e && e.message || 'read' });
         });
       });
     });
@@ -419,6 +499,8 @@
     zipRead: zipRead,
     decodeXmlEntities: decodeXmlEntities,
     docxXmlToText: docxXmlToText,
-    decodeText: decodeText
+    decodeText: decodeText,
+    isCfb: isCfb,
+    _decryptDocx: decryptDocx
   };
 })(typeof globalThis !== 'undefined' ? globalThis : this);

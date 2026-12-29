@@ -186,6 +186,21 @@
     /* ---------- заметки ---------- */
     'Папки': 'Folders', 'Теги': 'Tags', 'Архив': 'Archive', 'Корзина': 'Trash',
     'Все заметки': 'All notes', 'Без папки': 'No folder',
+    /* папки заметок */
+    'Папка': 'Folder', 'Название папки': 'Folder name',
+    'Новая папка': 'New folder', 'Новая папка…': 'New folder…',
+    'Переименовать папку': 'Rename folder', 'Удалить папку': 'Delete folder',
+    'Переместить в папку': 'Move to folder',
+    'Управление папками': 'Manage folders', 'Папок пока нет': 'No folders yet',
+    'Введите название папки.': 'Enter a folder name.',
+    'Папка с таким названием уже есть.': 'A folder with this name already exists.',
+    'Это название нельзя использовать для папки.': 'This name cannot be used for a folder.',
+    'Папка создана': 'Folder created', 'Создана папка': 'Folder created',
+    'Папка переименована': 'Folder renamed', 'Папка удалена': 'Folder deleted',
+    'Папка заметки изменена': 'Note folder changed',
+    'Заметка перемещена в «Без папки»': 'Note moved to “No folder”',
+    'Заметки из этой папки останутся — они перейдут в «Без папки».':
+      'Notes from this folder will stay in the list — they will move to “No folder”.',
     'Поиск…': 'Search…', '+ Новая': '+ New',
     'Пока пусто. Создайте первую заметку.': 'Empty. Create your first note.',
     'Выберите заметку слева': 'Select a note on the left',
@@ -232,6 +247,16 @@
     'Не удалось распаковать DOCX': 'Could not unpack the DOCX',
     'Файл не похож на DOCX (нет word/document.xml)': 'The file does not look like a DOCX (no word/document.xml)',
     'Не удалось прочитать текст файла': 'Could not read the file text',
+    /* запароленный DOCX (Word «Зашифровать паролем») */
+    'Файл Word защищён паролем. Введите пароль, чтобы расшифровать его и импортировать заметку.':
+      'The Word file is password-protected. Enter its password to decrypt it and import the note.',
+    'Пароль файла Word': 'Word file password',
+    'Расшифровываем документ…': 'Decrypting the document…',
+    'Неверный пароль файла': 'Wrong file password',
+    'Этот тип шифрования Word не поддерживается — пересохраните файл в новом Word или снимите пароль':
+      'This Word encryption type is not supported — re-save the file in a newer Word or remove the password',
+    'Не удалось расшифровать файл Word': 'Could not decrypt the Word file',
+    'Файл защищён паролем — импорт отменён': 'The file is password-protected — import cancelled',
 
     /* ---------- паутина ---------- */
     'Паутина:': 'Web:',
@@ -951,6 +976,9 @@
       function (m) { return 'Web view: ' + tr(m[1], 1) + '. Click to switch.'; }],
     [/^Создана паутина «(.+)»$/, function (m) { return 'Web “' + m[1] + '” created'; }],
     [/^Удалить паутину «(.+)»\?$/, function (m) { return 'Delete web “' + m[1] + '”?'; }],
+    /* папки заметок (имена папок — данные пользователя, не переводятся) */
+    [/^Удалить папку «(.+)»\?$/, function (m) { return 'Delete folder “' + m[1] + '”?'; }],
+    [/^Заметка перемещена в папку «(.+)»$/, function (m) { return 'Note moved to folder “' + m[1] + '”'; }],
     /* синхронизация/передача */
     [/^Сопряжено с «(.+)»$/, function (m) { return 'Paired with “' + m[1] + '”'; }],
     [/^устройство «(.+)» добавлено в доверенные$/, function (m) { return 'device “' + m[1] + '” added to trusted'; }],
@@ -1096,8 +1124,8 @@
   I.tr = tr;
   I._dict = EN;  /* для tools/check.mjs */
 
-  var SKIP_TEXT = '#note-title, #note-body, #note-md, #note-cards, #note-fields, textarea, input, #tag-list, #dl-folders, [data-nc-notr]';
-  var SKIP_ATTR = '#note-md, #note-cards, #tag-list, #dl-folders, [data-nc-notr]';
+  var SKIP_TEXT = '#note-title, #note-body, #note-md, #note-cards, #note-fields, textarea, input, #tag-list, [data-nc-notr]';
+  var SKIP_ATTR = '#note-md, #note-cards, #tag-list, [data-nc-notr]';
   var ATTRS = ['placeholder', 'title', 'aria-label', 'data-short'];
 
   var textSrc = new WeakMap();

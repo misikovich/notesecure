@@ -257,12 +257,56 @@
     }).sort(function (a, b) { return (b.ts || 0) - (a.ts || 0); });
   };
 
+  /* ============ папки заметок ============
+   * Пользовательские папки хранятся явным списком в настройке профиля
+   * (set:folders, шифруется и синхронизируется как обычная настройка) —
+   * так существуют и пустые папки. Для совместимости со старыми
+   * профилями listFolders() добавляет папки, реально встречающиеся у
+   * активных заметок, даже если списка в профиле ещё нет. */
+  function normFolder(name) {
+    return String(name == null ? '' : name).replace(/\s+/g, ' ').trim();
+  }
+
+  /* явный список папок из настроек (без папок из заметок) */
+  Store.prototype._folderList = function () {
+    var stored = this.get('folders', []);
+    var out = [], seen = {};
+    if (Array.isArray(stored)) stored.forEach(function (f) {
+      f = normFolder(f);
+      if (f && !seen[f]) { seen[f] = 1; out.push(f); }
+    });
+    return out;
+  };
+
+  Store.prototype._saveFolderList = function (list) {
+    var clean = [], seen = {};
+    (list || []).forEach(function (f) {
+      f = normFolder(f);
+      if (f && !seen[f]) { seen[f] = 1; clean.push(f); }
+    });
+    clean.sort();
+    this.set('folders', clean);
+    return clean;
+  };
+
   Store.prototype.listFolders = function () {
     var set = new Set();
+    this._folderList().forEach(function (f) { set.add(f); });
     this.vault.byType('note').forEach(function (n) {
-      if (!n.del && !n.arch && n.folder) set.add(n.folder);
+      if (n.del || n.arch) return;
+      var f = normFolder(n.folder);
+      if (f) set.add(f);
     });
     return Array.from(set).sort();
+  };
+
+  /* новая папка: возвращает нормализованное имя или null (пусто/дубль) */
+  Store.prototype.addFolder = function (name) {
+    var nm = normFolder(name);
+    if (!nm) return null;
+    if (this.listFolders().indexOf(nm) >= 0) return null;
+    this._saveFolderList(this._folderList().concat([nm]));
+    return nm;
   };
 
   Store.prototype.listTags = function () {
@@ -273,15 +317,49 @@
     return Array.from(set).sort();
   };
 
+  /* переименование: обновляет и список папок, и поле folder у заметок
+   * (включая архивные и лежащие в корзине, чтобы после восстановления
+   * заметка не возвращала старое имя папки); tombstone не трогаем */
   Store.prototype.renameFolder = function (from, to) {
     var self = this;
+    var a = normFolder(from), b = normFolder(to);
+    if (!a || !b) return false;
+    var all = this.listFolders();
+    if (all.indexOf(a) < 0) return false;
+    if (a === b) return true;
+    if (all.indexOf(b) >= 0) return false;
+    var list = this._folderList().filter(function (f) { return f !== a; });
+    list.push(b);
     this.vault.byType('note').forEach(function (n) {
-      if (n.del || (n.folder || '') !== from) return;
-      n.folder = to;
+      if (isTomb(n) || normFolder(n.folder) !== a) return;
+      n.folder = b;
       self.vault.put(n, self.deviceId);
     });
     this.reindex();
+    this._saveFolderList(list);
     this._changed('notes');
+    return true;
+  };
+
+  /* удаление папки: заметки не удаляются, а переходят в «Без папки» */
+  Store.prototype.deleteFolder = function (name) {
+    var self = this;
+    var nm = normFolder(name);
+    if (!nm) return false;
+    var list = this._folderList();
+    var inList = list.indexOf(nm) >= 0;
+    var moved = 0;
+    this.vault.byType('note').forEach(function (n) {
+      if (isTomb(n) || normFolder(n.folder) !== nm) return;
+      if ((n.folder || '') === '') return;
+      n.folder = '';
+      self.vault.put(n, self.deviceId);
+      moved++;
+    });
+    if (moved) this.reindex();
+    if (inList) this._saveFolderList(list.filter(function (f) { return f !== nm; }));
+    if (moved) this._changed('notes');
+    return inList || moved > 0;
   };
 
   /* ============ граф (паутина) ============ */

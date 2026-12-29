@@ -483,6 +483,11 @@ body.android .chip-btn.on .chip-check { display: block; color: var(--md-on-secon
 body.android .chip-btn.on .chip-ico { display: none; }
 body.android .chip-btn .chip-ico { color: var(--md-on-surface-variant); }
 body.android .chip-btn .chip-n { font-size: 12px; color: inherit; opacity: .8; }
+/* перетаскивание заметки на чип папки */
+body.android .chip-btn.drop-target { background: var(--md-primary-container); color: var(--md-on-primary-container); border-color: transparent; }
+body.android .chip-btn.drop-target .chip-ico, body.android .chip-btn.drop-target .chip-n { color: var(--md-on-primary-container); }
+/* пока заметку тянут, ряд чипов закрепляется под верхней панелью */
+body.android.nc-dragging .chip-row:not(.hidden) { position: sticky; top: 56px; z-index: 6; background: var(--md-surface); }
 
 /* ---------- cards ---------- */
 /* medium: a list of outlined cards; small: two columns; large: bigger type */
