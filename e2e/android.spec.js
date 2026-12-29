@@ -108,7 +108,10 @@ test('FAB stays hidden on the lock and create screens', async ({ page }) => {
 
 test('notes: archive chip appears and filters', async ({ page }) => {
   await openVault(page);
-  await expect(page.locator('#note-chips')).toBeHidden();
+  /* чип «Папки» есть всегда, поэтому ряд фильтров виден и без архива */
+  await expect(page.locator('#note-chips')).toBeVisible();
+  await expect(page.locator('#note-chips .chip-btn', { hasText: 'Все заметки' })).toBeVisible();
+  await expect(page.locator('#note-chips .chip-btn[aria-label="Управление папками"]')).toBeVisible();
   await page.click('#btn-new-note');
   await page.fill('#note-title', 'Журнал охраны');
   await page.click('#note-arch');
@@ -117,6 +120,164 @@ test('notes: archive chip appears and filters', async ({ page }) => {
   await chip.click();
   await expect(chip).toHaveClass(/\bon\b/);
   await expect(page.locator('.note-card', { hasText: 'Журнал охраны' })).toBeVisible();
+});
+
+test('folders: phone chip opens the manager, creates, renames and deletes a folder', async ({ page }) => {
+  await openVault(page);
+  await page.locator('#note-chips .chip-btn[aria-label="Управление папками"]').click();
+  const modal = page.locator('#modals .modal-back:not(.closing) .modal');
+  await expect(modal.locator('h3')).toHaveText('Папки');
+  await expect(modal.locator('.fm-empty')).toHaveText('Папок пока нет');
+  await modal.getByRole('button', { name: 'Новая папка', exact: true }).click();
+
+  let nameModal = page.locator('#modals .modal-back:not(.closing) .modal', { hasText: 'Новая папка' });
+  await nameModal.locator('#fm-name').fill('Работа');
+  await nameModal.getByRole('button', { name: 'Создать', exact: true }).click();
+  await expect(modal.locator('.fm-row')).toHaveCount(1);
+  await expect(modal.locator('.fm-name')).toHaveText('Работа');
+
+  await modal.locator('.fm-row [data-act="rename"]').click();
+  const renameModal = page.locator('#modals .modal-back:not(.closing) .modal', { hasText: 'Переименовать папку' });
+  const nameInput = renameModal.locator('#fm-name');
+  await expect(nameInput).toHaveValue('Работа');
+  await nameInput.fill('Дела');
+  await renameModal.getByRole('button', { name: 'Сохранить', exact: true }).click();
+  await expect(modal.locator('.fm-name')).toHaveText('Дела');
+  await expect(page.locator('#note-chips .chip-btn', { hasText: 'Дела' })).toBeVisible();
+
+  await modal.locator('.fm-row [data-act="delete"]').click();
+  const confirmModal = page.locator('#modals .modal-back:not(.closing) .modal', { hasText: 'Удалить папку «Дела»?' });
+  await confirmModal.getByRole('button', { name: 'Да', exact: true }).click();
+  await expect(modal.locator('.fm-empty')).toHaveText('Папок пока нет');
+  await expect(page.locator('#note-chips .chip-btn', { hasText: 'Дела' })).toHaveCount(0);
+});
+
+test('notes: move-to-folder picker moves a note and creates a new folder', async ({ page }) => {
+  await openVault(page);
+  /* создаём папки в Store (на телефоне колонка скрыта, но Store общий) */
+  await page.evaluate(() => { App.store.addFolder('Работа'); App.store.addFolder('Личное'); App.save(true); App.renderView(); });
+  await page.click('#btn-new-note');
+  await expect(page.locator('.note-folder-row')).toHaveCount(0);
+  await page.fill('#note-title', 'План');
+  const move = page.locator('#note-move');
+  await expect(move).toBeVisible();
+
+  await move.click();
+  let picker = page.locator('#modals .modal-back:not(.closing) .modal', { hasText: 'Переместить в папку' });
+  await expect(picker.locator('h3')).toHaveText('Переместить в папку');
+  await expect(picker.locator('.fm-pick')).toHaveCount(4); // Без папки + 2 папки + Новая папка…
+  await expect(picker.locator('.fm-pick.on .fm-name')).toHaveText('Без папки');
+  await picker.locator('.fm-pick', { hasText: 'Работа' }).click();
+  await expect(page.locator('.toast', { hasText: 'Заметка перемещена в папку «Работа»' }).last()).toBeVisible();
+  expect(await page.evaluate(() => App.store.listNotes().find((n) => n.title === 'План').folder)).toBe('Работа');
+
+  await move.click();
+  picker = page.locator('#modals .modal-back:not(.closing) .modal', { hasText: 'Переместить в папку' });
+  await expect(picker.locator('.fm-pick.on .fm-name')).toHaveText('Работа');
+  await picker.locator('.fm-pick', { hasText: 'Без папки' }).click();
+  await expect(page.locator('.toast', { hasText: 'Заметка перемещена в «Без папки»' }).last()).toBeVisible();
+  expect(await page.evaluate(() => App.store.listNotes().find((n) => n.title === 'План').folder)).toBe('');
+
+  await move.click();
+  picker = page.locator('#modals .modal-back:not(.closing) .modal', { hasText: 'Переместить в папку' });
+  await picker.locator('.fm-pick', { hasText: 'Новая папка…' }).click();
+  const nameModal = page.locator('#modals .modal-back:not(.closing) .modal', { hasText: 'Новая папка' });
+  await nameModal.locator('#fm-name').fill('Проекты');
+  await nameModal.getByRole('button', { name: 'Создать', exact: true }).click();
+  await expect(page.locator('.toast', { hasText: 'Заметка перемещена в папку «Проекты»' }).last()).toBeVisible();
+  expect(await page.evaluate(() => App.store.listNotes().find((n) => n.title === 'План').folder)).toBe('Проекты');
+});
+
+test('folders: long-press drags a note card onto a folder chip (phone)', async ({ page }) => {
+  const errors = await openVault(page);
+  await page.evaluate(() => {
+    App.store.addFolder('Работа');
+    App.store.addFolder('Личное');
+    App.store.createNote({ title: 'План', body: 'первый' });
+    App.store.createNote({ title: 'Отчёт', body: 'второй' });
+    App.save(true);
+    App.renderView();
+  });
+  const card = page.locator('#note-cards .note-card', { hasText: 'План' });
+  const chip = page.locator('#note-chips .chip-btn', { hasText: 'Работа' });
+  await expect(chip).toBeVisible();
+  const cdp = await page.context().newCDPSession(page);
+  const c = await box(card);
+  const t = await box(chip);
+  const from = { x: c.x + c.width / 2, y: c.y + c.height / 2 };
+  const to = { x: t.x + t.width / 2, y: t.y + t.height / 2 };
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [from] });
+  await page.waitForTimeout(540); // долгое нажатие
+  await expect(page.locator('body')).toHaveClass(/nc-dragging/);
+  const steps = 10;
+  for (let i = 1; i <= steps; i++) {
+    await cdp.send('Input.dispatchTouchEvent', {
+      type: 'touchMove',
+      touchPoints: [{
+        x: from.x + (to.x - from.x) * i / steps,
+        y: from.y + (to.y - from.y) * i / steps,
+      }],
+    });
+    await page.waitForTimeout(20);
+  }
+  await expect(chip).toHaveClass(/drop-target/);
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await expect(page.locator('.toast', { hasText: 'Заметка перемещена в папку «Работа»' }).last()).toBeVisible();
+  expect(await page.evaluate(() => App.store.listNotes().find((n) => n.title === 'План').folder)).toBe('Работа');
+  await expect(page.locator('#editor')).toBeHidden();
+  await expect(page.locator('body')).not.toHaveClass(/nc-dragging/);
+  await expect(chip).not.toHaveClass(/drop-target/);
+  expect(errors).toEqual([]);
+});
+
+test('folders: folder chips stay reachable while dragging on a scrolled phone list', async ({ page }) => {
+  await openVault(page);
+  await page.evaluate(() => {
+    App.store.addFolder('Работа');
+    for (let i = 0; i < 14; i++) {
+      App.store.createNote({ title: 'Запись ' + (i + 1), body: 'текст '.repeat(20) });
+    }
+    App.save(true);
+    App.renderView();
+  });
+  await page.evaluate(() => { document.querySelector('#view-notes .notes-list').scrollTop = 100000; });
+  await expect(page.locator('#note-chips')).not.toBeInViewport();
+  const card = page.locator('#note-cards .note-card').last();
+  const cardId = await card.getAttribute('data-id');
+  const chip = page.locator('#note-chips .chip-btn', { hasText: 'Работа' });
+  const c = await box(card);
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('Input.dispatchTouchEvent', {
+    type: 'touchStart',
+    touchPoints: [{ x: c.x + c.width / 2, y: c.y + c.height / 2 }],
+  });
+  await page.waitForTimeout(540);
+  /* во время переноса ряд чипов закрепляется под верхней панелью */
+  await expect(page.locator('body')).toHaveClass(/nc-dragging/);
+  await expect(page.locator('#note-chips')).toBeInViewport();
+  const t = await box(chip);
+  expect(t.y).toBeGreaterThan(40);
+  expect(t.y).toBeLessThan(130);
+  const from = { x: c.x + c.width / 2, y: c.y + c.height / 2 };
+  const to = { x: t.x + t.width / 2, y: t.y + t.height / 2 };
+  const steps = 12;
+  for (let i = 1; i <= steps; i++) {
+    await cdp.send('Input.dispatchTouchEvent', {
+      type: 'touchMove',
+      touchPoints: [{
+        x: from.x + (to.x - from.x) * i / steps,
+        y: from.y + (to.y - from.y) * i / steps,
+      }],
+    });
+    await page.waitForTimeout(20);
+  }
+  await expect(chip).toHaveClass(/drop-target/);
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await expect(page.locator('.toast', { hasText: 'Заметка перемещена в папку «Работа»' }).last()).toBeVisible();
+  expect(await page.evaluate((id) => {
+    const n = App.store.getNote(id);
+    return n ? n.folder : null;
+  }, cardId)).toBe('Работа');
 });
 
 test('notes: chips keep their height when the list overflows', async ({ page }) => {

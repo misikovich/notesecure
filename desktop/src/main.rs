@@ -1,4 +1,4 @@
-﻿// NoteClean desktop host: one portable exe.
+// NoteClean desktop host: one portable exe.
 //
 // tao owns the window, wry/WebView2 renders the UI from web/ (embedded at
 // build time by build.rs), and a small JSON IPC (host/host.js) gives the page
@@ -10,7 +10,9 @@
 // - The UI is served from nc://localhost (WebView2 maps it to
 //   http://nc.localhost); the main WebView never navigates anywhere else.
 //   External links go to the system browser.
-// - NOTECLEAN_DEV=1 enables DevTools. There is no telemetry and no network IO.
+// - NOTECLEAN_DEV=1 enables DevTools; adding NOTECLEAN_CDP_PORT=<port> opens a
+//   local CDP endpoint for automated smoke checks of the exe. No telemetry and
+//   no network IO.
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
@@ -265,6 +267,28 @@ fn fnv1a(s: &str) -> u64 {
 fn main() {
     sys::enable_dpi_awareness();
     let dev = env_on("NOTECLEAN_DEV");
+    // Dev-only CDP endpoint for automated smoke checks of the exe:
+    // NOTECLEAN_DEV=1 NOTECLEAN_CDP_PORT=9333. Ignored in normal runs.
+    let cdp_port: Option<String> = if dev {
+        std::env::var("NOTECLEAN_CDP_PORT").ok().and_then(|p| {
+            let p = p.trim().to_string();
+            let ok = !p.is_empty()
+                && p.len() <= 5
+                && p.chars().all(|c| c.is_ascii_digit())
+                && p.parse::<u16>().map(|n| n > 0).unwrap_or(false);
+            ok.then_some(p)
+        })
+    } else {
+        None
+    };
+    let browser_args = match &cdp_port {
+        Some(p) => format!(
+            "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection \
+             --remote-debugging-port={p} --remote-allow-origins=*"
+        ),
+        None => "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection".to_string(),
+    };
+    let open_devtools_on_reveal = dev && cdp_port.is_none();
 
     let root = files::data_root();
     let _ = std::fs::create_dir_all(&root);
@@ -322,9 +346,7 @@ fn main() {
         .with_background_color(BG)
         .with_clipboard(true)
         .with_devtools(dev)
-        .with_additional_browser_args(
-            "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection",
-        )
+        .with_additional_browser_args(browser_args)
         .with_ipc_handler(move |req: Request<String>| {
             // Only our own page may talk to the host.
             let uri = req.uri().to_string();
@@ -396,7 +418,7 @@ fn main() {
                 revealed = true;
                 window.set_visible(true);
                 window.set_focus();
-                if dev {
+                if open_devtools_on_reveal {
                     webview.open_devtools();
                 }
             }

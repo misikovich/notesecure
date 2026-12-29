@@ -7,7 +7,7 @@
   var $ = App.$;
 
   var state = {
-    folder: undefined,   /* undefined = все, '' = без папки, 'x' = папка, '__trash__' = корзина */
+    folder: undefined,   /* undefined = все заметки, 'x' = папка, '__trash__' = корзина, '__archive__' = архив */
     tag: null,
     q: '',
     openId: null,
@@ -19,48 +19,249 @@
   /* После перетаскивания карточки браузер шлёт click — не открываем заметку */
   var suppressClickAt = 0;
 
+  /* ============ папки: создание, переименование, удаление ============
+   * «Все заметки» — служебный фильтр, не папка: его нельзя переименовать
+   * или удалить. Пользовательские папки — только реальные имена из
+   * store.listFolders(); «Без папки» в списке папок не показывается, но
+   * остаётся значением folder: '' для заметок вне папок. */
+  var RESERVED_FOLDERS = ['Все заметки', 'Без папки', 'All notes', 'No folder'];
+  var folderManagerRefresh = null;    /* перерисовать список в открытом окне «Папки» */
+
+  function refreshFolderManager() {
+    if (folderManagerRefresh) folderManagerRefresh();
+  }
+
+  /* папка для новой заметки: выбранная пользовательская папка, иначе без папки */
+  function activeFolder() {
+    if (!state.folder || state.folder === '__trash__' || state.folder === '__archive__') return '';
+    return state.folder;
+  }
+
+  function folderNameError(name, except) {
+    var nm = String(name == null ? '' : name).replace(/\s+/g, ' ').trim();
+    if (!nm) return 'Введите название папки.';
+    if (RESERVED_FOLDERS.indexOf(nm) >= 0) return 'Это название нельзя использовать для папки.';
+    if (App.store.listFolders().some(function (f) { return f === nm && f !== except; })) {
+      return 'Папка с таким названием уже есть.';
+    }
+    return '';
+  }
+
+  function showFolderError(err, msg, input) {
+    if (err) { err.textContent = msg; err.classList.remove('hidden'); }
+    if (input) { try { input.focus(); input.select(); } catch (e) { /* ignore */ } }
+  }
+
+  function folderNameModal(title, okLabel, initial, except, onSave) {
+    var body = document.createElement('div');
+    body.innerHTML =
+      '<label>Название папки<input id="fm-name" maxlength="60" placeholder="Например: Работа" autocomplete="off"></label>' +
+      '<div id="fm-err" class="err hidden"></div>';
+    var input = body.querySelector('#fm-name');
+    var err = body.querySelector('#fm-err');
+    input.value = initial || '';
+    App.modal({
+      title: title,
+      body: body,
+      actions: [
+        { label: 'Отмена' },
+        {
+          label: okLabel, primary: true, onClick: function () {
+            err.classList.add('hidden');
+            var msg = folderNameError(input.value, except);
+            if (msg) { showFolderError(err, msg, input); return false; }
+            onSave(String(input.value).replace(/\s+/g, ' ').trim());
+          }
+        }
+      ]
+    });
+    setTimeout(function () {
+      try { input.focus(); input.select(); } catch (e) { /* ignore */ }
+    }, 40);
+  }
+
+  /* onCreated(name) — необязательный обработчик (например, перенос заметки) */
+  function promptNewFolder(onCreated) {
+    folderNameModal('Новая папка', 'Создать', '', null, function (name) {
+      var created = App.store.addFolder(name);
+      if (!created) { App.toast('Папка с таким названием уже есть.', 'err'); return; }
+      /* выбранный фильтр переходит на новую папку */
+      state.folder = created;
+      state.tag = null;
+      App.save(true);
+      App.logAction('Создана папка');
+      App.toast('Папка создана', 'ok');
+      if (onCreated) onCreated(created);
+      refreshFolderManager();
+      App.renderView();
+    });
+  }
+
+  function promptRenameFolder(from) {
+    if (!from || from === '__trash__' || from === '__archive__') return;
+    folderNameModal('Переименовать папку', 'Сохранить', from, from, function (name) {
+      if (name === from) return;   /* имя не изменилось — просто закрыть */
+      /* выбранный фильтр переезжает вместе с папкой */
+      if (state.folder === from) state.folder = name;
+      if (!App.store.renameFolder(from, name)) {
+        if (state.folder === name) state.folder = from;
+        App.toast('Папка с таким названием уже есть.', 'err');
+        return;
+      }
+      App.save(true);
+      App.logAction('Папка переименована');
+      App.toast('Папка переименована', 'ok');
+      refreshFolderManager();
+    });
+  }
+
+  function promptDeleteFolder(name) {
+    if (!name || name === '__trash__' || name === '__archive__') return;
+    App.confirm('Удалить папку «' + name + '»?',
+      'Заметки из этой папки останутся — они перейдут в «Без папки».', true).then(function (ok) {
+      if (!ok || !App.store) return;
+      if (!App.store.deleteFolder(name)) { refreshFolderManager(); return; }
+      if (state.folder === name) state.folder = undefined;
+      App.save(true);
+      App.logAction('Папка удалена');
+      App.toast('Папка удалена', 'ok');
+      refreshFolderManager();
+    });
+  }
+
+  /* Окно «Папки» для узких экранов (колонка папок там скрыта, вместо неё
+   * чипы): список пользовательских папок с переименованием и удалением. */
+  function openFolderManager() {
+    if (!App.store) return;
+    var body = document.createElement('div');
+    body.className = 'folder-manager';
+    var list = document.createElement('div');
+    list.className = 'fm-list';
+    body.appendChild(list);
+    function draw() {
+      list.innerHTML = '';
+      var folders = App.store ? App.store.listFolders() : [];
+      if (!folders.length) {
+        var empty = document.createElement('p');
+        empty.className = 'muted small fm-empty';
+        empty.textContent = 'Папок пока нет';
+        list.appendChild(empty);
+        return;
+      }
+      folders.forEach(function (f) {
+        var row = document.createElement('div');
+        row.className = 'fm-row';
+        row.innerHTML = '<svg class="btn-ico"><use href="#ico-folder"/></svg><span class="fm-name" data-nc-notr></span>' +
+          '<button type="button" class="icon-btn" data-act="rename" title="Переименовать папку" aria-label="Переименовать папку"><svg class="btn-ico"><use href="#ico-pencil"/></svg></button>' +
+          '<button type="button" class="icon-btn danger" data-act="delete" title="Удалить папку" aria-label="Удалить папку"><svg class="btn-ico"><use href="#ico-trash"/></svg></button>';
+        row.querySelector('.fm-name').textContent = f;
+        row.querySelector('[data-act="rename"]').onclick = function () { promptRenameFolder(f); };
+        row.querySelector('[data-act="delete"]').onclick = function () { promptDeleteFolder(f); };
+        list.appendChild(row);
+      });
+    }
+    draw();
+    folderManagerRefresh = draw;
+    App.modal({
+      title: 'Папки',
+      body: body,
+      onClose: function () { if (folderManagerRefresh === draw) folderManagerRefresh = null; },
+      actions: [
+        { label: 'Закрыть' },
+        { label: 'Новая папка', primary: true, keepOpen: true, onClick: function () { promptNewFolder(function () { draw(); }); } }
+      ]
+    });
+  }
+
   /* ============ список ============ */
   function renderFolders() {
     var store = App.store;
     if (!store) return;
     var box = $('folder-list');
-    box.innerHTML = '';
+    var folders = store.listFolders();
+    /* выбранной папки больше нет (удалена/переименована/пришла по синхронизации) —
+     * возвращаемся ко всем заметкам; «Без папки» отдельным фильтром не показываем */
+    if (typeof state.folder === 'string' && state.folder !== '__trash__' && state.folder !== '__archive__' &&
+        folders.indexOf(state.folder) < 0) {
+      state.folder = undefined;
+    }
     var items = [{ v: undefined, label: 'Все заметки', n: store.listNotes().length }];
-    store.listFolders().forEach(function (f) {
-      items.push({ v: f, label: f, n: store.listNotes({ folder: f }).length, user: true });
+    folders.forEach(function (f) {
+      items.push({ v: f, label: f, n: store.listNotes({ folder: f }).length, user: true, folder: f });
     });
-    items.push({ v: '', label: 'Без папки', n: store.listNotes({ folder: '' }).length });
-    items.forEach(function (it) {
-      var el = document.createElement('div');
-      el.className = 'folder-item' + (state.folder === it.v && !state.tag ? ' active' : '');
-      var icon = it.v === undefined ? 'tray' : 'folder';
-      el.innerHTML = '<svg class="btn-ico"><use href="#ico-' + icon + '"/></svg><span></span><span class="muted small"></span>';
-      el.children[1].textContent = it.label;
-      /* название папки — данные пользователя (не переводится) */
-      if (it.user) el.children[1].setAttribute('data-nc-notr', '');
-      el.children[2].textContent = it.n;
-      el.onclick = function () {
-        state.folder = it.v; state.tag = null; state.openId = null;
-        App.renderView();
-      };
-      box.appendChild(el);
-    });
+    /* Перерисовываем колонку только при изменении содержимого: иначе
+     * сохранение заметки по blur пересоздавало бы кнопки под курсором, и
+     * клик по папке/её кнопке (mousedown → blur → render) терялся. */
+    var folderSig = JSON.stringify([state.folder === undefined ? null : state.folder, state.tag || null, items]);
+    if (box.getAttribute('data-sig') !== folderSig) {
+      box.innerHTML = '';
+      items.forEach(function (it) {
+        var el = document.createElement('div');
+        el.className = 'folder-item' + (it.user ? ' has-acts' : '') + (state.folder === it.v && !state.tag ? ' active' : '');
+        el.setAttribute('role', 'button');
+        el.tabIndex = 0;
+        /* цель для перетаскивания заметок: только настоящие папки */
+        if (it.folder) el.setAttribute('data-folder', it.folder);
+        var icon = it.v === undefined ? 'tray' : 'folder';
+        el.innerHTML = '<svg class="btn-ico"><use href="#ico-' + icon + '"/></svg><span></span><span class="muted small"></span>';
+        el.children[1].textContent = it.label;
+        /* название папки — данные пользователя (не переводится) */
+        if (it.user) el.children[1].setAttribute('data-nc-notr', '');
+        el.children[2].textContent = it.n;
+        if (it.user) {
+          var acts = document.createElement('span');
+          acts.className = 'folder-acts';
+          var ren = document.createElement('button');
+          ren.type = 'button';
+          ren.className = 'icon-btn folder-act';
+          ren.title = 'Переименовать папку';
+          ren.setAttribute('aria-label', 'Переименовать папку');
+          ren.innerHTML = '<svg class="btn-ico"><use href="#ico-pencil"/></svg>';
+          ren.onclick = function (e) { e.stopPropagation(); promptRenameFolder(it.v); };
+          var del = document.createElement('button');
+          del.type = 'button';
+          del.className = 'icon-btn folder-act danger';
+          del.title = 'Удалить папку';
+          del.setAttribute('aria-label', 'Удалить папку');
+          del.innerHTML = '<svg class="btn-ico"><use href="#ico-trash"/></svg>';
+          del.onclick = function (e) { e.stopPropagation(); promptDeleteFolder(it.v); };
+          acts.appendChild(ren);
+          acts.appendChild(del);
+          el.appendChild(acts);
+        }
+        el.onclick = function () {
+          state.folder = it.v; state.tag = null; state.openId = null;
+          App.renderView();
+        };
+        el.onkeydown = function (e) {
+          if (e.target !== el) return;
+          if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); el.click(); }
+        };
+        box.appendChild(el);
+      });
+      box.setAttribute('data-sig', folderSig);
+    }
 
     var tagBox = $('tag-list');
-    tagBox.innerHTML = '';
-    store.listTags().forEach(function (t) {
-      var el = document.createElement('div');
-      el.className = 'tag-item' + (state.tag === t ? ' active' : '');
-      el.innerHTML = '<svg class="btn-ico"><use href="#ico-tag"/></svg><span data-nc-notr></span>';
-      el.children[1].textContent = t;
-      el.onclick = function () {
-        state.tag = state.tag === t ? null : t;
-        state.folder = undefined;
-        state.openId = null;
-        App.renderView();
-      };
-      tagBox.appendChild(el);
-    });
+    var tags = store.listTags();
+    var tagSig = JSON.stringify([state.tag, tags]);
+    if (tagBox.getAttribute('data-sig') !== tagSig) {
+      tagBox.innerHTML = '';
+      tags.forEach(function (t) {
+        var el = document.createElement('div');
+        el.className = 'tag-item' + (state.tag === t ? ' active' : '');
+        el.innerHTML = '<svg class="btn-ico"><use href="#ico-tag"/></svg><span data-nc-notr></span>';
+        el.children[1].textContent = t;
+        el.onclick = function () {
+          state.tag = state.tag === t ? null : t;
+          state.folder = undefined;
+          state.openId = null;
+          App.renderView();
+        };
+        tagBox.appendChild(el);
+      });
+      tagBox.setAttribute('data-sig', tagSig);
+    }
 
     renderChips(store);
 
@@ -83,10 +284,14 @@
     var row = $('note-chips');
     if (!row) return;
     var items = [{ label: 'Все заметки', on: state.folder === undefined && !state.tag, pick: function () { state.folder = undefined; state.tag = null; } }];
-    store.listFolders().forEach(function (f) {
-      items.push({ label: f, user: true, icon: 'folder', on: state.folder === f && !state.tag,
+    var folders = store.listFolders();
+    folders.forEach(function (f) {
+      items.push({ label: f, user: true, icon: 'folder', folder: f, on: state.folder === f && !state.tag,
         pick: function () { state.folder = state.folder === f ? undefined : f; state.tag = null; } });
     });
+    /* управление папками доступно и там, где колонка папок скрыта (телефон,
+     * узкое окно): чип есть всегда, поэтому ряд фильтров не исчезает */
+    items.push({ label: 'Папки', icon: 'pencil', title: 'Управление папками', pick: function () { openFolderManager(); } });
     store.listTags().forEach(function (t) {
       items.push({ label: t, user: true, icon: 'tag', on: state.tag === t,
         pick: function () { state.tag = state.tag === t ? null : t; state.folder = undefined; } });
@@ -108,6 +313,9 @@
       b.type = 'button';
       b.className = 'chip-btn' + (it.on ? ' on' : '');
       b.setAttribute('aria-pressed', it.on ? 'true' : 'false');
+      /* цель для перетаскивания заметок: чип настоящей папки */
+      if (it.folder) b.setAttribute('data-folder', it.folder);
+      if (it.title) { b.title = it.title; b.setAttribute('aria-label', it.title); }
       b.innerHTML = '<svg class="btn-ico chip-check"><use href="#ico-check"/></svg>' +
         (it.icon ? '<svg class="btn-ico chip-ico"><use href="#ico-' + it.icon + '"/></svg>' : '') +
         '<span class="chip-label"></span>' + (it.n ? '<span class="chip-n"></span>' : '');
@@ -368,7 +576,6 @@
     if ($('note-title').value !== n.title && document.activeElement !== $('note-title')) $('note-title').value = n.title || '';
     if (document.activeElement !== $('note-body')) $('note-body').value = n.body || '';
     if ($('note-tags') && document.activeElement !== $('note-tags')) $('note-tags').value = (n.tags || []).join(', ');
-    if ($('note-folder') && document.activeElement !== $('note-folder')) $('note-folder').value = n.folder || '';
     $('note-pin').classList.toggle('primary', !!n.pinned);
     renderMeta(n, n.body || '');
     $('note-md').classList.toggle('hidden', !state.preview);
@@ -378,10 +585,75 @@
     $('note-fmt').classList.toggle('hidden', state.preview);
     if (state.preview) $('note-md').innerHTML = NC.md.render(n.body || '', n.att);
     renderImageOverlay();
-    var dl = $('dl-folders');
-    dl.innerHTML = '';
+  }
+
+  /* Перенести заметку в папку (folder '' — «Без папки»): несохранённый
+   * текст редактора фиксируется в ту же заметку, затем меняется folder. */
+  function applyNoteFolder(id, folder) {
+    if (!App.store || !id) return;
+    var n = App.store.getNote(id);
+    if (!n) return;
+    var before = n.folder || '';
+    var next = folder || '';
+    if (before === next) return;
+    if (state.openId === id) {
+      if (state.saveTimer) { clearTimeout(state.saveTimer); state.saveTimer = null; }
+      state.saveId = id;
+      commit(true);
+      if (!App.store.getNote(id)) return;
+    }
+    App.store.updateNote(id, { folder: next });
+    App.save(true);
+    App.logAction('Папка заметки изменена');
+    App.toast(next ? ('Заметка перемещена в папку «' + next + '»') : 'Заметка перемещена в «Без папки»', 'ok');
+  }
+
+  /* Окно «Переместить в папку» из кнопки в шапке редактора: «Без папки»,
+   * пользовательские папки и «Новая папка…». Текущая папка отмечена. */
+  function openMoveFolderPicker(id) {
+    if (!App.store || !id) return;
+    var n = App.store.getNote(id);
+    if (!n) return;
+    var current = n.folder || '';
+    var body = document.createElement('div');
+    body.className = 'folder-picker';
+    var list = document.createElement('div');
+    list.className = 'fm-list';
+    body.appendChild(list);
+    var api;
+    function pick(value) {
+      api.close();
+      applyNoteFolder(id, value);
+    }
+    function addRow(value, label, icon, extra) {
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'fm-row fm-pick' + (extra ? ' ' + extra : '') + (value === current ? ' on' : '');
+      b.innerHTML = '<svg class="btn-ico"><use href="#ico-' + icon + '"/></svg><span class="fm-name"></span>' +
+        (value === current ? '<svg class="btn-ico fm-check"><use href="#ico-check"/></svg>' : '');
+      b.querySelector('.fm-name').textContent = label;
+      /* имя папки — данные пользователя; «Без папки» и «Новая папка…» переводятся */
+      if (value) b.querySelector('.fm-name').setAttribute('data-nc-notr', '');
+      return b;
+    }
+    var none = addRow('', 'Без папки', 'tray', '');
+    none.onclick = function () { pick(''); };
+    list.appendChild(none);
     App.store.listFolders().forEach(function (f) {
-      var o = document.createElement('option'); o.value = f; dl.appendChild(o);
+      var b = addRow(f, f, 'folder', '');
+      b.onclick = function () { pick(f); };
+      list.appendChild(b);
+    });
+    var add = addRow(null, 'Новая папка…', 'plus', 'ghost');
+    add.onclick = function () {
+      api.close();
+      promptNewFolder(function (name) { applyNoteFolder(id, name); });
+    };
+    list.appendChild(add);
+    api = App.modal({
+      title: 'Переместить в папку',
+      body: body,
+      actions: [{ label: 'Отмена' }]
     });
   }
 
@@ -405,15 +677,13 @@
     if (!n) { state.saveId = null; return; }
     var tagsEl = $('note-tags');
     var tags = tagsEl ? tagsEl.value.split(',').map(function (s) { return s.trim(); }).filter(Boolean) : (n.tags || []);
-    var folderEl = $('note-folder');
     var patch = {
       title: $('note-title').value,
       body: $('note-body').value,
-      tags: tags,
-      folder: folderEl ? folderEl.value.trim() : (n.folder || '')
+      tags: tags
     };
     var changed = patch.title !== (n.title || '') || patch.body !== (n.body || '') ||
-      JSON.stringify(patch.tags) !== JSON.stringify(n.tags || []) || patch.folder !== (n.folder || '');
+      JSON.stringify(patch.tags) !== JSON.stringify(n.tags || []);
     state.saveId = null;
     if (!changed) return;
     /* прунинг осиротевших вложений: убрать из n.att ID, на которые нет ссылки nc-att:ID в теле */
@@ -721,7 +991,7 @@
     var n = App.store.createNote({
       title: '',
       body: '',
-      folder: state.folder !== undefined && state.folder !== '__trash__' ? state.folder : '',
+      folder: activeFolder(),
       tags: state.tag ? [state.tag] : []
     });
     App.save(true);
@@ -812,12 +1082,90 @@
   });
 
   /* ============ импорт заметок из TXT / Markdown / DOCX ============ */
+  /* Окно пароля для запароленного DOCX («Зашифровать паролем» в Word).
+   * Возвращает Promise<string|null>: пароль или null при отмене. */
+  function askNotePassword(file, isRetry) {
+    return new Promise(function (resolve) {
+      var settled = false;
+      function done(v) { if (settled) return; settled = true; resolve(v); }
+      var body = document.createElement('div');
+      var nameEl = document.createElement('p');
+      nameEl.className = 'muted small';
+      var nm = document.createElement('b');
+      nm.setAttribute('data-nc-notr', '');
+      nm.textContent = (file && file.name) || '';
+      nameEl.appendChild(nm);
+      body.appendChild(nameEl);
+      var why = document.createElement('p');
+      why.className = 'muted small';
+      why.textContent = 'Файл Word защищён паролем. Введите пароль, чтобы расшифровать его и импортировать заметку.';
+      body.appendChild(why);
+      var label = document.createElement('label');
+      label.appendChild(document.createTextNode('Пароль файла '));
+      var inp = document.createElement('input');
+      inp.type = 'password';
+      inp.id = 'ni-imp-pw';
+      inp.setAttribute('autocomplete', 'off');
+      inp.setAttribute('spellcheck', 'false');
+      inp.setAttribute('autocapitalize', 'off');
+      inp.setAttribute('autocorrect', 'off');
+      label.appendChild(inp);
+      body.appendChild(label);
+      var err = document.createElement('div');
+      err.className = 'err' + (isRetry ? '' : ' hidden');
+      err.id = 'ni-imp-err';
+      err.setAttribute('role', 'alert');
+      if (isRetry) err.textContent = 'Неверный пароль файла. Попробуйте ещё раз.';
+      body.appendChild(err);
+      var m = App.modal({
+        title: 'Пароль файла Word',
+        body: body,
+        onClose: function () { done(null); },
+        actions: [
+          { label: 'Отмена' },
+          {
+            label: 'Открыть', primary: true, onClick: function () {
+              var pw = inp.value;
+              if (!pw) {
+                err.textContent = 'Введите пароль файла.';
+                err.classList.remove('hidden');
+                inp.focus();
+                return false;
+              }
+              done(pw);
+            }
+          }
+        ]
+      });
+      inp.addEventListener('keydown', function (e) {
+        if (e.key !== 'Enter') return;
+        e.preventDefault();
+        var pw = inp.value;
+        if (!pw) {
+          err.textContent = 'Введите пароль файла.';
+          err.classList.remove('hidden');
+          return;
+        }
+        done(pw);
+        m.close();
+      });
+      setTimeout(function () { try { inp.focus(); } catch (e) { /* ignore */ } }, 50);
+    });
+  }
+
+  function notePasswordPrompt(file, isRetry) {
+    return askNotePassword(file, isRetry).then(function (pw) {
+      if (pw) App.toast('Расшифровываем документ…');
+      return pw;
+    });
+  }
+
   function importSelectedFiles(fileList) {
     if (!App.store || !fileList || !fileList.length) return;
     if (!NC.noteImport) return;
     var targetFolder = (state.folder === undefined || state.folder === '__trash__' || state.folder === '__archive__')
       ? '' : state.folder;
-    NC.noteImport.importFiles(fileList, { folder: targetFolder }).then(function (res) {
+    NC.noteImport.importFiles(fileList, { folder: targetFolder, getPassword: notePasswordPrompt }).then(function (res) {
       if (!App.store) return;
       if (res.notes.length) {
         App.save(true);
@@ -833,7 +1181,9 @@
           : ('Импортировано заметок: ' + res.notes.length), 'ok');
       }
       res.errors.forEach(function (er) {
-        App.toast((er.name ? er.name + ': ' : '') + NC.noteImport.errorText(er.code), 'err');
+        var msg = NC.noteImport.errorText(er.code);
+        if (NC.i18n && NC.i18n.lang === 'en' && typeof NC.i18n.t === 'function') msg = NC.i18n.t(msg);
+        App.toast((er.name ? er.name + ': ' : '') + msg, 'err');
       });
     });
   }
@@ -843,13 +1193,15 @@
    * Android (сетка) и Windows (список): долгое нажатие пальцем (≈420 мс)
    * или перетаскивание мышью поднимает карточку; остальные карточки
    * перестраиваются на лету; порядок сохраняется в профиле (notesOrder,
-   * синхронизируется). В корзине, архиве и при активном поиске
+   * синхронизируется). Если под карточкой оказывается папка (колонка папок
+   * или чип на узком экране), она подсвечивается, и отпускание переносит
+   * заметку в эту папку. В корзине, архиве и при активном поиске
    * перетаскивание выключено. */
   function initCardDrag() {
     var box = $('note-cards');
     if (!box) return;
-    var drag = { pending: false, active: false, card: null, pointerId: null, timer: null,
-                 x: 0, y: 0, x0: 0, y0: 0, before: '' };
+    var drag = { pending: false, active: false, card: null, id: '', pointerId: null, timer: null,
+                 x: 0, y: 0, x0: 0, y0: 0, before: '', over: null };
 
     function canReorder() {
       if (!App.store) return false;
@@ -867,11 +1219,45 @@
       drag.pending = false;
       drag.active = false;
       drag.card = null;
+      drag.id = '';
       drag.pointerId = null;
     }
+    /* после перерисовки списка (например, сохранение текста по blur)
+     * карточка под пальцем могла быть пересоздана — берём актуальную */
+    function liveCard() {
+      var cards = box.querySelectorAll('.note-card');
+      for (var i = 0; i < cards.length; i++) {
+        if (cards[i].getAttribute('data-id') === drag.id) return cards[i];
+      }
+      return null;
+    }
+    function setOver(target) {
+      if (drag.over === target) return;
+      if (drag.over) drag.over.classList.remove('drop-target');
+      drag.over = target || null;
+      if (drag.over) drag.over.classList.add('drop-target');
+    }
+    /* под указателем: зона папок (колонка или чипы) и конкретная папка-цель.
+     * Цель — только существующая пользовательская папка, не текущая папка
+     * заметки; «Все заметки», теги, архив и корзина целями не являются. */
+    function folderZoneAt(x, y) {
+      var el = document.elementFromPoint(x, y);
+      if (!el || !el.closest) return null;
+      var zone = el.closest('.notes-folders, .chip-row');
+      if (!zone) return null;
+      var t = el.closest('.folder-item[data-folder], .chip-btn[data-folder]');
+      var name = t ? (t.getAttribute('data-folder') || '') : '';
+      var n = (t && App.store && drag.id) ? App.store.getNote(drag.id) : null;
+      if (!n || !name || (n.folder || '') === name || App.store.listFolders().indexOf(name) < 0) t = null;
+      return { zone: zone, target: t };
+    }
     function begin() {
-      if (!drag.pending || drag.active || !drag.card) return;
+      if (!drag.pending || drag.active) return;
       if (drag.timer) { clearTimeout(drag.timer); drag.timer = null; }
+      if (!drag.card || !box.contains(drag.card)) {
+        drag.card = liveCard();
+        if (!drag.card) { clearPending(); return; }
+      }
       drag.active = true;
       drag.before = domOrder();
       drag.card.classList.add('dragging');
@@ -887,9 +1273,30 @@
       }
       return null;
     }
+    /* прокрутка зоны папок у краёв: ряд чипов — по горизонтали, колонка — по вертикали */
+    function nudgeZone(zone, x, y) {
+      var r = zone.getBoundingClientRect();
+      if (zone.scrollWidth > zone.clientWidth + 1) {
+        if (x < r.left + 28) zone.scrollLeft -= 14;
+        else if (x > r.right - 28) zone.scrollLeft += 14;
+      }
+      var p = scrollParent(zone);
+      if (p) {
+        var pr = p.getBoundingClientRect();
+        if (y < pr.top + 40) p.scrollTop -= 14;
+        else if (y > pr.bottom - 40) p.scrollTop += 14;
+      }
+    }
     function moveTo(x, y) {
       var card = drag.card;
       if (!card) return;
+      var fz = folderZoneAt(x, y);
+      setOver(fz ? fz.target : null);
+      if (fz) {
+        /* над папками список не перестраиваем: только прокручиваем зону папок */
+        nudgeZone(fz.zone, x, y);
+        return;
+      }
       var sc = scrollParent(box);
       if (sc) {
         var sr = sc.getBoundingClientRect();
@@ -949,17 +1356,32 @@
       App.save(true);
       renderList();
     }
-    function finish() {
+    /* commit=false — отмена жестом (pointercancel): без переноса и без нового порядка */
+    function finish(commit) {
       var wasActive = drag.active;
       var card = drag.card;
       var before = drag.before;
+      var target = commit ? drag.over : null;
+      var id = drag.id;
+      if (drag.over) drag.over.classList.remove('drop-target');
+      drag.over = null;
       clearPending();
       if (card) card.classList.remove('dragging');
       document.body.classList.remove('nc-dragging');
       if (!wasActive) return;
+      suppressClickAt = Date.now() + 400;
+      if (target && document.contains(target) && id) {
+        /* папка могла исчезнуть, пока тянули (удаление/синхронизация) */
+        var folder = target.getAttribute('data-folder') || '';
+        if (folder && App.store && App.store.listFolders().indexOf(folder) >= 0) {
+          applyNoteFolder(id, folder);
+          renderList();   /* вернуть карточки в порядок хранилища */
+          return;
+        }
+      }
+      if (!commit) { renderList(); return; }
       var after = domOrder();
       if (!after || after === before) return;
-      suppressClickAt = Date.now() + 400;
       saveOrder(after);
     }
 
@@ -969,8 +1391,10 @@
       if (!card || card.parentNode !== box) return;
       if (!canReorder()) return;
       clearPending();
+      if (drag.over) { drag.over.classList.remove('drop-target'); drag.over = null; }
       drag.pending = true;
       drag.card = card;
+      drag.id = card.getAttribute('data-id') || '';
       drag.pointerId = e.pointerId;
       drag.x = e.clientX; drag.y = e.clientY;
       drag.x0 = e.clientX; drag.y0 = e.clientY;
@@ -978,7 +1402,10 @@
         drag.timer = setTimeout(function () { drag.timer = null; begin(); }, 420);
       }
     });
-    box.addEventListener('pointermove', function (e) {
+    /* Слушаем на document: при перетаскивании на папку указатель выходит
+     * за пределы списка карточек, а после перерисовки списка захват
+     * указателя на карточке может слететь. */
+    document.addEventListener('pointermove', function (e) {
       if (!drag.pending || e.pointerId !== drag.pointerId) return;
       drag.x = e.clientX; drag.y = e.clientY;
       if (!drag.active) {
@@ -991,22 +1418,20 @@
           return;
         }
         begin();
+        if (!drag.pending) return;
       }
       if (drag.active) {
         if (e.cancelable) e.preventDefault();
         moveTo(e.clientX, e.clientY);
       }
     });
-    box.addEventListener('pointerup', function (e) {
-      if (!drag.pending || e.pointerId !== drag.pointerId) return;
-      if (drag.active) finish(); else clearPending();
-    });
-    box.addEventListener('pointercancel', function (e) {
-      if (!drag.pending || e.pointerId !== drag.pointerId) return;
-      if (drag.active) finish(); else clearPending();
-    });
     document.addEventListener('pointerup', function (e) {
-      if (drag.pending && !drag.active && e.pointerId === drag.pointerId) clearPending();
+      if (!drag.pending || e.pointerId !== drag.pointerId) return;
+      if (drag.active) finish(true); else clearPending();
+    });
+    document.addEventListener('pointercancel', function (e) {
+      if (!drag.pending || e.pointerId !== drag.pointerId) return;
+      if (drag.active) finish(false); else clearPending();
     });
     /* во время перетаскивания палец не должен прокручивать список */
     document.addEventListener('touchmove', function (e) {
@@ -1019,6 +1444,10 @@
 
   function init() {
     $('btn-new-note').onclick = newNote;
+    var newFolderBtn = $('btn-new-folder');
+    if (newFolderBtn) newFolderBtn.onclick = function () { promptNewFolder(); };
+    var moveBtn = $('note-move');
+    if (moveBtn) moveBtn.onclick = function () { if (state.openId) openMoveFolderPicker(state.openId); };
     initCardDrag();
     var impBtn = $('btn-import-notes'), impInput = $('note-import-file');
     if (impBtn && impInput) {
@@ -1060,8 +1489,8 @@
     $('note-title').onkeydown = function (e) {
       if (e.key === 'Enter' && !e.defaultPrevented) { e.preventDefault(); $('note-body').focus(); }
     };
-    ['note-title', 'note-body', 'note-tags', 'note-folder'].forEach(function (id) {
-      if (!$(id)) return; /* поля папки/тегов убраны из UI (просьба пользователя) */
+    ['note-title', 'note-body', 'note-tags'].forEach(function (id) {
+      if (!$(id)) return; /* поле тегов убрано из UI (просьба пользователя) */
       $(id).addEventListener('input', function () {
         scheduleSave();
         if (id === 'note-body') {

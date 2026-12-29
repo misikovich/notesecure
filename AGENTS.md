@@ -103,7 +103,7 @@ dialogue journals; they are requirements, not suggestions.
 - **Version discipline.** The next version follows the upstream GitHub
   repository (`misikovich/notesecure`): check its latest release, tag,
   `package.json` and `android/app/build.gradle` first. The current release is
-  2.12.0 (`versionCode` 34), so the next minor is 2.13.0 (`versionCode` 35).
+  2.13.0 (`versionCode` 35), so the next minor is 2.14.0 (`versionCode` 36).
   Bump together: `VERSION` in
   `web/ui/app.js`, `package.json` + lock, `desktop/Cargo.toml` + lock,
   `desktop/assets/app.rc`, Android `versionCode` / `versionName`, and
@@ -177,11 +177,14 @@ and Android that works without a server and does not lose data.
   the system browser still need dedicated device tests.
 - VirusTotal: 1.2.11 was checked (APK 0/65, EXE 1/68 Microsoft ML heuristic);
   newer builds have not been submitted.
-- GitHub publishing is local: the work environment has no git/gh auth, so
-  the agent prepares `гитхабрелиз_*` and the owner uploads it.
+- GitHub publishing goes to upstream `misikovich/notesecure`: merge the
+  release to `main`, create tag `vX.Y.Z` and attach `NoteClean-X.Y.Z.exe`,
+  `NoteClean-X.Y.Z.apk`, `SHA256SUMS.txt` and the release notes. If `gh`
+  auth is unavailable in the work environment, prepare `гитхабрелиз_*` and
+  the owner uploads it.
 - Android 2.0.0 and 2.1.0 were signed with the debug key; users on them need
   export → uninstall → install 2.3.0+ → restore. 2.3.0 restored the original
-  certificate (`87772d32…3d7d`); 2.12.0 keeps it (`versionCode` 34).
+  certificate (`87772d32…3d7d`); 2.13.0 keeps it (`versionCode` 35).
 
 **Definition of done for a task**
 - Behaviour implemented in the shared `web/` layer where possible, both

@@ -109,16 +109,35 @@
       }
 
       /* список */
-      var li = /^(\s*)([-*+]|\d+\.)\s+(.*)$/.exec(line);
+      var li = /^(\s*)([-*+]|\d+[.)])\s+(.*)$/.exec(line);
       if (li) {
         flushPara();
-        var ordered = /\d+\./.test(li[2]);
+        var ordered = /^\d/.test(li[2]);
+        /* нумерация начинается с числа первого пункта: «3. …» → <ol start="3"> */
+        var start = ordered ? parseInt(li[2], 10) : 1;
         var items = [];
         var baseIndent = li[1].length;
+        /* пункт того же списка: тот же вид (маркированный/нумерованный) и
+         * отступ не меньше отступа первого пункта */
+        var listItem = function (l) {
+          var mm = /^(\s*)([-*+]|\d+[.)])\s+(.*)$/.exec(l);
+          if (!mm || mm[1].length < baseIndent) return null;
+          if (/^\d/.test(mm[2]) !== ordered) return null;
+          return mm;
+        };
         while (i < lines.length) {
-          var m = /^(\s*)([-*+]|\d+\.)\s+(.*)$/.exec(lines[i]);
-          if (!m) break;
-          if (m[1].length < baseIndent) break;
+          var m = listItem(lines[i]);
+          if (!m) {
+            /* пустые строки между пунктами — «рыхлый» список: нумерация
+             * продолжается, если дальше снова пункт того же вида; иначе
+             * список заканчивается (следующий начнётся со своего номера) */
+            if (lines[i].trim() === '') {
+              var j = i;
+              while (j < lines.length && lines[j].trim() === '') j++;
+              if (j < lines.length && listItem(lines[j])) { i = j; continue; }
+            }
+            break;
+          }
           /* пункт-задача: «- [ ] …» / «- [x] …» */
           var task = /^\[([ xX])\]\s+(.*)$/.exec(m[3]);
           if (task) {
@@ -128,7 +147,9 @@
           } else items.push('<li>' + inline(m[3]) + '</li>');
           i++;
         }
-        out.push(ordered ? '<ol>' + items.join('') + '</ol>' : '<ul>' + items.join('') + '</ul>');
+        out.push(ordered
+          ? '<ol' + (start !== 1 ? ' start="' + start + '"' : '') + '>' + items.join('') + '</ol>'
+          : '<ul>' + items.join('') + '</ul>');
         continue;
       }
 

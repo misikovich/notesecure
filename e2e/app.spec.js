@@ -146,23 +146,24 @@ test('start: profile menu renames and deletes profiles', async ({ page }) => {
   await page.click('#lk-who');
   await page.locator('.who-menu button', { hasText: 'Новый профиль' }).click();
   await page.fill('#np-name', 'Работа');
-  await page.locator('.modal button.primary').click();
+  const modal = page.locator('#modals .modal-back:not(.closing) .modal');
+  await modal.locator('button.primary').click();
   await expect(page.locator('#scr-create')).toBeVisible();
   await expect(page.locator('#cr-who')).toContainText('Работа');
 
   // rename the new (empty) profile from the profile menu
   await page.click('#cr-who');
   await page.locator('.who-menu .who-row', { hasText: 'Работа' }).locator('.who-act').first().click();
-  await expect(page.locator('.modal h3')).toHaveText('Переименовать профиль');
+  await expect(modal.locator('h3')).toHaveText('Переименовать профиль');
   await page.fill('#rn-name', 'Личное');
-  await page.locator('.modal button.primary').click();
-  await expect(page.locator('.modal')).toHaveCount(0);
+  await modal.locator('button.primary').click();
+  await expect(modal).toHaveCount(0);
   await expect(page.locator('#cr-who')).toContainText('Личное');
 
   // remove it from the list: no password modal, the profile is only forgotten
   await page.click('#cr-who');
   await page.locator('.who-menu .who-row', { hasText: 'Личное' }).locator('.who-act.danger').click();
-  await expect(page.locator('.modal')).toHaveCount(0);
+  await expect(page.locator('#modals .modal-back:not(.closing)')).toHaveCount(0);
   await expect(page.locator('#scr-lock')).toBeVisible();
   await expect(page.locator('#lk-who')).toContainText('Основное');
   await expect(page.locator('#toasts')).toContainText('Профиль «Личное» убран из списка');
@@ -383,6 +384,58 @@ test('sheets: pasting a range from Excel fills cells, grows the table and can be
   await page.locator('#toasts button', { hasText: 'Отменить' }).click();
   expect(await data()).toEqual([['a', 'b'], ['c', 'd']]);
   expect(errors).toEqual([]);
+});
+
+test('notes: password-protected docx asks for the password, retries on a wrong one, imports and can be cancelled', async ({ page }) => {
+  await openVault(page);
+  const docx = makeZip({
+    '[Content_Types].xml': '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"/>',
+    '_rels/.rels': '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"/>',
+    'word/document.xml': '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>' +
+      '<w:p><w:r><w:t>Секретный заголовок</w:t></w:r></w:p>' +
+      '<w:p><w:r><w:t>Текст под паролем</w:t></w:r></w:p>' +
+      '</w:body></w:document>'
+  });
+  // docxcrypt пишет тот же Agile-контейнер OLE, что и Word («Зашифровать паролем»)
+  const sendDocx = async (name, b64, password) => {
+    await page.evaluate(async ({ b64, name, password }) => {
+      const enc = await NC.docxCrypt(NC.util.b64decode(b64), password, { spin: 200 });
+      const dt = new DataTransfer();
+      dt.items.add(new File([enc], name, { type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' }));
+      const inp = document.getElementById('note-import-file');
+      inp.files = dt.files;
+      inp.dispatchEvent(new Event('change', { bubbles: true }));
+    }, { b64, name, password });
+  };
+  await sendDocx('секрет.docx', docx.toString('base64'), 'DocPass#42');
+
+  const modal = page.locator('#modals .modal-back:not(.closing) .modal');
+  await expect(modal.locator('h3')).toHaveText('Пароль файла Word');
+  await expect(modal.locator('p b').first()).toHaveText('секрет.docx');
+  await expect(modal.locator('#ni-imp-pw')).toHaveAttribute('type', 'password');
+  await modal.locator('.actions button.primary').click();
+  await expect(modal.locator('#ni-imp-err')).toHaveText('Введите пароль файла.');
+  await modal.locator('#ni-imp-pw').fill('wrong-pass');
+  await modal.locator('.actions button.primary').click();
+  await expect(page.locator('#modals .modal-back:not(.closing) .modal #ni-imp-err'))
+    .toHaveText('Неверный пароль файла. Попробуйте ещё раз.', { timeout: 20_000 });
+  await expect(page.locator('#note-cards .note-card')).toHaveCount(0);
+  await modal.locator('#ni-imp-pw').fill('DocPass#42');
+  await modal.locator('.actions button.primary').click();
+  await expect(page.locator('#note-title')).toHaveValue('Секретный заголовок', { timeout: 20_000 });
+  await expect(page.locator('#note-body')).toHaveValue('Текст под паролем');
+  await expect(page.locator('#note-cards .note-card', { hasText: 'Секретный заголовок' })).toBeVisible();
+  await expect(page.locator('#modals .modal-back:not(.closing) .modal')).toHaveCount(0);
+
+  // отмена окна пароля: вторая заметка не создаётся, виден тост, первая на месте
+  await sendDocx('второй.docx', docx.toString('base64'), 'DocPass#42');
+  const modal2 = page.locator('#modals .modal-back:not(.closing) .modal');
+  await expect(modal2.locator('h3')).toHaveText('Пароль файла Word');
+  await modal2.getByRole('button', { name: 'Отмена', exact: true }).click();
+  await expect(page.locator('#modals .modal-back:not(.closing) .modal')).toHaveCount(0);
+  await expect(page.locator('.toast', { hasText: 'второй.docx: Файл защищён паролем — импорт отменён' }).last()).toBeVisible();
+  await expect(page.locator('#note-cards .note-card')).toHaveCount(1);
+  await expect.poll(() => page.evaluate(() => App.store.listNotes().length)).toBe(1);
 });
 
 test('sheets: zoom out/in like Excel via toolbar buttons and Ctrl+wheel', async ({ page }) => {

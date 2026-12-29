@@ -1,5 +1,54 @@
 # Changelog
 
+## 2.13.0
+
+- **Folder management for notes.** The folder list now holds only real
+  folders: the "Без папки" row is gone (notes without a folder still live
+  outside folders). Folders can be created, renamed and deleted from the
+  folder column, and from the "Папки" chip (folder manager) on the phone
+  layout. Renaming a folder moves every note in it; deleting a folder keeps
+  its notes and returns them to "Без папки". "Все заметки" is a filter, not a
+  folder, and has no rename/delete actions. The folder list is stored in the
+  encrypted profile settings and syncs with the vault; older profiles keep
+  their folder list derived from the notes.
+- **Moving notes between folders.** The folder dropdown inside the note editor
+  is replaced by a "Move to folder" button in the editor toolbar. It opens a
+  picker with "Без папки", every folder and "Новая папка…"; the current folder
+  is highlighted, the move is confirmed with a toast, and a new note inherits
+  the folder selected in the list.
+- **Drag notes into folders.** Press and hold a note card on a touch screen
+  (about 0.4 s, then drag) or drag it with the mouse, and drop it onto a
+  folder in the folder column — or onto a folder chip on narrow windows and
+  the phone layout. The target folder is highlighted while hovering, and
+  releasing moves the note into it. "Все заметки" and the note's current
+  folder are not drop targets; reordering cards inside the list works as
+  before. On phones the chip row stays pinned under the top bar while a card
+  is being dragged, so folders scrolled out of view remain reachable.
+- **Folder row in the notes sidebar.** In the «Папки» column the note count
+  is pinned to the right edge on one vertical line, and the rename/delete
+  buttons appear over it on hover, focus or selection without shifting the
+  row. The folder icon and the action buttons light up with the title
+  instead of staying dim. Touch screens and the Android skin keep both
+  buttons always visible in their own place; drop-target highlighting and
+  the Office classic design are respected.
+- **Password-protected DOCX import.** Notes → «Импорт заметок» now accepts
+  Word files saved with "Encrypt with Password" (`.docx` wrapped in an
+  OLE/CFB container, ECMA-376 Agile Encryption 4.4 and Standard Encryption
+  2.2–4.2). The app asks for the file password, decrypts the package in
+  memory and imports the text as a note. A wrong password asks again, Cancel
+  skips the file with a toast and leaves the vault untouched; a file with
+  unsupported Word encryption gets a clear hint, and old binary `.doc` files
+  are still rejected. The decryption code is the same one already used for
+  locked Excel files, so there is no new crypto or network code.
+- **Markdown ordered lists are numbered correctly.** Preview now respects the
+  first number (`5.` / `5)` renders `<ol start="5">`), supports `)` as the
+  delimiter, keeps loose lists (blank lines between items) as one list, and
+  starts a new list when the item type changes or a paragraph interrupts it.
+- All new strings are translated (RU / EN).
+- Version 2.13.0: `App.VERSION`, `package.json` / `package-lock.json`,
+  `desktop/Cargo.toml` / `Cargo.lock`, `desktop/assets/app.rc` (2,13,0,0),
+  Android `versionCode 35` / `versionName "2.13.0"`.
+
 ## 2.12.0
 
 - **Tables can be exported to Excel.** The export button above a table (and
