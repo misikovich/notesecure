@@ -1,5 +1,37 @@
 # Changelog
 
+## 2.14.0
+
+- **Drop files into any section.** Image files dropped from Explorer (or
+  another window) into NoteClean now work everywhere, not only over an open
+  note:
+  - **Notes:** over the open note the image is inserted at the drop point as
+    the same inline photo attachment (`![](nc-att:ID)`) you get from the
+    clipboard or toolbar; several images at once go in order. Over the list,
+    folders or an empty editor a new note with the photo is created. TXT / MD
+    / DOCX files dropped on the section are imported as notes (protected DOCX
+    asks for its password as usual).
+  - **Tables:** XLSX / XLSM / XLS / CSV / TSV files are imported as tables; a
+    cell range dragged from Excel is pasted into the grid under the cursor
+    (like Ctrl+V, with undo); an image creates a note with the photo.
+  - **Settings:** `vault.nce` opens the same restore confirmation as the
+    import button, `.ncdata` / `.json` imports data, an image creates a note.
+  - **Web, chains, sync:** a dropped image creates a note with the photo and
+    opens it in Notes.
+  Each section highlights and shows a drop hint while files are dragged over
+  it; unsupported files are rejected with a clear toast. A dropped file never
+  navigates the WebView window to `file://` (the global guard in `app.js`).
+- **Photo chips stay in the note.** Chips in the editor are marked
+  non-draggable (`draggable=false` and `dragstart` is cancelled), so a stray
+  drag cannot pull the picture out of the note.
+- **Bad or unknown files never change the vault.** A dropped image is decoded
+  before the new note is created; the file type is recognized by extension
+  when the OS sends an empty MIME type (Explorer often does).
+- All new strings are translated (RU / EN).
+- Version 2.14.0: `App.VERSION`, `package.json` / `package-lock.json`,
+  `desktop/Cargo.toml` / `Cargo.lock`, `desktop/assets/app.rc` (2,14,0,0),
+  Android `versionCode 36` / `versionName "2.14.0"`.
+
 ## 2.13.0
 
 - **Folder management for notes.** The folder list now holds only real

@@ -793,13 +793,12 @@
     return /^[-+]?(?:\d{1,3}(?:[ \u00a0\u202f]\d{3})+(?:,\d+)?|\d+,\d+)%?$/.test(v) ? v.replace(/[ \u00a0\u202f]/g, '').replace(',', '.') : v;
   }
 
-  function onCellPaste(inp, e) {
-    var text = e.clipboardData && e.clipboardData.getData('text/plain');
-    /* одна ячейка или обычный текст — стандартная вставка в поле */
-    if (!text || text.indexOf('\t') < 0 && (inp.tagName === 'TEXTAREA' || !/[\r\n](?=[\s\S]*\S)/.test(text))) return;
+  /* вставка TSV/матрицы в ячейку, начиная с неё: из буфера (Ctrl+V) или
+   * брошенного диапазона из Excel (drop текста, см. filedrop.js) */
+  function pasteCells(inp, text) {
+    if (!text) return false;
     var id = openId, s = id && App.store ? App.store.getSheet(id) : null;
-    if (!s) return;
-    e.preventDefault();
+    if (!s) return false;
     saveNow();
     var cells = parseClipboard(text), p = cellCoord(inp), hidden = mergeMap(s).hidden;
     var w = cells.reduce(function (m, row) { return Math.max(m, row.length); }, 0);
@@ -825,7 +824,15 @@
       if (saveTimer || JSON.stringify(cur.data) !== JSON.stringify(after)) { App.toast('Таблица уже изменена — вставку не отменить', 'err'); return; }
       applyPatch(id, before);
     } });
+    return true;
   }
+  function onCellPaste(inp, e) {
+    var text = e.clipboardData && e.clipboardData.getData('text/plain');
+    /* одна ячейка или обычный текст — стандартная вставка в поле */
+    if (!text || text.indexOf('\t') < 0 && (inp.tagName === 'TEXTAREA' || !/[\r\n](?=[\s\S]*\S)/.test(text))) return;
+    if (pasteCells(inp, text)) e.preventDefault();
+  }
+  App.pasteSheetText = pasteCells;
   function applyPatch(id, patch) {
     skipSyncOnce = true;
     App.store.updateSheet(id, patch);
@@ -883,39 +890,7 @@
         if (picked.length) importSelectedFiles(picked);
       });
     }
-    var view = $('view-sheets');
-    if (view) {
-      var dragDepth = 0;
-      function hasFiles(e) {
-        return !!(e.dataTransfer && e.dataTransfer.types &&
-          Array.prototype.indexOf.call(e.dataTransfer.types, 'Files') >= 0);
-      }
-      view.addEventListener('dragenter', function (e) {
-        if (!App.store || !hasFiles(e)) return;
-        e.preventDefault();
-        dragDepth++;
-        view.classList.add('drop-active');
-      });
-      view.addEventListener('dragover', function (e) {
-        if (!App.store || !hasFiles(e)) return;
-        e.preventDefault();
-        if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy';
-        view.classList.add('drop-active');
-      });
-      view.addEventListener('dragleave', function (e) {
-        if (!hasFiles(e)) return;
-        dragDepth = Math.max(0, dragDepth - 1);
-        if (dragDepth === 0) view.classList.remove('drop-active');
-      });
-      view.addEventListener('drop', function (e) {
-        if (!App.store || !hasFiles(e)) return;
-        e.preventDefault();
-        dragDepth = 0;
-        view.classList.remove('drop-active');
-        var dropped = e.dataTransfer && e.dataTransfer.files;
-        if (dropped && dropped.length) importSelectedFiles(dropped);
-      });
-    }
+    /* перетаскивание файлов и диапазонов в раздел «Таблицы» — в filedrop.js */
     if ($('sheet-add-row')) $('sheet-add-row').onclick = function () { resize('row', 1); };
     if ($('sheet-add-col')) $('sheet-add-col').onclick = function () { resize('col', 1); };
     if ($('sheet-del-row')) $('sheet-del-row').onclick = function () { resize('row', -1); };

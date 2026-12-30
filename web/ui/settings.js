@@ -326,6 +326,8 @@
   }
   App.autoBackupMaybe = autoBackupMaybe;
 
+  App.importVaultFile = importVault;
+
   function importVault(file) {
     App.confirm('Импорт хранилища?',
       'Текущее хранилище будет <b>заменено</b> файлом копии. Все несохранённые данные на этом устройстве потеряются.',

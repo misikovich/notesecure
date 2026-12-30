@@ -207,6 +207,11 @@
           <div id="note-md" class="markdown hidden"></div>
           <div id="note-meta" class="meta muted small"></div>
         </div>
+        <!-- подсказка при перетаскивании изображений в заметку -->
+        <div id="editor-drop" class="note-drop hidden" aria-hidden="true">
+          <svg class="btn-ico"><use href="#ico-image"/></svg>
+          <span>Отпустите, чтобы вставить изображение</span>
+        </div>
       </div>
     </section>
 
@@ -659,6 +664,7 @@
 <script src="i18n.js"></script>
 <script src="docxcrypt.js"></script>
 <script src="settings.js"></script>
+<script src="filedrop.js"></script>
 <script src="haptics.js"></script>
 <script src="m3.js"></script>
 </body>
