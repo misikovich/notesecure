@@ -1,6 +1,6 @@
 # Changelog
 
-## 2.14.0
+## 2.13.1
 
 - **Drop files into any section.** Image files dropped from Explorer (or
   another window) into NoteClean now work everywhere, not only over an open
@@ -15,7 +15,8 @@
     cell range dragged from Excel is pasted into the grid under the cursor
     (like Ctrl+V, with undo); an image creates a note with the photo.
   - **Settings:** `vault.nce` opens the same restore confirmation as the
-    import button, `.ncdata` / `.json` imports data, an image creates a note.
+    import button, `.ncdata` / `.json` imports data (an encrypted `.ncdata`
+    asks for its password), an image creates a note.
   - **Web, chains, sync:** a dropped image creates a note with the photo and
     opens it in Notes.
   Each section highlights and shows a drop hint while files are dragged over
@@ -27,10 +28,22 @@
 - **Bad or unknown files never change the vault.** A dropped image is decoded
   before the new note is created; the file type is recognized by extension
   when the OS sends an empty MIME type (Explorer often does).
+- **`.ncdata` files are encrypted.** Exporting data now asks for a password
+  (entered twice, checked for strength like the profile password) and writes
+  an encrypted envelope (v2): the JSON payload from `Store.exportData` is
+  sealed with AES-256-GCM under a key derived from that password by the same
+  KDF as the vault (Argon2id, PBKDF2-SHA512 fallback), with a random salt and
+  IV on every export. The payload format itself (`Store.exportData` /
+  `Store.importData`) is unchanged, so an encrypted file imports back with the
+  same additive merge and id remapping. Importing an encrypted `.ncdata` asks
+  for its password (wrong password shows "Неверный пароль файла" and asks
+  again, up to 10 tries; Cancel leaves the vault untouched). Old unencrypted
+  `.ncdata` (v1) files still import without a password. The settings panel
+  text, RU / EN strings and the `.ncdata` import hint are updated.
 - All new strings are translated (RU / EN).
-- Version 2.14.0: `App.VERSION`, `package.json` / `package-lock.json`,
-  `desktop/Cargo.toml` / `Cargo.lock`, `desktop/assets/app.rc` (2,14,0,0),
-  Android `versionCode 36` / `versionName "2.14.0"`.
+- Version 2.13.1: `App.VERSION`, `package.json` / `package-lock.json`,
+  `desktop/Cargo.toml` / `Cargo.lock`, `desktop/assets/app.rc` (2,13,1,0),
+  Android `versionCode 37` / `versionName "2.13.1"`.
 
 ## 2.13.0
 

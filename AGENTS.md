@@ -103,7 +103,7 @@ dialogue journals; they are requirements, not suggestions.
 - **Version discipline.** The next version follows the upstream GitHub
   repository (`misikovich/notesecure`): check its latest release, tag,
   `package.json` and `android/app/build.gradle` first. The current release is
-  2.14.0 (`versionCode` 36), so the next minor is 2.15.0 (`versionCode` 37).
+  2.13.1 (`versionCode` 37), so the next minor is 2.14.0 (`versionCode` 38).
   Bump together: `VERSION` in
   `web/ui/app.js`, `package.json` + lock, `desktop/Cargo.toml` + lock,
   `desktop/assets/app.rc`, Android `versionCode` / `versionName`, and
@@ -154,7 +154,8 @@ and Android that works without a server and does not lose data.
   sheets, `.xlsx` import and export (formulas, number formats, styles, borders,
   merged cells), `.xls` and CSV import, pasting ranges from Excel.
 - Data exchange: `vault.nce` backup/export/import, `.ncdata` selective
-  export/import of sections or individual records (additive), auto backup
+  export/import of sections or individual records (additive, encrypted with a
+  file password; old plain v1 still imports), auto backup
   (day / week / month), readable exports TXT / MD / HTML / DOCX
   (password-protected DOCX).
 - Sync: BLE pairing with SAS, trusted devices, conflict forks without data
@@ -184,7 +185,7 @@ and Android that works without a server and does not lose data.
   the owner uploads it.
 - Android 2.0.0 and 2.1.0 were signed with the debug key; users on them need
   export → uninstall → install 2.3.0+ → restore. 2.3.0 restored the original
-  certificate (`87772d32…3d7d`); 2.14.0 keeps it (`versionCode` 36).
+  certificate (`87772d32…3d7d`); 2.13.1 keeps it (`versionCode` 37).
 
 **Definition of done for a task**
 - Behaviour implemented in the shared `web/` layer where possible, both
@@ -356,7 +357,11 @@ signing caveats in the notes.
   sync protocol (`web/core/sync.js`) must stay compatible with 1.2.x. Chains
   are a normal record type again since 2.3.0 (restored from our 1.3.1):
   `Store.prototype.migrateChains` was removed, old chain records open as
-  chains. `.ncdata` export/import lives in `Store.exportData` / `importData`.
+  chains. `.ncdata` export/import lives in `Store.exportData` / `importData`
+  (the payload format v1 is unchanged); the file envelope is encrypted in
+  `web/core/crypto.js` (`sealDataxfer` / `openDataxfer`, v2), and the password
+  prompts live in `web/ui/dataxfer.js`. Old plain `.ncdata` v1 files still
+  import without a password.
 - **Hosts stay thin.** Logic belongs in `web/`. A new host capability needs
   three pieces: a `bridge.js` method, `desktop/host/host.js` with an IPC
   command in `desktop/src/main.rs`, and a `@JavascriptInterface` in

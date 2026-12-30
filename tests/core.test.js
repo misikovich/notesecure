@@ -108,6 +108,53 @@ test('crypto: SAS-код детерминирован и 8 символов', as
   assert.match(s1, /^[A-Z2-7]{4}-[A-Z2-7]{4}$/);
 });
 
+test('crypto: шифрованный .ncdata — roundtrip, неверный пароль, подмена, старый v1', async () => {
+  const payload = {
+    app: 'NoteClean', kind: 'dataxfer', v: 1,
+    notes: [{ title: 'Секретная заметка', body: 'пароль от сейфа 1234' }]
+  };
+  const env = await NC.crypto.sealDataxfer(payload, 'файл-пароль-1', FAST_KDF);
+  assert.equal(env.app, 'NoteClean');
+  assert.equal(env.kind, 'dataxfer');
+  assert.equal(env.v, 2);
+  assert.equal(env.enc, 'A256GCM');
+  assert.equal(env.kdf.alg, 'pbkdf2-sha512');
+  assert.equal(NC.crypto.isEncDataxfer(env), true);
+  /* в открытом виде в конверте нет ни заголовка заметки, ни тела */
+  const raw = JSON.stringify(env);
+  assert.equal(raw.includes('Секретная'), false);
+  assert.equal(raw.includes('1234'), false);
+  assert.equal(NC.crypto.isEncDataxfer(payload), false);
+  /* верный пароль */
+  const opened = await NC.crypto.openDataxfer(env, 'файл-пароль-1');
+  assert.deepEqual(opened, payload);
+  /* неверный пароль */
+  await assert.rejects(
+    () => NC.crypto.openDataxfer(env, 'другой-пароль'),
+    (e) => e.code === 'BAD_PASSWORD'
+  );
+  /* подмена шифротекста/IV/заголовка KDF ломает расшифровку */
+  const ct = NC.util.b64decode(env.ct);
+  ct[0] ^= 1;
+  await assert.rejects(
+    () => NC.crypto.openDataxfer({ ...env, ct: NC.util.b64encode(ct) }, 'файл-пароль-1'),
+    (e) => e.code === 'BAD_PASSWORD'
+  );
+  await assert.rejects(
+    () => NC.crypto.openDataxfer({ ...env, kdf: { ...env.kdf, salt: NC.util.b64encode(NC.util.randomBytes(16)) } }, 'файл-пароль-1'),
+    (e) => e.code === 'BAD_PASSWORD'
+  );
+  /* повреждённый конверт и пустой пароль */
+  await assert.rejects(() => NC.crypto.openDataxfer({ ...env, iv: 'AA==' }, 'файл-пароль-1'), (e) => e.code === 'CORRUPT');
+  await assert.rejects(() => NC.crypto.openDataxfer({ ...env, kdf: null }, 'файл-пароль-1'), (e) => e.code === 'CORRUPT');
+  await assert.rejects(() => NC.crypto.openDataxfer(env, ''), (e) => e.code === 'BAD_PASSWORD');
+  await assert.rejects(() => NC.crypto.sealDataxfer(payload, '', FAST_KDF), (e) => e.code === 'BAD_PASSWORD');
+  /* два экспорта одного payload дают разный шифротекст (случайные соль и IV) */
+  const env2 = await NC.crypto.sealDataxfer(payload, 'файл-пароль-1', FAST_KDF);
+  assert.notEqual(env2.ct, env.ct);
+  assert.notEqual(env2.kdf.salt, env.kdf.salt);
+});
+
 /* ============ хранилище ============ */
 
 test('vault: roundtrip сохранения, удаления и статистика', async () => {
