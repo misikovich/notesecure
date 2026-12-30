@@ -19,7 +19,7 @@
   var PROFILES_FILE = 'profiles.json';
 
   var App = global.App = {
-    VERSION: '2.13.0',    /* версия приложения — меняется с каждым апдейтом */
+    VERSION: '2.14.0',    /* версия приложения — меняется с каждым апдейтом */
     vault: null,
     store: null,
     ident: null,
@@ -1995,6 +1995,23 @@
     /* активность сбрасывает автоблокировку */
     ['pointerdown', 'keydown', 'wheel'].forEach(function (ev) {
       document.addEventListener(ev, function () { App.resetLock(); }, { passive: true });
+    });
+
+    /* файл, брошенный мимо зоны приёма (редактор заметки, таблицы), не
+     * должен уводить WebView на file://…: свои зоны сами вызывают
+     * preventDefault на dragover/drop, остальное гасим здесь */
+    function droppedFiles(e) {
+      var dt = e.dataTransfer;
+      return !!(dt && dt.types && Array.prototype.indexOf.call(dt.types, 'Files') >= 0);
+    }
+    document.addEventListener('dragover', function (e) {
+      if (!droppedFiles(e) || e.defaultPrevented) return;
+      e.preventDefault();
+      if (e.dataTransfer) e.dataTransfer.dropEffect = 'none';
+    });
+    document.addEventListener('drop', function (e) {
+      if (!droppedFiles(e) || e.defaultPrevented) return;
+      e.preventDefault();
     });
 
     /* сохранение перед уходом */

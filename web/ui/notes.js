@@ -710,8 +710,37 @@
     $('note-img-file').click();
   }
 
-  function insertImageFile(file) {
-    if (!state.openId || !App.store) return;
+  /* mime по расширению: при перетаскивании файла из Проводника он может
+   * прийти с пустым type, а вложению нужен правильный mime */
+  function imageMimeFromName(name) {
+    var m = /\.([A-Za-z0-9]+)\s*$/.exec(String(name || ''));
+    if (!m) return '';
+    switch (m[1].toLowerCase()) {
+      case 'png': return 'image/png';
+      case 'jpg': case 'jpeg': case 'jfif': return 'image/jpeg';
+      case 'gif': return 'image/gif';
+      case 'webp': return 'image/webp';
+      case 'bmp': return 'image/bmp';
+      case 'avif': return 'image/avif';
+      case 'svg': return 'image/svg+xml';
+      default: return '';
+    }
+  }
+  function isImageFile(f) {
+    if (!f) return false;
+    var t = String(f.type || '');
+    if (/^image\//i.test(t)) return true;
+    /* неизвестный тип (пустой или octet-stream) — смотрим расширение */
+    if (t && t !== 'application/octet-stream') return false;
+    return !!imageMimeFromName(f.name);
+  }
+
+  /* at — позиция вставки в теле (drop в точку, число); без неё — каретка /
+   * выделение textarea. done(ok) — для последовательной вставки нескольких
+   * файлов, брошенных за один раз. */
+  function insertImageFile(file, at, done) {
+    function finish(ok) { if (done) done(ok); }
+    if (!state.openId || !App.store) { finish(false); return; }
     var reader = new FileReader();
     reader.onload = function () {
       var dataUrl = reader.result;
@@ -720,7 +749,7 @@
         /* короткий id (6 символов base36): токен в теле `![](nc-att:ID)`
          * занимает ~140 px — ровно под компактный чип-превью, без пустоты */
         var attId = 'i' + Math.floor(Math.random() * 2176782336).toString(36);
-        var finalMime = file.type || 'image/jpeg';
+        var finalMime = /^image\//i.test(file.type || '') ? file.type : (imageMimeFromName(file.name) || 'image/jpeg');
         var finalData = dataUrl.slice(dataUrl.indexOf(',') + 1);
         /* Сначала фиксируем несохранённый набор (таймер автосохранения):
          * иначе его commit пройдёт по старому телу и вычистит только что
@@ -732,14 +761,20 @@
           commit(true);
         }
         var n = App.store.getNote(state.openId);
-        if (!n) return;
+        if (!n) { finish(false); return; }
         while ((n.att || {})[attId]) attId = 'i' + Math.floor(Math.random() * 2176782336).toString(36);
         /* 1) плейсхолдер в тело редактора — короткий `![](nc-att:ID)`;
          * имя файла, mime и данные уже лежат в att[ID] */
         var md = '![](nc-att:' + attId + ')';
         var ta = $('note-body');
-        var st = typeof ta.selectionStart === 'number' ? ta.selectionStart : ta.value.length;
-        var en = typeof ta.selectionEnd === 'number' ? ta.selectionEnd : st;
+        var curLen = ta.value.length;
+        var st, en;
+        if (typeof at === 'number' && isFinite(at)) {
+          st = en = Math.max(0, Math.min(Math.floor(at), curLen));
+        } else {
+          st = typeof ta.selectionStart === 'number' ? ta.selectionStart : curLen;
+          en = typeof ta.selectionEnd === 'number' ? ta.selectionEnd : st;
+        }
         var before = ta.value.slice(0, st), after = ta.value.slice(en);
         var pre = before && !/[\n\s]$/.test(before) ? '\n' : '';
         var post = after && !/^[\n\s]/.test(after) ? '\n' : '';
@@ -750,7 +785,7 @@
         var att = {};
         var oldAtt = n.att || {};
         Object.keys(oldAtt).forEach(function (k) { att[k] = oldAtt[k]; });
-        att[attId] = { n: file.name, m: finalMime, d: finalData };
+        att[attId] = { n: file.name || 'image', m: finalMime, d: finalData };
         ta.value = newBody;
         try { ta.selectionStart = ta.selectionEnd = caret; } catch (e) { /* ignore */ }
         state.saveId = null;
@@ -758,14 +793,33 @@
         App.save();
         updateChars(newBody);
         renderList();
-        App.logAction('Вставлено изображение: ' + file.name);
+        App.logAction('Вставлено изображение: ' + (file.name || 'image'));
         renderEditor();
+        finish(true);
       };
-      img.onerror = function () { App.toast('Не удалось прочитать изображение', 'err'); };
+      img.onerror = function () { App.toast('Не удалось прочитать изображение', 'err'); finish(false); };
       img.src = dataUrl;
     };
-    reader.onerror = function () { App.toast('Не удалось прочитать файл', 'err'); };
+    reader.onerror = function () { App.toast('Не удалось прочитать файл', 'err'); finish(false); };
     reader.readAsDataURL(file);
+  }
+
+  /* несколько файлов за один drop: вставляем по очереди, чтобы порядок в
+   * заметке совпадал с порядком файлов; не-картинки пропускаем с тостом */
+  function insertImageFiles(files, at) {
+    var imgs = [], skipped = 0;
+    for (var i = 0; i < files.length; i++) {
+      if (isImageFile(files[i])) imgs.push(files[i]); else skipped++;
+    }
+    if (skipped) App.toast('Сюда можно перетащить только изображения');
+    if (!imgs.length) return;
+    var idx = 0;
+    function next() {
+      if (idx >= imgs.length) return;
+      var f = imgs[idx++];
+      insertImageFile(f, idx === 1 ? at : null, next);
+    }
+    next();
   }
 
   /* ============ фото в редакторе: чипы вместо сырой разметки ============
@@ -919,6 +973,7 @@
           var im = document.createElement('img');
           im.className = 'nb-chip-img';
           im.alt = '';
+          im.draggable = false;
           im.src = 'data:' + tok.mime + ';base64,' + tok.d;
           pill.appendChild(im);
         }
@@ -940,6 +995,9 @@
         }
         (function (tk) {
           pill.addEventListener('mousedown', function (e) { e.preventDefault(); });
+          /* чип — не источник перетаскивания: иначе картинка «уезжает»
+           * из заметки вместе с токеном (баг из видео) */
+          pill.addEventListener('dragstart', function (e) { e.preventDefault(); });
           pill.addEventListener('click', function (e) {
             e.preventDefault();
             e.stopPropagation();
@@ -1188,6 +1246,76 @@
     });
   }
   App.importNoteFiles = importSelectedFiles;
+  App.insertImageFiles = insertImageFiles;
+  App.isImageFile = isImageFile;
+
+  /* ============ новая заметка из перетащенных изображений ============ */
+  /* Изображение, брошенное не в открытую заметку (в список заметок или в
+   * любой другой раздел), не теряется: создаём новую заметку с ним. Файл
+   * читается и проверяется как картинка до создания записи — битый файл
+   * хранилище не меняет. Возвращает Promise<заметка|null>. */
+  function readImageForNote(file) {
+    return new Promise(function (resolve) {
+      var reader = new FileReader();
+      reader.onload = function () {
+        var dataUrl = String(reader.result || '');
+        var img = new Image();
+        img.onload = function () {
+          var mime = /^image\//i.test(file.type || '') ? file.type : (imageMimeFromName(file.name) || 'image/jpeg');
+          resolve({ n: file.name || 'image', m: mime, d: dataUrl.slice(dataUrl.indexOf(',') + 1) });
+        };
+        img.onerror = function () { App.toast('Не удалось прочитать изображение', 'err'); resolve(null); };
+        img.src = dataUrl;
+      };
+      reader.onerror = function () { App.toast('Не удалось прочитать файл', 'err'); resolve(null); };
+      reader.readAsDataURL(file);
+    });
+  }
+
+  function noteTitleFromFile(name) {
+    return String(name || '').replace(/\.[^.]+$/, '').replace(/[\r\n]+/g, ' ').trim().slice(0, 120);
+  }
+
+  function createNoteWithImages(files) {
+    var list = Array.prototype.slice.call(files || []);
+    var idx = 0, att = {}, tokens = [], first = null;
+    function next() {
+      if (idx >= list.length) return Promise.resolve(null);
+      var f = list[idx++];
+      return readImageForNote(f).then(function (a) {
+        if (a) {
+          var attId = 'i' + Math.floor(Math.random() * 2176782336).toString(36);
+          while (att[attId]) attId = 'i' + Math.floor(Math.random() * 2176782336).toString(36);
+          att[attId] = a;
+          tokens.push('![](nc-att:' + attId + ')');
+          if (!first) first = a;
+        }
+        return next();
+      });
+    }
+    return next().then(function () {
+      if (!App.store || !tokens.length) return null;
+      /* несохранённые правки открытой заметки — в хранилище до смены openId */
+      if (state.openId) {
+        if (state.saveTimer) { clearTimeout(state.saveTimer); state.saveTimer = null; }
+        commit(true);
+      }
+      var n = App.store.createNote({
+        title: noteTitleFromFile(first.n),
+        body: tokens.join('\n'),
+        folder: activeFolder()
+      });
+      App.store.updateNote(n.id, { att: att });
+      App.save(true);
+      state.openId = n.id;
+      if (App.navigate && App.view !== 'notes') App.navigate('notes');
+      document.body.classList.add('editing');
+      renderFolders(); renderList(); renderEditor();
+      App.logAction('Создана заметка с изображением: ' + first.n);
+      return App.store.getNote(n.id) || n;
+    });
+  }
+  App.createNoteWithImages = createNoteWithImages;
 
   /* ============ перемещение карточек заметок (drag & drop) ============
    * Android (сетка) и Windows (список): долгое нажатие пальцем (≈420 мс)
