@@ -69,22 +69,22 @@ Your notes live in a `data` folder next to the exe, so moving that folder
 moves your notes.
 
 **Android 8 or newer:** download the `.apk` and open it. Allow installs from
-your browser if Android asks. 2.14.0 installs in place over 2.13.0, 2.12.0
+your browser if Android asks. 2.13.1 installs in place over 2.13.0, 2.12.0
 and all earlier key-compatible builds (2.11.0, 2.10.0, 2.9.1, 2.9.0, 2.8.0,
 2.7.0, 2.6.0, 2.5.0, 2.4.0, 2.3.0, 2.2.0 and 1.3.1; same signing key;
-`versionCode` 36).
+`versionCode` 37).
 
 > **Coming from 2.0.0 or 2.1.0 on Android?** Those two builds were signed with
-> a debug key, so 2.14.0 can't install over them. Export a `vault.nce` backup
-> first, uninstall the old app, install 2.14.0 and use "Restore from backup".
+> a debug key, so 2.13.1 can't install over them. Export a `vault.nce` backup
+> first, uninstall the old app, install 2.13.1 and use "Restore from backup".
 > Uninstalling deletes the app's local data.
 >
 > **Coming from 1.0–1.3.1?** The signing key is the original one again, so
-> 2.14.0 installs over 1.3.1 as a regular update. (If a very old 1.x build
+> 2.13.1 installs over 1.3.1 as a regular update. (If a very old 1.x build
 > refuses, export `vault.nce` in Settings → Backup and restore it after a
 > clean install.)
 
-## New in 2.14.0
+## New in 2.13.1
 
 - **Drop files into any section.** Drag images from Explorer (or another
   window) onto an open note to insert them where you drop them as inline photo
@@ -94,6 +94,11 @@ and all earlier key-compatible builds (2.11.0, 2.10.0, 2.9.1, 2.9.0, 2.8.0,
   into the grid), and `vault.nce` / `.ncdata` on Settings. Each section shows
   a drop hint, unsupported files get a clear toast, and a dropped file never
   opens in the window; a photo chip can no longer be dragged out by accident.
+- **Encrypted `.ncdata` exports.** Exporting data asks for a password and
+  writes an AES-256-GCM encrypted file (same KDF as the vault: Argon2id with
+  PBKDF2-SHA512 fallback). Importing it asks for the password; a wrong
+  password asks again without touching the vault, and Cancel stops the
+  import. Old unencrypted `.ncdata` files still import without a password.
 
 ## New in 2.13.0
 

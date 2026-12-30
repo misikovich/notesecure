@@ -513,18 +513,22 @@ test('ncdata reports success only after the native write succeeds', async ({ pag
     const messages = [];
     App.toast = (text, kind) => messages.push(kind);
     NC.bridge.platform = 'win';
+    const pw = 'test-password-1';
     let finish;
-    window.ncWin = { saveExport: () => new Promise(resolve => { finish = resolve; }) };
-    const pending = App.exportDataSelected();
+    let started;
+    const startedP = new Promise(resolve => { started = resolve; });
+    window.ncWin = { saveExport: () => new Promise(resolve => { finish = resolve; started(); }) };
+    const pending = App.exportDataSelected(pw);
+    await startedP;
     const before = messages.slice();
     finish(true);
     await pending;
     window.ncWin.saveExport = () => Promise.reject(new Error('disk full'));
-    await App.exportDataSelected();
+    await App.exportDataSelected(pw);
     const failed = document.querySelector('#dx-msg').textContent;
     NC.bridge.platform = 'android';
     window.ncAndroid = { saveExport: () => false };
-    await App.exportDataSelected();
+    await App.exportDataSelected(pw);
     return { before, messages, failed };
   });
   expect(result.before).toEqual([]);
@@ -538,7 +542,7 @@ test('ncdata round-trips files over 64 MiB without a size limit', async ({ page 
     // Keep the real JSON and FileReader path, bypass the dev localStorage quota.
     App.save = async () => {};
     App.logAction = () => {};
-    const n = App.store.createNote({ title: 'Large' });
+    const n = App.store.createNote({ title: 'Large-секрет' });
     const size = 65 * 1024 * 1024;
     App.store.updateNote(n.id, { att: { pic: { d: 'A'.repeat(size) } } });
     let file, writes = 0;
@@ -547,22 +551,32 @@ test('ncdata round-trips files over 64 MiB without a size limit', async ({ page 
       file = new File([bytes], name);
       return 'exports';
     };
-    await App.exportDataSelected();
-    const imported = await App.importDataFile(file);
+    const pw = 'test-password-1';
+    await App.exportDataSelected(pw);
+    const raw = await file.text();
+    const encrypted = JSON.parse(raw);
+    const imported = await App.importDataFile(file, pw);
     const copy = App.store.listNotes().find(note => note.id !== n.id);
     const length = copy ? copy.att.pic.d.length : -1;
     // Кириллица: 33M символов = 66 МБ в UTF-8 (прежний предел 64 МБ по байтам).
     App.store.exportData = () => ({ app: 'NoteClean', kind: 'dataxfer', v: 1, notes: [{ title: 'Длинный', body: 'я'.repeat(33 * 1024 * 1024) }] });
-    await App.exportDataSelected();
-    const cyrImport = await App.importDataFile(file);
+    await App.exportDataSelected(pw);
+    const cyrImport = await App.importDataFile(file, pw);
     const cyr = App.store.listNotes().find(note => note.title === 'Длинный');
-    return { writes, imported: imported.notes, length, cyrImport: cyrImport.notes, cyrLen: cyr ? cyr.body.length : -1 };
+    return {
+      writes, imported: imported.notes, length, cyrImport: cyrImport.notes,
+      cyrLen: cyr ? cyr.body.length : -1,
+      encVersion: encrypted.v, encAlg: encrypted.enc, plain: raw.includes('секрет') || raw.includes('Large-')
+    };
   });
   expect(result.writes).toBe(2);
   expect(result.imported).toBe(1);
   expect(result.length).toBe(65 * 1024 * 1024);
   expect(result.cyrImport).toBe(1);
   expect(result.cyrLen).toBe(33 * 1024 * 1024);
+  expect(result.encVersion).toBe(2);
+  expect(result.encAlg).toBe('A256GCM');
+  expect(result.plain).toBe(false);
 });
 
 test('ncdata picker exports only the ticked notes, tables, chains and webs', async ({ page }) => {
@@ -598,14 +612,93 @@ test('ncdata picker exports only the ticked notes, tables, chains and webs', asy
   await modal.locator(`.dx-pick-row input[data-kind="webs"][data-id="${ids.w}"]`).check();
   await expect(modal.locator('.dx-pick-total')).toHaveText('Выбрано: 4 из 9');
   await modal.locator('.actions button.primary').click();
+  // Поверх окна выбора открывается окно пароля файла
+  const pwModal = page.locator('#modals .modal-back:not(.closing) .modal:not(.modal-wide)');
+  await expect(pwModal.locator('h3')).toHaveText('Шифрование файла .ncdata');
+  // Слишком короткий пароль / несовпадение — окно не закрывается
+  await pwModal.locator('#dx-exp-pw').fill('short');
+  await pwModal.locator('#dx-exp-pw2').fill('short');
+  await pwModal.locator('.actions button.primary').click();
+  await expect(pwModal.locator('#dx-exp-err')).toContainText('минимум 8 символов');
+  await pwModal.locator('#dx-exp-pw').fill('test-password-1');
+  await pwModal.locator('#dx-exp-pw2').fill('test-password-2');
+  await pwModal.locator('.actions button.primary').click();
+  await expect(pwModal.locator('#dx-exp-err')).toContainText('не совпадают');
+  await pwModal.locator('#dx-exp-pw2').fill('test-password-1');
+  await pwModal.locator('.actions button.primary').click();
+  await expect(page.locator('#modals .modal-back:not(.closing)')).toHaveCount(0);
   await expect(modal).toBeHidden();
-  const exp = await page.evaluate(() => window.__exp);
+  const res = await page.evaluate(async () => {
+    const env = window.__exp;
+    const raw = JSON.stringify(env);
+    return {
+      v: env.v, enc: env.enc, kdf: env.kdf && env.kdf.alg,
+      plain: raw.includes('Первая') || raw.includes('Нужный лист'),
+      exp: await NC.crypto.openDataxfer(env, 'test-password-1')
+    };
+  });
+  expect(res.v).toBe(2);
+  expect(res.enc).toBe('A256GCM');
+  expect(res.plain).toBe(false);
+  const exp = res.exp;
   expect(exp.notes.map((x) => x.title)).toEqual(['Первая']);
   expect(exp.sheets.map((x) => x.title)).toEqual(['Нужный лист']);
   expect(exp.chains.map((x) => x.title)).toEqual(['Нужная цепочка']);
   expect(exp.webs.map((x) => x.name)).toEqual(['Нужная паутина']);
   expect(exp.nodes.map((x) => x.label).sort()).toEqual(['A', 'B']);
   expect(exp.edges).toHaveLength(1);
+});
+
+test('ncdata import: encrypted file asks for password, wrong password keeps vault, old plain v1 still imports', async ({ page }) => {
+  await openVault(page);
+  const env = await page.evaluate(async () => {
+    App.save = async () => {};
+    const s = App.store;
+    const n = s.createNote({ title: 'Секрет', body: 'зашифрованное тело' });
+    const data = s.exportData({ notes: true, sheets: true, chains: true, webs: true });
+    data.appVersion = App.VERSION;
+    data.profile = 'Тест';
+    return NC.crypto.sealDataxfer(data, 'test-password-1', { alg: 'pbkdf2-sha512', it: 1000, dkLen: 32 });
+  });
+  const raw = JSON.stringify(env);
+  expect(raw).not.toContain('Секрет');
+  expect(raw).not.toContain('зашифрованное тело');
+  const bytes = Array.from(Buffer.from(raw, 'utf8'));
+  const titles = () => page.evaluate(() => App.store.listNotes().map((n) => n.title));
+  const live = page.locator('#modals .modal-back:not(.closing) .modal');
+  const before = (await titles()).length;
+
+  // Отмена в окне пароля: импорт отменён, vault не меняется
+  let p = page.evaluate(([b]) => App.importDataFile(new File([new Uint8Array(b)], 'records.ncdata')), [bytes]);
+  await expect(live.locator('h3')).toHaveText('Пароль файла .ncdata');
+  await live.locator('.actions button', { hasText: 'Отмена' }).click();
+  expect(await p).toBe(null);
+  await expect(page.locator('#dx-msg')).toHaveText('Импорт отменён.');
+  expect((await titles()).length).toBe(before);
+
+  // Неверный пароль → повторный запрос с ошибкой, vault не меняется
+  p = page.evaluate(([b]) => App.importDataFile(new File([new Uint8Array(b)], 'records.ncdata')), [bytes]);
+  await expect(live.locator('h3')).toHaveText('Пароль файла .ncdata');
+  await live.locator('#dx-imp-pw').fill('wrong-password');
+  await live.locator('.actions button.primary').click();
+  await expect(live.locator('#dx-imp-err')).toHaveText('Неверный пароль файла. Попробуйте ещё раз.');
+  expect((await titles()).length).toBe(before);
+  // Верный пароль (Enter) → расшифровка и импорт
+  await live.locator('#dx-imp-pw').fill('test-password-1');
+  await live.locator('#dx-imp-pw').press('Enter');
+  const res = await p;
+  expect(res.notes).toBe(1);
+  const list = await titles();
+  expect(list.length).toBe(before + 1);
+  expect(list).toContain('Секрет');
+  await expect(page.locator('#modals .modal-back:not(.closing)')).toHaveCount(0);
+
+  // Старый открытый .ncdata (v1) по-прежнему импортируется без пароля
+  const legacy = JSON.stringify({ app: 'NoteClean', kind: 'dataxfer', v: 1, notes: [{ title: 'Старый файл', body: 'открытый' }] });
+  const legacyRes = await page.evaluate(([s]) => App.importDataFile(new File([new TextEncoder().encode(s)], 'old.ncdata')), [legacy]);
+  expect(legacyRes.notes).toBe(1);
+  await expect(live).toHaveCount(0);
+  expect(await titles()).toContain('Старый файл');
 });
 
 test('readable export picker exports only the ticked notes, tables, chains and webs', async ({ page }) => {

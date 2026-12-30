@@ -1,9 +1,15 @@
 /* NoteClean UI — dataxfer.js: экспорт и импорт выбранных данных
  *
- * Настройки → «Экспорт и импорт данных»: в файл .ncdata (обычный JSON,
- * UTF-8) можно выгрузить как всё сразу, так и отдельные заметки (включая
- * архив), таблицы, цепочки и паутины (список паутин, узлы, связи). Формат
- * и проверка — в Store.exportData / Store.importData (web/core/store.js).
+ * Настройки → «Экспорт и импорт данных»: в файл .ncdata можно выгрузить как
+ * всё сразу, так и отдельные заметки (включая архив), таблицы, цепочки и
+ * паутины (список паутин, узлы, связи). Формат и проверка — в
+ * Store.exportData / Store.importData (web/core/store.js).
+ *
+ * Файл .ncdata шифруется паролем, который задаётся при экспорте:
+ * NC.crypto.sealDataxfer заворачивает JSON-полезную нагрузку в конверт v2
+ * (KDF как у хранилища → AES-256-GCM). При импорте конверт расшифровывается
+ * с запросом пароля (до 10 попыток); старые незашифрованные файлы v1
+ * импортируются как раньше, без пароля.
  *
  * Файл сохраняется тем же путём, что и остальные экспорты: на Windows —
  * напрямую в data/exports (App.downloadExport → Rust saveExport, без
@@ -82,15 +88,88 @@
       ', паутины=' + c.webs + ', узлы=' + c.nodes + ', связи=' + c.edges;
   }
 
+  /* Окно пароля для шифрования нового файла .ncdata: два поля и проверка
+   * сложности, как у пароля профиля. → Promise<string|null>. */
+  function askExportPassword() {
+    return new Promise(function (resolve) {
+      var settled = false;
+      function done(v) { if (settled) return; settled = true; resolve(v); }
+      var body = document.createElement('div');
+      var why = document.createElement('p');
+      why.className = 'muted small';
+      why.textContent = 'Файл .ncdata будет зашифрован. Введите пароль и повторите его — без пароля импортировать файл не получится.';
+      body.appendChild(why);
+      function field(id, labelText) {
+        var label = document.createElement('label');
+        label.appendChild(document.createTextNode(labelText + ' '));
+        var inp = document.createElement('input');
+        inp.type = 'password';
+        inp.id = id;
+        inp.setAttribute('autocomplete', 'new-password');
+        inp.setAttribute('spellcheck', 'false');
+        inp.setAttribute('autocapitalize', 'off');
+        inp.setAttribute('autocorrect', 'off');
+        label.appendChild(inp);
+        body.appendChild(label);
+        return inp;
+      }
+      var p1 = field('dx-exp-pw', 'Пароль');
+      var p2 = field('dx-exp-pw2', 'Повторите пароль');
+      var err = document.createElement('div');
+      err.className = 'err hidden';
+      err.id = 'dx-exp-err';
+      err.setAttribute('role', 'alert');
+      body.appendChild(err);
+      function showErr(msg) {
+        err.textContent = msg;
+        err.classList.remove('hidden');
+        return false;
+      }
+      function submit() {
+        var a = p1.value, b = p2.value;
+        if (a.length < 8) return showErr('Пароль должен содержать минимум 8 символов.');
+        var chk = U.pwStrength(a);
+        if (!chk.ok) return showErr(chk.reason || 'Слишком простой пароль — придумайте другой.');
+        if (a !== b) return showErr('Пароли не совпадают.');
+        done(a);
+        return true;
+      }
+      var m = App.modal({
+        title: 'Шифрование файла .ncdata',
+        body: body,
+        onClose: function () { done(null); },
+        actions: [
+          { label: 'Отмена' },
+          { label: 'Экспортировать', primary: true, onClick: submit }
+        ]
+      });
+      [p1, p2].forEach(function (inp) {
+        inp.addEventListener('input', function () { err.classList.add('hidden'); });
+        inp.addEventListener('keydown', function (e) {
+          if (e.key !== 'Enter') return;
+          e.preventDefault();
+          if (submit() !== false) m.close();
+        });
+      });
+      setTimeout(function () { try { p1.focus(); } catch (e) { /* ignore */ } }, 50);
+    });
+  }
+
   /* Общий экспорт для выбора из окна и для App.exportDataSelected().
    * sel — {notes, sheets, chains, webs}, где значение true (весь раздел)
-   * или массив id. msgEl — необязательное поле ошибки в открытом окне. */
-  async function exportSelection(sel, msgEl) {
+   * или массив id. msgEl — необязательное поле ошибки в открытом окне.
+   * password — пароль шифрования файла (обязателен). */
+  async function exportSelection(sel, msgEl, password) {
     var store = App.store;
     if (!store) return false;
     if (!hasAny(sel)) {
       setMsg('Отметьте хотя бы один раздел для экспорта.');
       App.toast('Нечего экспортировать', 'err');
+      return false;
+    }
+    if (typeof password !== 'string' || !password) {
+      setMsg('Введите пароль файла.');
+      App.toast('Введите пароль файла.', 'err');
       return false;
     }
     if (busy) return false;
@@ -107,9 +186,10 @@
       }
       data.appVersion = App.VERSION || '';
       data.profile = App.profileName ? App.profileName() : '';
+      var env = await NC.crypto.sealDataxfer(data, password);
+      if (App.store !== store) return false;
       var name = 'NoteClean-data-' + stamp() + '.ncdata';
-      var json = JSON.stringify(data);
-      var bytes = U.utf8(json);
+      var bytes = U.utf8(JSON.stringify(env));
       var where = await App.downloadExport(name, bytes, 'application/json;charset=utf-8');
       if (App.store !== store) return false;
       var place = where === 'android' ? 'в папку Download/NoteClean.' : 'в папку data/exports.';
@@ -129,9 +209,34 @@
     }
   }
 
-  /* Прямой экспорт всего (для старого API и e2e-проверок). */
-  function exportSelected() {
-    return exportSelection(selected(), null);
+  /* Экспорт из окна выбора: сначала пароль, затем шифрование и сохранение.
+   * Отмена окна пароля оставляет окно выбора открытым. */
+  function exportWithPrompt(sel, msgEl) {
+    if (!hasAny(sel)) {
+      setMsg('Отметьте хотя бы один раздел для экспорта.');
+      App.toast('Нечего экспортировать', 'err');
+      return Promise.resolve(false);
+    }
+    return askExportPassword().then(function (pw) {
+      if (!pw) return false;
+      return exportSelection(sel, msgEl, pw);
+    });
+  }
+
+  /* Прямой экспорт всего (для старого API и e2e-проверок). С паролем —
+   * шифрует сразу; без пароля — спрашивает его в окне, как кнопка. */
+  function exportSelected(password) {
+    var sel = selected();
+    if (typeof password === 'string' && password) return exportSelection(sel, null, password);
+    if (!hasAny(sel)) {
+      setMsg('Отметьте хотя бы один раздел для экспорта.');
+      App.toast('Нечего экспортировать', 'err');
+      return Promise.resolve(false);
+    }
+    return askExportPassword().then(function (pw) {
+      if (!pw) return false;
+      return exportSelection(sel, null, pw);
+    });
   }
 
   /* ============ окно выбора записей ============ */
@@ -391,7 +496,7 @@
       title: 'Экспорт данных (.ncdata)',
       intro: 'Отметьте записи, которые нужно включить в файл .ncdata.',
       okLabel: 'Экспортировать',
-      onPick: function (sel, msgEl) { return exportSelection(sel, msgEl); }
+      onPick: function (sel, msgEl) { return exportWithPrompt(sel, msgEl); }
     });
   }
 
@@ -403,9 +508,114 @@
     return /\.(xlsx|xlsm|xls|csv|tsv|ods)$/i.test(String(name || ''));
   }
 
-  function importFile(file) {
+  /* Окно пароля для зашифрованного .ncdata при импорте. → Promise<string|null>. */
+  function askImportPassword(fileName, isRetry) {
+    return new Promise(function (resolve) {
+      var settled = false;
+      function done(v) { if (settled) return; settled = true; resolve(v); }
+      var body = document.createElement('div');
+      var nameEl = document.createElement('p');
+      nameEl.className = 'muted small';
+      var nm = document.createElement('b');
+      nm.setAttribute('data-nc-notr', '');
+      nm.textContent = fileName || '';
+      nameEl.appendChild(nm);
+      body.appendChild(nameEl);
+      var why = document.createElement('p');
+      why.className = 'muted small';
+      why.textContent = 'Файл .ncdata зашифрован. Введите пароль, чтобы расшифровать его и импортировать данные.';
+      body.appendChild(why);
+      var label = document.createElement('label');
+      label.appendChild(document.createTextNode('Пароль файла '));
+      var inp = document.createElement('input');
+      inp.type = 'password';
+      inp.id = 'dx-imp-pw';
+      inp.setAttribute('autocomplete', 'off');
+      inp.setAttribute('spellcheck', 'false');
+      inp.setAttribute('autocapitalize', 'off');
+      inp.setAttribute('autocorrect', 'off');
+      label.appendChild(inp);
+      body.appendChild(label);
+      var err = document.createElement('div');
+      err.className = 'err' + (isRetry ? '' : ' hidden');
+      err.id = 'dx-imp-err';
+      err.setAttribute('role', 'alert');
+      if (isRetry) err.textContent = 'Неверный пароль файла. Попробуйте ещё раз.';
+      body.appendChild(err);
+      var m = App.modal({
+        title: 'Пароль файла .ncdata',
+        body: body,
+        onClose: function () { done(null); },
+        actions: [
+          { label: 'Отмена' },
+          {
+            label: 'Открыть', primary: true, onClick: function () {
+              var pw = inp.value;
+              if (!pw) {
+                err.textContent = 'Введите пароль файла.';
+                err.classList.remove('hidden');
+                inp.focus();
+                return false;
+              }
+              done(pw);
+            }
+          }
+        ]
+      });
+      inp.addEventListener('keydown', function (e) {
+        if (e.key !== 'Enter') return;
+        e.preventDefault();
+        var pw = inp.value;
+        if (!pw) {
+          err.textContent = 'Введите пароль файла.';
+          err.classList.remove('hidden');
+          return;
+        }
+        done(pw);
+        m.close();
+      });
+      setTimeout(function () { try { inp.focus(); } catch (e) { /* ignore */ } }, 50);
+    });
+  }
+
+  /* Расшифровка конверта v2: до 10 попыток пароля, отмена → null.
+   * presetPassword — программный импорт (e2e/скрипты): без окна пароля. */
+  function decryptDataxfer(env, fileName, presetPassword) {
+    if (typeof presetPassword === 'string' && presetPassword) {
+      return NC.crypto.openDataxfer(env, presetPassword);
+    }
+    var attempts = 0;
+    function attempt(pw) {
+      return NC.crypto.openDataxfer(env, pw).then(function (payload) {
+        return payload;
+      }, function (e) {
+        if (!e || e.code !== 'BAD_PASSWORD') throw e;
+        attempts++;
+        if (attempts >= 10) throw new Error('Слишком много неверных попыток — импорт отменён.');
+        return askImportPassword(fileName, true).then(function (next) {
+          if (!next) return null;
+          return attempt(next);
+        });
+      });
+    }
+    return askImportPassword(fileName, false).then(function (pw) {
+      if (!pw) return null;
+      return attempt(pw);
+    });
+  }
+
+  function importFile(file, password) {
     if (!App.store || !file) return Promise.resolve(null);
     var store = App.store;
+    function apply(payload) {
+      if (store !== App.store) return null;
+      var res = store.importData(payload);
+      setMsg('Импортировано (' + countsText(res) + ').');
+      App.toast('Данные импортированы', 'ok');
+      App.logAction('Импорт данных: ' + countsLog(res));
+      App.save(true);
+      return res;
+    }
     return App.readFile(file).then(function (bytes) {
       if (store !== App.store) return null;
       if (!bytes) throw new Error('Не удалось прочитать файл');
@@ -416,14 +626,21 @@
       }
       var text;
       try { text = new TextDecoder('utf-8', { fatal: true }).decode(bytes); } catch (e) { throw new Error('Файл не в кодировке UTF-8'); }
-      var payload;
-      try { payload = JSON.parse(text); } catch (e) { throw new Error('Файл повреждён — это не JSON'); }
-      var res = App.store.importData(payload);
-      setMsg('Импортировано (' + countsText(res) + ').');
-      App.toast('Данные импортированы', 'ok');
-      App.logAction('Импорт данных: ' + countsLog(res));
-      App.save(true);
-      return res;
+      var parsed;
+      try { parsed = JSON.parse(text); } catch (e) { throw new Error('Файл повреждён — это не JSON'); }
+      if (NC.crypto.isEncDataxfer(parsed)) {
+        return decryptDataxfer(parsed, file.name, password).then(function (payload) {
+          if (!payload) {
+            if (store === App.store) setMsg('Импорт отменён.');
+            return null;
+          }
+          return apply(payload);
+        });
+      }
+      if (parsed && typeof parsed === 'object' && parsed.app === 'NoteClean' && parsed.kind === 'dataxfer' && parsed.v === 2) {
+        throw new Error('Файл .ncdata повреждён или не поддерживается');
+      }
+      return apply(parsed);
     }).catch(function (e) {
       var m = (e && e.message) || String(e);
       setMsg('Ошибка импорта: ' + m);

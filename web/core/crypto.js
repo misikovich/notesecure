@@ -276,6 +276,101 @@
         function () { throw err('CORRUPT', 'Манифест хранилища не прошёл проверку подлинности'); });
   };
 
+  /* ================= Шифрованный экспорт данных (.ncdata) =================
+   * Файл .ncdata v2 — JSON-конверт:
+   *   { app:'NoteClean', kind:'dataxfer', v:2, enc:'A256GCM',
+   *     kdf:{alg, salt, dkLen, ...}, iv:<b64 12B>, ct:<b64> }
+   * Ключ = KDF(пароль файла), параметры KDF — те же, что в заголовке
+   * хранилища (Argon2id с фолбэком на PBKDF2-SHA512). Полезная нагрузка —
+   * UTF-8 JSON из Store.exportData (без изменений формата), AES-256-GCM с
+   * AAD "NC.dataxfer.v1" — отделяет шифротекст от хранилища и sync.
+   * Старые незашифрованные .ncdata (v:1) импортируются как раньше. */
+  var AAD_DX = U.utf8('NC.dataxfer.v1');
+
+  C.isEncDataxfer = function (obj) {
+    return !!(obj && typeof obj === 'object' && !Array.isArray(obj) &&
+      obj.app === 'NoteClean' && obj.kind === 'dataxfer' && obj.v === 2 && obj.enc === 'A256GCM');
+  };
+
+  C.sealDataxfer = function (payload, password, params) {
+    if (typeof password !== 'string' || !password) {
+      return Promise.reject(err('BAD_PASSWORD', 'Пустой пароль файла'));
+    }
+    var explicit = !!params;
+    var paramsP = explicit ? Promise.resolve(params) : KDF.createParams();
+    var chosen = null;
+    return paramsP.then(function (p) {
+      chosen = p;
+      var salt = KDF.newSalt();
+      var material = U.utf8(password);
+      return KDF.derive(material, salt, chosen).catch(function (e) {
+        if (explicit || chosen.alg !== 'argon2id') { U.zero(material); throw e; }
+        /* Argon2 не сработал в момент шифрования — как и в createHeader,
+         * тихо переходим на PBKDF2 и записываем это в заголовок файла */
+        chosen = KDF.fallbackParams();
+        return KDF.derive(material, salt, chosen);
+      }).then(function (kek) {
+        var iv = U.randomBytes(12);
+        return subtle.importKey('raw', kek, 'AES-GCM', false, ['encrypt']).then(function (key) {
+          return subtle.encrypt(
+            { name: 'AES-GCM', iv: iv, additionalData: AAD_DX, tagLength: 128 },
+            key, U.utf8(JSON.stringify(payload))
+          );
+        }).then(function (ct) {
+          U.zero(material); U.zero(kek);
+          return {
+            app: 'NoteClean', kind: 'dataxfer', v: 2, enc: 'A256GCM',
+            kdf: KDF.headerParams(chosen, salt),
+            iv: U.b64encode(iv),
+            ct: U.b64encode(new Uint8Array(ct))
+          };
+        });
+      });
+    });
+  };
+
+  /* openDataxfer(envelope, password) -> Promise<payload>.
+   * Неверный пароль/подмена шифротекста → code='BAD_PASSWORD';
+   * битый конверт/заголовок → code='CORRUPT'. */
+  C.openDataxfer = function (env, password) {
+    if (!C.isEncDataxfer(env)) {
+      return Promise.reject(err('CORRUPT', 'Не файл .ncdata NoteClean'));
+    }
+    if (typeof password !== 'string' || !password) {
+      return Promise.reject(err('BAD_PASSWORD', 'Введите пароль файла'));
+    }
+    var params, salt, iv, ct;
+    try {
+      if (!env.kdf || typeof env.kdf !== 'object') throw new Error('kdf');
+      params = KDF.fromHeaderParams(env.kdf);
+      if (!params.alg || (params.alg !== 'argon2id' && params.alg !== 'pbkdf2-sha512')) throw new Error('kdf');
+      salt = U.b64decode(env.kdf.salt);
+      iv = U.b64decode(env.iv);
+      ct = U.b64decode(env.ct);
+    } catch (e) {
+      return Promise.reject(err('CORRUPT', 'Повреждён заголовок файла .ncdata'));
+    }
+    if (!salt || salt.length < 8 || !iv || iv.length !== 12 || !ct || ct.length < 16) {
+      return Promise.reject(err('CORRUPT', 'Повреждён файл .ncdata'));
+    }
+    var material = U.utf8(password);
+    return KDF.derive(material, salt, params).then(function (kek) {
+      U.zero(material);
+      return subtle.importKey('raw', kek, 'AES-GCM', false, ['decrypt']).then(function (key) {
+        return subtle.decrypt({ name: 'AES-GCM', iv: iv, additionalData: AAD_DX, tagLength: 128 }, key, ct);
+      }).then(function (pt) {
+        U.zero(kek);
+        return JSON.parse(U.fromUtf8(pt));
+      }, function () {
+        U.zero(kek);
+        throw err('BAD_PASSWORD', 'Неверный пароль файла .ncdata');
+      });
+    }, function (e) {
+      U.zero(material);
+      throw e;
+    });
+  };
+
   /* ================= Идентичность устройства ================= */
 
   C.genIdentity = function () {

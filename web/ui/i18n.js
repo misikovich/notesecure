@@ -833,8 +833,17 @@
     'Цепочка': 'Chain',
 
     'Экспорт и импорт данных (.ncdata)': 'Export and import data (.ncdata)',
-    'Перенос заметок, таблиц, цепочек и паутин: можно выбрать отдельные записи или всё сразу (с папками, тегами, архивом, вложениями и формулами). Файл .ncdata — обычный JSON, он не шифруется: храните его как обычный текст.':
-      'Transfer notes, tables, chains and webs: pick individual records or everything at once (with folders, tags, archive, attachments and formulas). The .ncdata file is plain JSON and is not encrypted: keep it like any plain text.',
+    'Перенос заметок, таблиц, цепочек и паутин: можно выбрать отдельные записи или всё сразу (с папками, тегами, архивом, вложениями и формулами). Файл .ncdata шифруется паролем, который вы задаёте при экспорте; без пароля его не открыть. Старые незашифрованные файлы .ncdata по-прежнему импортируются.':
+      'Transfer notes, tables, chains and webs: pick individual records or everything at once (with folders, tags, archive, attachments and formulas). The .ncdata file is encrypted with a password you set on export; without it the file cannot be opened. Old unencrypted .ncdata files can still be imported.',
+    'Файл .ncdata будет зашифрован. Введите пароль и повторите его — без пароля импортировать файл не получится.':
+      'The .ncdata file will be encrypted. Enter a password and repeat it — without the password the file cannot be imported.',
+    'Шифрование файла .ncdata': 'Encrypting the .ncdata file',
+    'Файл .ncdata зашифрован. Введите пароль, чтобы расшифровать его и импортировать данные.':
+      'The .ncdata file is encrypted. Enter its password to decrypt it and import the data.',
+    'Пароль файла .ncdata': '.ncdata file password',
+    'Импорт отменён.': 'Import cancelled.',
+    'Слишком много неверных попыток — импорт отменён.': 'Too many wrong attempts — import cancelled.',
+    'Файл .ncdata повреждён или не поддерживается': 'The .ncdata file is damaged or not supported',
     'Экспорт данных (.ncdata)': 'Export data (.ncdata)',
     'Отметьте записи, которые нужно включить в файл .ncdata.': 'Tick the records to include in the .ncdata file.',
     /* читаемый экспорт: содержимое файлов всегда на русском, эти ключи —
