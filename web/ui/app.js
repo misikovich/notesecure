@@ -333,6 +333,10 @@
   App.applySpell = function (on) {
     try {
       document.documentElement.setAttribute('spellcheck', on ? 'true' : 'false');
+      /* редактор заметки перерисовывает свои подчёркивания (notes.js) */
+      if (global.dispatchEvent && typeof global.Event === 'function') {
+        global.dispatchEvent(new global.Event('nc-spell-change'));
+      }
       var words = (typeof NC_SPELL !== 'undefined' && NC_SPELL && NC_SPELL.words)
         ? NC_SPELL.words : [];
       NC.bridge.setSpellCheck(!!on, words);
@@ -1292,6 +1296,11 @@
     var ctx = $('fmt-ctx');
     if (ctx && !ctx.classList.contains('hidden')) {
       ctx.classList.add('hidden');
+      return true;
+    }
+    var sctx = $('spell-ctx');
+    if (sctx && !sctx.classList.contains('hidden')) {
+      sctx.classList.add('hidden');
       return true;
     }
     var cur = NC.ui && NC.ui.mods && NC.ui.mods[App.view];

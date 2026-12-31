@@ -38,9 +38,12 @@ dialogue journals; they are requirements, not suggestions.
   it far from 3×. Passwords are never stored or recoverable: lost password =
   lost data, and we say so.
 - **Portable by default.** Windows: one exe, data only in `data/` next to it
-  (`profiles`, `exports`, `tmp`, WebView2 `profile`), nothing in AppData, Documents or
-  the registry; portable TEMP goes to `data/tmp`. Android: data in the app's
-  private folder, exports in `Download/NoteClean`, no install-time side
+  (`profiles`, `exports`, `tmp`, WebView2 `profile`, `spell-user.txt`), nothing
+  in AppData, Documents or the registry; portable TEMP goes to `data/tmp`.
+  The Windows spell checker (`ISpellChecker`) is only read for checking; words
+  from «Добавить в словарь» / "Add to dictionary" are stored in
+  `data/spell-user.txt`, never in the system dictionary. Android: data in the
+  app's private folder, exports in `Download/NoteClean`, no install-time side
   effects.
 - **Sync only on the user's command.** Bluetooth LE only, no background sync
   or daemon. First pairing shows the same 8-character SAS code on both
@@ -272,6 +275,17 @@ npm run build:win
   If it's missing, the exe shows a message box with a download link.
 - Data lives in `data/` next to the exe (`profiles`, `exports`, `tmp`).
   `PORTABLE_EXECUTABLE_DIR` moves it elsewhere.
+- The word context menu (right-click in a note) asks `spellCheck` /
+  `spellAdd` (`desktop/src/spell.rs`, Windows `ISpellChecker` COM + portable
+  `data/spell-user.txt`). Only letters plus inner `-`, `'`, `’` (1..64 chars)
+  are accepted; the language comes from the alphabet (Cyrillic → `ru-RU`,
+  Latin → `en-US`). `spellAdd` appends the word (lowercase, one per line) to
+  `data/spell-user.txt` inside the portable folder; the system dictionary is
+  never modified. Because native WebView2 underlines only consult the system
+  dictionary, `#note-body` gets `spellcheck="false"` on Windows and
+  `notes.js` draws its own wavy underlines in `#note-mirror` using
+  `spellCheckMany` (≤1000 words per batch). Android has no spell-check IPC,
+  keeps native spell check and the formatting/edit menu behaviour.
 - One instance runs per data folder. `NOTECLEAN_DEV=1` enables DevTools.
 - Wine has no WebView2, so it can only show that the exe starts and reports a
   missing runtime. Test the UI in the browser and the exe on real Windows.

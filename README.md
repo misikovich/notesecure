@@ -84,6 +84,18 @@ and all earlier key-compatible builds (2.11.0, 2.10.0, 2.9.1, 2.9.0, 2.8.0,
 > refuses, export `vault.nce` in Settings → Backup and restore it after a
 > clean install.)
 
+## Unreleased
+
+- **Word menu on right-click (Windows).** Right-clicking a word in a note now
+  opens a short word menu instead of the formatting menu: for a misspelled
+  word up to five spelling suggestions and «Добавить в словарь» ("Add to
+  dictionary"), for a correctly spelled word Cut / Copy / Paste / Select all.
+  Added words are stored in `spell-user.txt` inside the portable `data`
+  folder, so the red underline goes away at once, stays gone after a restart
+  and moves together with your data. Selecting several words and
+  right-clicking still opens the formatting menu. Android and the browser
+  keep the previous behaviour.
+
 ## New in 2.13.1
 
 - **Drop files into any section.** Drag images from Explorer (or another

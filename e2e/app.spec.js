@@ -819,3 +819,169 @@ test('note shows a live character count and no version number in the metadata', 
   await expect(page.locator('#note-meta')).not.toContainText('version');
   await page.evaluate(() => NC.i18n.apply('ru'));
 });
+
+/** Mock desktop spell host (ISpellChecker IPC) for browser tests. */
+async function installSpellHost(page) {
+  await page.addInitScript(() => {
+    const dict = {
+      'Превет': { misspelled: true, suggestions: ['Привет', 'Приветик'] },
+      'mispelled': { misspelled: true, suggestions: ['misspelled'] },
+    };
+    window.__spell = { calls: [], added: [], batch: [] };
+    window.ncWin = {
+      spellCheck(word) {
+        window.__spell.calls.push(word);
+        const e = dict[word];
+        return Promise.resolve(e
+          ? { available: true, misspelled: e.misspelled, suggestions: e.suggestions.slice() }
+          : { available: true, misspelled: false, suggestions: [] });
+      },
+      spellCheckMany(words) {
+        window.__spell.batch.push(...words);
+        return Promise.resolve({
+          available: true,
+          flags: words.map((w) => !!(dict[w] && dict[w].misspelled)),
+        });
+      },
+      spellAdd(word) {
+        window.__spell.added.push(word);
+        dict[word] = { misspelled: false, suggestions: [] };
+        return Promise.resolve(true);
+      },
+    };
+  });
+}
+
+/** Real right-click on the first occurrence of a word in #note-body. */
+async function rightClickOnWord(page, word) {
+  const pt = await page.evaluate((w) => {
+    const ta = document.getElementById('note-body');
+    const r = ta.getBoundingClientRect();
+    const idx = ta.value.indexOf(w);
+    if (idx < 0) return null;
+    const end = idx + w.length;
+    const y = r.top + 24;
+    for (let dx = 4; dx < Math.min(r.width - 4, 420); dx += 2) {
+      const x = r.left + dx;
+      const cp = document.caretPositionFromPoint(x, y);
+      if (!cp || cp.offsetNode !== ta) continue;
+      if (cp.offset > idx && cp.offset < end) return { x, y };
+    }
+    return null;
+  }, word);
+  expect(pt).not.toBeNull();
+  await page.mouse.click(pt.x, pt.y, { button: 'right' });
+}
+
+test('notes: right-click on a misspelled word opens a short spell menu, adds to dictionary and falls back to compact edit menu', async ({ page }) => {
+  await installSpellHost(page);
+  const errors = await openVault(page);
+  await page.click('#btn-new-note');
+  await page.fill('#note-title', 'Диктант');
+  await page.fill('#note-body', 'Превет марок mispelled');
+  // portable spell check: native WebView underline is off, our mirror draws wavy marks
+  await expect(page.locator('#note-body')).toHaveAttribute('spellcheck', 'false');
+  await expect(page.locator('#note-mirror .nb-miss')).toHaveText(['Превет', 'mispelled']);
+  // turning the setting off removes the wavy marks, turning it on brings them back
+  await page.evaluate(() => App.applySpell(false));
+  await expect(page.locator('#note-mirror .nb-miss')).toHaveCount(0);
+  await page.evaluate(() => App.applySpell(true));
+  await expect(page.locator('#note-mirror .nb-miss')).toHaveText(['Превет', 'mispelled']);
+
+  await rightClickOnWord(page, 'Превет');
+  await expect(page.locator('#spell-ctx')).toBeVisible();
+  await expect(page.locator('#fmt-ctx')).toBeHidden();
+  await expect(page.locator('#spell-ctx-title')).toHaveText('Превет');
+  await expect(page.locator('#spell-ctx-items button')).toHaveText(['Привет', 'Приветик']);
+  await expect(page.locator('#spell-ctx-add')).toBeVisible();
+  await expect(page.locator('#spell-ctx-add')).toHaveText('Добавить в словарь');
+  expect(await page.evaluate(() => {
+    const ta = document.getElementById('note-body');
+    return [ta.selectionStart, ta.selectionEnd];
+  })).toEqual([0, 6]);
+
+  // a suggestion replaces the misspelled word
+  await page.locator('#spell-ctx-items button', { hasText: 'Привет' }).first().click();
+  await expect(page.locator('#note-body')).toHaveValue('Привет марок mispelled');
+  await expect(page.locator('#spell-ctx')).toBeHidden();
+
+  // add the word to the dictionary
+  await page.fill('#note-body', 'Превет марок mispelled');
+  await rightClickOnWord(page, 'Превет');
+  await expect(page.locator('#spell-ctx')).toBeVisible();
+  await page.click('#spell-ctx-add');
+  await expect(page.locator('#spell-ctx')).toBeHidden();
+  await expect(page.locator('#toasts .toast', { hasText: 'Слово добавлено в словарь' })).toBeVisible();
+  expect(await page.evaluate(() => window.__spell.added)).toEqual(['Превет']);
+  await expect(page.locator('#note-body')).toHaveValue('Превет марок mispelled');
+  await expect(page.locator('#note-mirror .nb-miss')).toHaveText(['mispelled']);
+
+  // the same word is now accepted: compact edit menu, no formatting menu
+  await rightClickOnWord(page, 'Превет');
+  await expect(page.locator('#spell-ctx')).toBeVisible();
+  await expect(page.locator('#spell-ctx-title')).toBeHidden();
+  await expect(page.locator('#spell-ctx-add')).toBeHidden();
+  await expect(page.locator('#spell-ctx-items button')).toHaveText(['Вырезать', 'Скопировать', 'Вставить', 'Выделить всё']);
+  await expect(page.locator('#fmt-ctx')).toBeHidden();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#spell-ctx')).toBeHidden();
+
+  // English UI translates the menu
+  await page.evaluate(() => NC.i18n.apply('en'));
+  await rightClickOnWord(page, 'mispelled');
+  await expect(page.locator('#spell-ctx')).toBeVisible();
+  await expect(page.locator('#spell-ctx-add')).toHaveText('Add to dictionary');
+  await expect(page.locator('#spell-ctx-items button').first()).toHaveText('misspelled');
+
+  // right-click on empty space below the text keeps the system menu (no custom menu)
+  await page.keyboard.press('Escape');
+  await page.evaluate(() => {
+    const ta = document.getElementById('note-body');
+    ta.focus(); ta.setSelectionRange(0, 0);
+  });
+  await page.evaluate(() => {
+    window.__ctx = [];
+    document.getElementById('note-body').addEventListener('contextmenu', (e) => {
+      window.__ctx.push(e.defaultPrevented);
+    });
+  });
+  const box = await page.locator('#note-body').boundingBox();
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height - 20, { button: 'right' });
+  await expect(page.locator('#spell-ctx')).toBeHidden();
+  await expect(page.locator('#fmt-ctx')).toBeHidden();
+  expect(await page.evaluate(() => window.__ctx)).toEqual([false]);
+  expect(errors).toEqual([]);
+});
+
+test('notes: right-click on a multi-word selection keeps the formatting menu (spell host is not asked)', async ({ page }) => {
+  await installSpellHost(page);
+  await openVault(page);
+  await page.click('#btn-new-note');
+  await page.fill('#note-title', 'Выделение');
+  await page.fill('#note-body', 'Превет марок mispelled');
+  await page.evaluate(() => {
+    const ta = document.getElementById('note-body');
+    ta.focus(); ta.setSelectionRange(0, 12);
+    const r = ta.getBoundingClientRect();
+    ta.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: r.left + 40, clientY: r.top + 24 }));
+  });
+  await expect(page.locator('#fmt-ctx')).toBeVisible();
+  await expect(page.locator('#spell-ctx')).toBeHidden();
+  await expect(page.locator('#fmt-ctx-title')).toHaveText('Превет марок');
+  expect(await page.evaluate(() => window.__spell.calls)).toEqual([]);
+});
+
+test('notes: without the spell host a selected word keeps the formatting menu', async ({ page }) => {
+  await openVault(page);
+  await page.click('#btn-new-note');
+  await page.fill('#note-title', 'Без моста');
+  await page.fill('#note-body', 'Превет марок');
+  await page.evaluate(() => {
+    const ta = document.getElementById('note-body');
+    ta.focus(); ta.setSelectionRange(0, 6);
+    const r = ta.getBoundingClientRect();
+    ta.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: r.left + 40, clientY: r.top + 24 }));
+  });
+  await expect(page.locator('#fmt-ctx')).toBeVisible();
+  await expect(page.locator('#spell-ctx')).toBeHidden();
+});

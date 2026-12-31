@@ -613,6 +613,17 @@ body.nc-dragging .note-card { transition: none; }
   border: 0; margin: 0; white-space: pre-wrap; overflow-wrap: break-word; word-break: normal;
 }
 .nb-tok { color: transparent; }
+/* слово с ошибкой: текст прозрачный (виден текст textarea под зеркалом),
+ * волнистое подчёркивание — цветом ошибки активной темы */
+.nb-miss {
+  color: transparent;
+  text-decoration-line: underline;
+  text-decoration-style: wavy;
+  text-decoration-color: var(--err);
+  text-decoration-thickness: 1.5px;
+  text-decoration-skip-ink: none;
+  text-underline-offset: 2px;
+}
 /* маска на весь токен: залита цветом фона редактора (вычисляется в notes.js),
  * чтобы под ней не просвечивала сырая разметка; клики сквозь неё проходят в textarea */
 .nb-chip {
@@ -739,6 +750,9 @@ mark { background: rgba(227, 178, 90, .3); color: inherit; padding: 0 2px; borde
 .ctx-menu button.danger:hover { background: var(--err-soft); }
 .ctx-menu button b, .ctx-menu button i, .ctx-menu button u, .ctx-menu button s { font-style: normal; font-weight: 400; }
 .fmt-ctx { position: fixed; z-index: 40; }
+.spell-ctx { position: fixed; z-index: 40; min-width: 200px; max-width: min(320px, calc(100vw - 12px)); }
+.spell-ctx button { min-width: 0; }
+.spell-ctx button > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 
 /* ---------- web (graph) ---------- */

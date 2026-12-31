@@ -10,6 +10,9 @@
  *     delete(name) -> Promise<bool>
  *     openExternal(url)                        (ссылка → системный браузер)
  *     setCapture(allow) -> Promise<boolean>    (скрыть окно от скриншотов/записи экрана)
+ *     spellCheck(word) -> Promise<{available, misspelled, suggestions[]}> (проверка слова)
+ *     spellCheckMany(words) -> Promise<{available, flags[]}> (пакет слов для подчёркиваний)
+ *     spellAdd(word) -> Promise<boolean>       (добавить слово в data/spell-user.txt)
  *     btAvailable: bool
  *     btConnect(onLog, opts) -> Promise<{send(b64), close()}>
  *     btStop()
@@ -415,6 +418,32 @@
     },
     /* монотонное время с загрузки ОС (GetTickCount64) — якорь тайм-аута входа */
     mono: function () { return rpc('monoNow', null).catch(function () { return null; }); },
+    /* орфография: системный проверщик Windows только читает словари
+     * (ISpellChecker); «Добавить в словарь» пишет в портативный
+     * data/spell-user.txt. При сбое/недоступности — безопасный ответ
+     * (меню правки, без подчёркиваний). */
+    spellCheck: function (word) {
+      return rpc('spellCheck', { word: String(word == null ? '' : word) })
+        .catch(function () { return { available: false, misspelled: false, suggestions: [] }; });
+    },
+    spellCheckMany: function (words) {
+      var arr = Array.isArray(words) ? words.slice(0, 1000).map(function (w) {
+        return String(w == null ? '' : w);
+      }) : [];
+      return rpc('spellCheckMany', { words: arr })
+        .then(function (r) {
+          return {
+            available: !!(r && r.available),
+            flags: (r && Array.isArray(r.flags)) ? r.flags : []
+          };
+        })
+        .catch(function () { return { available: false, flags: [] }; });
+    },
+    spellAdd: function (word) {
+      return rpc('spellAdd', { word: String(word == null ? '' : word) })
+        .then(function (r) { return !!(r && r.ok); })
+        .catch(function () { return false; });
+    },
     /* внешняя ссылка — в системный браузер */
     openExternal: function (url) {
       return rpc('openExternal', { url: String(url == null ? '' : url) }).catch(function () { return false; });

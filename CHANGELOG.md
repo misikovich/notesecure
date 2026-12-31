@@ -1,5 +1,39 @@
 # Changelog
 
+## Unreleased
+
+- **Right-click on a word in a note (Windows).** Instead of the long
+  formatting menu, right-clicking a word now opens a short word menu. For a
+  misspelled word it shows up to five spelling suggestions and «Добавить в
+  словарь» / "Add to dictionary"; for a correctly spelled word it shows a
+  compact edit menu (Cut / Copy / Paste / Select all). The check and
+  suggestions come from the Windows system spell checker via the desktop
+  host: `desktop/src/spell.rs` (`ISpellChecker` COM, read-only), IPC
+  `spellCheck` / `spellCheckMany` / `spellAdd` in `desktop/src/main.rs`, and
+  `ncWin.spellCheck` / `ncWin.spellCheckMany` / `ncWin.spellAdd` in
+  `desktop/host/host.js`. The language is chosen by the word's alphabet
+  (Cyrillic → `ru-RU`, Latin → `en-US`); the host accepts only words of
+  letters and inner `-`, `'`, `’` up to 64 characters.
+- **Portable user dictionary and own underlines.** «Add to dictionary»
+  appends the word to `data/spell-user.txt` next to the exe (one lowercase
+  word per line), so the feature stays portable and never touches the system
+  dictionary in `%APPDATA%`. Native WebView2 underlines only know the system
+  dictionary, so the note textarea turns native spell check off and
+  `web/ui/notes.js` draws wavy underlines in the existing mirror layer
+  (`spellCheckMany` checks unique words in one batch; added words are
+  accepted at once and stay accepted after restarting NoteClean). The
+  Settings → Spell check panel says that added words are stored in `data/`.
+  If the spell host is unavailable, no custom underlines appear and the
+  previous behaviour stays.
+- **Selection and non-Windows behaviour kept.** Right-clicking a multi-word
+  selection still opens the formatting menu; right-clicking empty space, a
+  correctly spelled word, or any word when the spell host is unavailable
+  (Android, browser) never shows the spell menu. The menu is translated
+  (RU / EN) and closes on Escape, scroll, resize or an outside click.
+- Tests: three Playwright tests cover the spell menu, adding a word, the
+  custom underline layer, suggestions, the fallback edit menu, the English
+  UI, multi-word selections, empty space and the no-host case.
+
 ## 2.13.1
 
 - **Drop files into any section.** Image files dropped from Explorer (or

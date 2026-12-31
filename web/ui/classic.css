@@ -546,6 +546,9 @@ mark { background: rgba(255, 187, 0, .35); color: inherit; padding: 0 2px; borde
 .who-menu .who-row .who-act.danger:hover { color: #fff; background: var(--err-fill); }
 .fmt-ctx { position: fixed; z-index: 40; }
 .fmt-ctx button { white-space: nowrap; }
+.spell-ctx { position: fixed; z-index: 40; min-width: 200px; max-width: min(320px, calc(100vw - 12px)); }
+.spell-ctx button { white-space: nowrap; min-width: 0; }
+.spell-ctx button > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* ============================================================
  * 10. Паутина

@@ -86,6 +86,14 @@ devices. The remaining limits are structural or physical:
   mailto links go to the system handler.
 - IPC accepts only checked file names inside `data/`. `TEMP` is redirected to
   `data/tmp`.
+- Spell check IPC (`spellCheck`, `spellCheckMany`, `spellAdd`) validates every
+  word first (letters plus inner `-`, `'`, `’`, 1..64 characters; at most
+  1000 words per batch) and only reads the Windows system spell checker
+  (`ISpellChecker`, `ru-RU` / `en-US`, read-only). `spellAdd` appends the
+  lowercase word to `data/spell-user.txt`; nothing is written outside the
+  portable `data/` folder and `ISpellChecker::Add` is never called. The file
+  is capped at 1 MiB on read, and entries that are not valid single words
+  are ignored. Suggestions returned to the page are rendered as plain text.
 - One instance runs per data folder (named mutex).
 - `WebView2Loader` is linked statically, so the exe needs only system DLLs.
 - Screenshot protection is optional (Settings → Screenshots and screen

@@ -19,6 +19,7 @@
 mod bt;
 mod files;
 mod msvc_shim;
+mod spell;
 mod sys;
 
 use std::borrow::Cow;
@@ -216,6 +217,30 @@ fn handle_ipc(
         "clipRead" => ok(json!(sys::clip_read())),
         "clipWrite" => ok(json!(sys::clip_write(&s("text")))),
         "monoNow" => ok(json!(sys::mono_ms())),
+        /* орфография: системный проверщик Windows (ISpellChecker, только
+         * чтение) + портативный словарь data/spell-user.txt. В фоновом
+         * потоке: первый вызов подгружает словарь языка. */
+        "spellCheck" => {
+            let (root, word) = (root.to_path_buf(), s("word"));
+            spawn_reply(proxy, id, move || Ok(spell::check(&word, &root)));
+        }
+        "spellCheckMany" => {
+            let root = root.to_path_buf();
+            let words: Vec<String> = a
+                .get("words")
+                .and_then(Value::as_array)
+                .map(|arr| {
+                    arr.iter()
+                        .map(|w| w.as_str().unwrap_or("").to_string())
+                        .collect()
+                })
+                .unwrap_or_default();
+            spawn_reply(proxy, id, move || spell::check_many(&words, &root));
+        }
+        "spellAdd" => {
+            let (root, word) = (root.to_path_buf(), s("word"));
+            spawn_reply(proxy, id, move || spell::add(&word, &root));
+        }
         "openExternal" => {
             let url = s("url");
             if is_external(&url) {
