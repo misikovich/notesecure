@@ -506,6 +506,7 @@
           <div class="panel-title">Орфография</div>
           <label class="check"><input type="checkbox" id="st-spell"> Проверка правописания (русский + английский)</label>
           <div id="st-spell-note" class="muted small"></div>
+          <div class="muted small">Слова из «Добавить в словарь» (Windows) сохраняются в папке data рядом с программой.</div>
         </div>
 
         <div class="panel hidden" id="st-haptic-panel">
@@ -631,6 +632,15 @@
   <button role="menuitem" data-act="paste">Вставить</button>
   <button role="menuitem" data-act="image">Вставить изображение…</button>
   <button role="menuitem" data-act="selectall">Выделить всё</button>
+</div>
+<!-- контекст-меню слова (Windows): ПКМ по слову с ошибкой орфографии —
+     подсказки и «Добавить в словарь» вместо длинного меню форматирования;
+     для верного слова — короткое меню правки -->
+<div id="spell-ctx" class="ctx-menu spell-ctx hidden" role="menu">
+  <div class="ctx-title hidden" id="spell-ctx-title" data-nc-notr></div>
+  <div id="spell-ctx-items"></div>
+  <div class="ctx-sep hidden" id="spell-ctx-sep"></div>
+  <button role="menuitem" id="spell-ctx-add" class="hidden">Добавить в словарь</button>
 </div>
 <div id="toasts"></div>
 

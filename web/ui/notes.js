@@ -835,6 +835,95 @@
   var NB_TOKEN_RE = /!\[([^\]\n]*)\]\(nc-att:([A-Za-z0-9]+)\)/g;
   var nbRaf = 0;
 
+  /* ---------- орфография в редакторе (Windows-хост) ----------
+   * Нативный spellcheck WebView2 не знает портативный словарь, поэтому у
+   * #note-body он отключён, а волнистые подчёркивания рисует зеркальный слой:
+   * слова с ошибкой оборачиваются в .nb-miss. Проверка — ncWin.spellCheckMany
+   * (ISpellChecker только читает системные словари + data/spell-user.txt). */
+  var spellCache = {};   // слово в нижнем регистре -> есть ошибка
+  var spellPending = {}; // слово в нижнем регистре -> запрос уже идёт
+  var spellQueue = null; // слово в нижнем регистре -> исходное написание
+  var spellTimer = 0;
+  var SPELL_WORD_RE = /[A-Za-zА-Яа-яЁё]+(?:[-'\u2019][A-Za-zА-Яа-яЁё]+)*/g;
+
+  function spellOverlayOn() {
+    var host = global.ncWin;
+    return !!(host && typeof host.spellCheck === 'function' &&
+      document.documentElement.getAttribute('spellcheck') !== 'false');
+  }
+
+  /* слова заметки вне токенов картинок; слишком короткие/длинные не проверяем */
+  function spellWordsIn(body, tokenRanges) {
+    var out = [];
+    SPELL_WORD_RE.lastIndex = 0;
+    var m;
+    while ((m = SPELL_WORD_RE.exec(body))) {
+      var s = m.index, e = s + m[0].length;
+      if (m[0].length < 2 || m[0].length > 64) continue;
+      var inTok = false;
+      for (var i = 0; i < tokenRanges.length; i++) {
+        if (s < tokenRanges[i].e && e > tokenRanges[i].s) { inTok = true; break; }
+      }
+      if (!inTok) out.push({ s: s, e: e, word: m[0] });
+    }
+    return out;
+  }
+
+  function queueSpellCheck(words) {
+    if (!words.length) return;
+    if (!spellQueue) spellQueue = {};
+    var added = 0;
+    for (var i = 0; i < words.length; i++) {
+      var k = words[i].word.toLowerCase();
+      if (Object.prototype.hasOwnProperty.call(spellCache, k) ||
+          Object.prototype.hasOwnProperty.call(spellPending, k) ||
+          Object.prototype.hasOwnProperty.call(spellQueue, k)) continue;
+      spellQueue[k] = words[i].word;
+      added++;
+    }
+    if (!added || spellTimer) return;
+    spellTimer = setTimeout(function () {
+      spellTimer = 0;
+      flushSpellQueue();
+    }, 80);
+  }
+
+  function flushSpellQueue() {
+    var q = spellQueue || {};
+    spellQueue = null;
+    var keys = Object.keys(q);
+    if (!keys.length) return;
+    var host = global.ncWin;
+    if (!host || typeof host.spellCheck !== 'function') return;
+    var i;
+    for (i = 0; i < keys.length; i++) spellPending[keys[i]] = true;
+    var apply = function (miss) {
+      for (var j = 0; j < keys.length; j++) {
+        delete spellPending[keys[j]];
+        spellCache[keys[j]] = !!miss[j];
+      }
+      renderImageOverlay();
+    };
+    if (typeof host.spellCheckMany === 'function') {
+      Promise.resolve().then(function () {
+        return host.spellCheckMany(keys.map(function (k) { return q[k]; }));
+      }).then(function (res) {
+        var flags = (res && res.available && Array.isArray(res.flags)) ? res.flags : [];
+        apply(keys.map(function (k, idx) { return !!flags[idx]; }));
+      }, function () {
+        for (var j = 0; j < keys.length; j++) delete spellPending[keys[j]];
+      });
+      return;
+    }
+    /* мок/старый хост без пакетного вызова — по одному слову */
+    Promise.all(keys.map(function (k) {
+      return Promise.resolve().then(function () { return host.spellCheck(q[k]); })
+        .then(function (res) {
+          return !!(res && res.available !== false && res.misspelled);
+        }, function () { return false; });
+    })).then(apply);
+  }
+
   function nbEsc(s) {
     return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   }
@@ -869,9 +958,10 @@
     if (!n) { mir.classList.add('hidden'); mir.replaceChildren(); return; }
     var att = (n.att && typeof n.att === 'object') ? n.att : {};
     var body = ta.value;
-    var toks = [], m;
+    var toks = [], tokenRanges = [], m;
     NB_TOKEN_RE.lastIndex = 0;
     while ((m = NB_TOKEN_RE.exec(body))) {
+      tokenRanges.push({ s: m.index, e: m.index + m[0].length });
       var a = att[m[2]];
       if (!a || !a.d || !/^image\//.test(a.m || '')) continue;
       var alt = String(m[1] || '');
@@ -881,7 +971,14 @@
         mime: a.m, d: a.d
       });
     }
-    if (!toks.length) { mir.classList.add('hidden'); mir.replaceChildren(); return; }
+    /* подчёркивания: слова из кэша проверки; новые слова — в очередь */
+    var words = spellOverlayOn() ? spellWordsIn(body, tokenRanges) : [];
+    var miss = [];
+    for (var wi = 0; wi < words.length; wi++) {
+      if (spellCache[words[wi].word.toLowerCase()] === true) miss.push(words[wi]);
+    }
+    if (words.length) queueSpellCheck(words);
+    if (!toks.length && !miss.length) { mir.classList.add('hidden'); mir.replaceChildren(); return; }
 
     var cs = global.getComputedStyle(ta);
     var ms = mir.style;
@@ -896,13 +993,27 @@
     ms.width = ta.clientWidth + 'px';
     ms.height = ta.clientHeight + 'px';
 
-    /* зеркало: обычный текст + токены в тех же местах, что и в textarea */
-    var html = '', last = 0, ti = 0;
+    /* зеркало: обычный текст + токены и слова с ошибкой в тех же местах,
+     * что и в textarea (события отсортированы и не пересекаются) */
+    var events = [];
     for (var k = 0; k < toks.length; k++) {
-      var t0 = toks[k];
-      html += nbEsc(body.slice(last, t0.start));
-      html += '<span class="nb-tok" data-i="' + k + '">' + nbEsc(t0.raw) + '</span>';
-      last = t0.start + t0.len;
+      events.push({ s: toks[k].start, e: toks[k].start + toks[k].len, tok: k });
+    }
+    for (var mi = 0; mi < miss.length; mi++) {
+      events.push({ s: miss[mi].s, e: miss[mi].e, tok: -1 });
+    }
+    events.sort(function (a, b) { return a.s - b.s; });
+    var html = '', last = 0, ti = 0;
+    for (var ei = 0; ei < events.length; ei++) {
+      var ev = events[ei];
+      if (ev.s < last) continue;
+      html += nbEsc(body.slice(last, ev.s));
+      if (ev.tok >= 0) {
+        html += '<span class="nb-tok" data-i="' + ev.tok + '">' + nbEsc(toks[ev.tok].raw) + '</span>';
+      } else {
+        html += '<span class="nb-miss">' + nbEsc(body.slice(ev.s, ev.e)) + '</span>';
+      }
+      last = ev.e;
     }
     html += nbEsc(body.slice(last));
     if (/\n$/.test(body)) html += '\u200b';
@@ -1571,6 +1682,13 @@
   }
 
   function init() {
+    /* Windows-хост: нативные подчёркивания WebView2 отключены у текста
+     * заметки (они не знают портативный словарь); рисуем свои в зеркале. */
+    var nbTa = $('note-body');
+    if (nbTa && global.ncWin && typeof global.ncWin.spellCheck === 'function') {
+      nbTa.setAttribute('spellcheck', 'false');
+    }
+    global.addEventListener('nc-spell-change', function () { renderImageOverlay(); });
     $('btn-new-note').onclick = newNote;
     var newFolderBtn = $('btn-new-folder');
     if (newFolderBtn) newFolderBtn.onclick = function () { promptNewFolder(); };
@@ -1663,6 +1781,9 @@
      * на выделении. Операции — NC.fmt (Markdown-маркеры), после каждой
      * диспатчится 'input' → обычное автосохранение заметки. */
     var fmtCtx = $('fmt-ctx');
+    var spellCtx = $('spell-ctx');
+    var spellState = null;
+    var ctxToken = 0;
 
     function applyFmt(op) {
       if (NC.fmt.apply($('note-body'), op)) App.logAction('Форматирование: ' + op);
@@ -1715,60 +1836,339 @@
     });
 
     function hideFmtCtx() { fmtCtx.classList.add('hidden'); }
+    function hideSpellCtx() { spellCtx.classList.add('hidden'); }
+
+    function placeCtx(menu, x, y) {
+      menu.classList.remove('hidden');
+      /* Android: меню прижато к низу видимой области над клавиатурой
+       * (см. body.android #fmt-ctx в app.css) и прокручивается внутри —
+       * координаты точки касания не используем, иначе меню уезжает под клавиатуру */
+      if (document.body.classList.contains('android')) {
+        menu.style.left = '';
+        menu.style.top = '';
+        menu.scrollTop = 0;
+        return;
+      }
+      var w = menu.offsetWidth, h = menu.offsetHeight;
+      menu.style.left = Math.max(4, Math.min(x, global.innerWidth - w - 6)) + 'px';
+      menu.style.top = Math.max(4, Math.min(y, global.innerHeight - h - 6)) + 'px';
+    }
 
     function showFmtCtx(x, y) {
       var ta = $('note-body');
       var sel = ta.value.slice(ta.selectionStart, ta.selectionEnd);
       $('fmt-ctx-title').textContent = sel.length > 40 ? sel.slice(0, 40) + '…' : sel;
-      fmtCtx.classList.remove('hidden');
-      /* Android: меню прижато к низу видимой области над клавиатурой
-       * (см. body.android #fmt-ctx в app.css) и прокручивается внутри —
-       * координаты точки касания не используем, иначе меню уезжает под клавиатуру */
-      if (document.body.classList.contains('android')) {
-        fmtCtx.style.left = '';
-        fmtCtx.style.top = '';
-        fmtCtx.scrollTop = 0;
-        return;
+      hideSpellCtx();
+      placeCtx(fmtCtx, x, y);
+    }
+
+    /* ---------- орфография: слово под курсором и меню слова (Windows) ---------- */
+    function isWordLetter(ch) { return !!ch && /[A-Za-zА-Яа-яЁё]/.test(ch); }
+    function isWordJoiner(ch) { return ch === '-' || ch === '\u2019' || ch === "'"; }
+
+    function wordRangeAt(text, pos) {
+      if (!text) return null;
+      var i = pos;
+      if (i < 0) i = 0;
+      if (i >= text.length) i = text.length - 1;
+      if (!isWordLetter(text.charAt(i))) {
+        if (i > 0 && isWordLetter(text.charAt(i - 1))) i--;
+        else return null;
       }
-      var w = fmtCtx.offsetWidth, h = fmtCtx.offsetHeight;
-      fmtCtx.style.left = Math.max(4, Math.min(x, global.innerWidth - w - 6)) + 'px';
-      fmtCtx.style.top = Math.max(4, Math.min(y, global.innerHeight - h - 6)) + 'px';
+      var s = i, e = i + 1;
+      while (s > 0) {
+        if (isWordLetter(text.charAt(s - 1))) { s--; continue; }
+        if (isWordJoiner(text.charAt(s - 1)) && s >= 2 && isWordLetter(text.charAt(s - 2))) { s--; continue; }
+        break;
+      }
+      while (e < text.length) {
+        if (isWordLetter(text.charAt(e))) { e++; continue; }
+        if (isWordJoiner(text.charAt(e)) && e + 1 < text.length && isWordLetter(text.charAt(e + 1))) { e++; continue; }
+        break;
+      }
+      return { s: s, e: e, word: text.slice(s, e) };
+    }
+
+    function singleWordRange(text, s, e) {
+      if (s >= e || !isWordLetter(text.charAt(s))) return null;
+      var r = wordRangeAt(text, s);
+      return r && r.s === s && r.e === e ? r : null;
+    }
+
+    function caretOffsetAtPoint(ta, x, y) {
+      try {
+        if (document.caretPositionFromPoint) {
+          var cp = document.caretPositionFromPoint(x, y);
+          if (cp && cp.offsetNode === ta) return cp.offset;
+        } else if (document.caretRangeFromPoint) {
+          var cr = document.caretRangeFromPoint(x, y);
+          if (cr && cr.startContainer === ta) return cr.startOffset;
+        }
+      } catch (err) { /* ignore */ }
+      return null;
+    }
+
+    /* Точка (x, y) действительно над текстом поля, а не в пустом месте:
+     * caretPositionFromPoint в пустоте тоже отдаёт ближайший offset, поэтому
+     * сверяем точку со строками невидимого зеркала textarea (тот же шрифт,
+     * padding, ширина и перенос; как в renderImageOverlay). */
+    function pointInText(ta, x, y) {
+      var text = ta.value;
+      if (!text || !ta.parentElement) return false;
+      var cs = global.getComputedStyle(ta);
+      var lineH = parseFloat(cs.lineHeight) || (parseFloat(cs.fontSize) || 15) * 1.3;
+      var mir = document.createElement('div');
+      var ms = mir.style;
+      ms.position = 'absolute';
+      ms.visibility = 'hidden';
+      ms.pointerEvents = 'none';
+      ms.left = (parseFloat(cs.borderLeftWidth) || 0) + 'px';
+      ms.top = (parseFloat(cs.borderTopWidth) || 0) + 'px';
+      ms.boxSizing = 'border-box';
+      ms.width = ta.clientWidth + 'px';
+      ms.height = ta.clientHeight + 'px';
+      ms.overflow = 'hidden';
+      ms.margin = '0';
+      ms.border = '0';
+      ms.background = 'transparent';
+      ms.color = 'transparent';
+      ms.whiteSpace = 'pre-wrap';
+      ms.overflowWrap = cs.overflowWrap || 'break-word';
+      ms.wordBreak = cs.wordBreak || 'normal';
+      ms.direction = cs.direction;
+      ms.textAlign = cs.textAlign;
+      ms.textIndent = cs.textIndent;
+      ms.textTransform = cs.textTransform;
+      ms.letterSpacing = cs.letterSpacing;
+      ms.wordSpacing = cs.wordSpacing;
+      ms.fontFamily = cs.fontFamily;
+      ms.fontSize = cs.fontSize;
+      ms.fontWeight = cs.fontWeight;
+      ms.fontStyle = cs.fontStyle;
+      ms.fontVariant = cs.fontVariant;
+      ms.lineHeight = cs.lineHeight;
+      ms.tabSize = cs.tabSize;
+      ms.paddingTop = cs.paddingTop;
+      ms.paddingRight = cs.paddingRight;
+      ms.paddingBottom = cs.paddingBottom;
+      ms.paddingLeft = cs.paddingLeft;
+      var rects = null;
+      try {
+        ta.parentElement.appendChild(mir);
+        mir.textContent = text;
+        mir.scrollTop = ta.scrollTop;
+        var rng = document.createRange();
+        rng.selectNodeContents(mir);
+        rects = rng.getClientRects();
+      } catch (err) {
+        rects = null;
+      }
+      var inside = false;
+      if (rects) {
+        for (var i = 0; i < rects.length; i++) {
+          var r = rects[i];
+          if (r.width < 0.5 && r.height < 0.5) continue;
+          var slack = Math.max(0, lineH - r.height) / 2 + 2;
+          if (x >= r.left - 2 && x <= r.right + 3 &&
+              y >= r.top - slack && y <= r.bottom + slack) { inside = true; break; }
+        }
+      }
+      if (mir.parentNode) mir.parentNode.removeChild(mir);
+      return inside;
+    }
+
+    function mkSpellBtn(label, act, noTranslate) {
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.setAttribute('role', 'menuitem');
+      if (act) b.setAttribute('data-sact', act);
+      var span = document.createElement('span');
+      span.textContent = label;
+      b.appendChild(span);
+      if (noTranslate) b.setAttribute('data-nc-notr', '');
+      return b;
+    }
+
+    function showSpellMenu(x, y, word, s, e, sugs) {
+      spellState = { word: word, s: s, e: e };
+      var title = $('spell-ctx-title');
+      title.textContent = word;
+      title.classList.remove('hidden');
+      var list = $('spell-ctx-items');
+      list.innerHTML = '';
+      (sugs || []).slice(0, 5).forEach(function (sg) {
+        if (sg) list.appendChild(mkSpellBtn(String(sg), 'sug', true));
+      });
+      $('spell-ctx-sep').classList.toggle('hidden', !list.childNodes.length);
+      $('spell-ctx-add').classList.remove('hidden');
+      hideFmtCtx();
+      placeCtx(spellCtx, x, y);
+    }
+
+    function showEditMenu(x, y) {
+      var ta = $('note-body');
+      spellState = null;
+      var title = $('spell-ctx-title');
+      title.classList.add('hidden');
+      title.textContent = '';
+      var list = $('spell-ctx-items');
+      list.innerHTML = '';
+      var hasSel = ta.selectionStart !== ta.selectionEnd;
+      [['Вырезать', 'cut', !hasSel], ['Скопировать', 'copy', !hasSel],
+       ['Вставить', 'paste', false], ['Выделить всё', 'selectall', false]].forEach(function (it) {
+        var b = mkSpellBtn(it[0], it[1], false);
+        if (it[2]) b.disabled = true;
+        list.appendChild(b);
+      });
+      $('spell-ctx-sep').classList.add('hidden');
+      $('spell-ctx-add').classList.add('hidden');
+      hideFmtCtx();
+      placeCtx(spellCtx, x, y);
+    }
+
+    function replaceWordWith(sug) {
+      var ta = $('note-body');
+      var st = spellState;
+      hideSpellCtx();
+      ctxToken++;
+      if (!st || !sug) return;
+      var s = st.s, e = st.e, v = ta.value;
+      if (s < 0 || e > v.length || s >= e || v.slice(s, e) !== st.word) return;
+      var repl = String(sug);
+      if (/^[А-ЯЁA-Z]/.test(st.word) && /^[а-яёa-z]/.test(repl)) {
+        repl = repl.charAt(0).toUpperCase() + repl.slice(1);
+      }
+      ta.focus();
+      try { ta.setRangeText(repl, s, e, 'end'); } catch (err) { return; }
+      ta.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+
+    function addSpellWord() {
+      var host = global.ncWin;
+      var st = spellState;
+      hideSpellCtx();
+      ctxToken++;
+      if (!st || !st.word || !host || typeof host.spellAdd !== 'function') return;
+      host.spellAdd(st.word).then(function (ok) {
+        if (!ok) {
+          App.toast('Не удалось добавить слово в словарь', 'err');
+          return;
+        }
+        App.toast('Слово добавлено в словарь', 'ok');
+        /* Слово уже в data/spell-user.txt: убираем подчёркивание сразу */
+        var key = st.word.toLowerCase();
+        spellCache[key] = false;
+        delete spellPending[key];
+        if (spellQueue) delete spellQueue[key];
+        renderImageOverlay();
+      }, function () {
+        App.toast('Не удалось добавить слово в словарь', 'err');
+      });
     }
 
     /* Выделение запоминаем на правом mousedown: на некоторых платформах
-     * правый клик схлопывает выделение до события contextmenu. */
+     * правый клик схлопывает выделение до события contextmenu. Только если
+     * клик пришёлся внутрь выделения — иначе он относится к другому слову. */
     var savedSel = null;
     $('note-body').addEventListener('mousedown', function (e) {
-      if (e.button === 2 && this.selectionStart !== this.selectionEnd) {
-        savedSel = { s: this.selectionStart, e: this.selectionEnd };
+      if (e.button !== 2) { savedSel = null; return; }
+      if (this.selectionStart !== this.selectionEnd) {
+        var over = pointInText(this, e.clientX, e.clientY);
+        var off = over ? caretOffsetAtPoint(this, e.clientX, e.clientY) : null;
+        if (over && (off == null || (off >= this.selectionStart && off <= this.selectionEnd))) {
+          savedSel = { s: this.selectionStart, e: this.selectionEnd };
+        } else {
+          savedSel = null;
+        }
+      } else {
+        savedSel = null;
       }
     });
     ['keydown', 'input', 'select'].forEach(function (ev) {
       $('note-body').addEventListener(ev, function () { savedSel = null; });
     });
 
-    /* правый клик по выделению — контекст-меню форматирования;
-     * без выделения не мешаем (меню орфографии рисует Electron) */
+    /* ПКМ в тексте заметки:
+     * - выделение из нескольких слов — прежнее меню форматирования;
+     * - слово (выделенное или под курсором) на Windows — компактное меню
+     *   слова: «Добавить в словарь» и подсказки при ошибке, иначе правка;
+     * - пустое место или не-Windows — системное меню, как раньше. */
     $('note-body').addEventListener('contextmenu', function (e) {
-      if (this.selectionStart === this.selectionEnd && savedSel) {
-        try { this.setSelectionRange(savedSel.s, savedSel.e); } catch (err) { /* ignore */ }
+      var ta = this;
+      var prevSel = savedSel;
+      savedSel = null;
+      if (ta.selectionStart === ta.selectionEnd && prevSel) {
+        try { ta.setSelectionRange(prevSel.s, prevSel.e); } catch (err) { /* ignore */ }
       }
-      if (this.selectionStart === this.selectionEnd) return;
+      var host = global.ncWin;
+      var canSpell = !!(host && typeof host.spellCheck === 'function' &&
+        document.documentElement.getAttribute('spellcheck') !== 'false');
+      if (!canSpell) {
+        if (ta.selectionStart === ta.selectionEnd) return;
+        e.preventDefault();
+        showFmtCtx(e.clientX, e.clientY);
+        return;
+      }
+      var selS = ta.selectionStart, selE = ta.selectionEnd;
+      var overText = pointInText(ta, e.clientX, e.clientY);
+      var off = overText ? caretOffsetAtPoint(ta, e.clientX, e.clientY) : null;
+      var clickWr = off == null ? null : wordRangeAt(ta.value, off);
+      var wr = null;
+      var insideSel = selS !== selE && overText && (off == null || (off >= selS && off <= selE));
+      if (selS !== selE && insideSel) {
+        var sw = singleWordRange(ta.value, selS, selE);
+        if (!sw) {
+          e.preventDefault();
+          ctxToken++;
+          showFmtCtx(e.clientX, e.clientY);
+          return;
+        }
+        wr = sw;
+      } else {
+        /* клик по слову вне старого выделения (или без выделения) — новое слово */
+        wr = clickWr;
+        if (!wr) {
+          if (selS !== selE) {
+            e.preventDefault();
+            ctxToken++;
+            showFmtCtx(e.clientX, e.clientY);
+          }
+          return;
+        }
+      }
       e.preventDefault();
-      showFmtCtx(e.clientX, e.clientY);
+      var token = ++ctxToken;
+      hideFmtCtx();
+      hideSpellCtx();
+      var x = e.clientX, y = e.clientY;
+      Promise.resolve().then(function () { return host.spellCheck(wr.word); }).then(function (res) {
+        if (token !== ctxToken) return;
+        if (res && res.available !== false) {
+          var key = wr.word.toLowerCase();
+          var miss = !!res.misspelled;
+          if (spellCache[key] !== miss) {
+            spellCache[key] = miss;
+            renderImageOverlay();
+          }
+          if (miss) {
+            ta.focus();
+            try { ta.setSelectionRange(wr.s, wr.e); } catch (err) { /* ignore */ }
+            showSpellMenu(x, y, wr.word, wr.s, wr.e, Array.isArray(res.suggestions) ? res.suggestions : []);
+            return;
+          }
+        }
+        showEditMenu(x, y);
+      }, function () {
+        if (token !== ctxToken) return;
+        showEditMenu(x, y);
+      });
     });
 
-    /* клики по меню не должны снимать выделение в тексте */
-    fmtCtx.addEventListener('mousedown', function (e) { e.preventDefault(); });
-    fmtCtx.addEventListener('click', function (e) {
-      var b = e.target.closest ? e.target.closest('button') : null;
-      if (!b) return;
-      var op = b.getAttribute('data-fmt');
-      if (op) { applyFmt(op); hideFmtCtx(); return; }
-      var act = b.getAttribute('data-act');
+    /* общие действия меню правки: ПКМ-меню и меню форматирования */
+    function editAction(act) {
       var ta = $('note-body');
       if (act === 'selectall') {
-        ta.focus(); ta.setSelectionRange(0, ta.value.length); hideFmtCtx(); return;
+        ta.focus(); ta.setSelectionRange(0, ta.value.length); return;
       }
       if (act === 'copy' || act === 'cut') {
         var cs = ta.selectionStart, ce = ta.selectionEnd;
@@ -1797,10 +2197,33 @@
           try { document.execCommand(act); } catch (err) { /* ignore */ }
           if (act === 'cut') ta.dispatchEvent(new Event('input', { bubbles: true }));
         }
-        hideFmtCtx(); return;
+        return;
       }
-      if (act === 'paste') { pasteInto(ta); hideFmtCtx(); }
-      if (act === 'image') { pickImage(); hideFmtCtx(); }
+      if (act === 'paste') pasteInto(ta);
+      if (act === 'image') pickImage();
+    }
+
+    /* клики по меню не должны снимать выделение в тексте */
+    fmtCtx.addEventListener('mousedown', function (e) { e.preventDefault(); });
+    fmtCtx.addEventListener('click', function (e) {
+      var b = e.target.closest ? e.target.closest('button') : null;
+      if (!b) return;
+      var op = b.getAttribute('data-fmt');
+      if (op) { applyFmt(op); hideFmtCtx(); return; }
+      var act = b.getAttribute('data-act');
+      if (!act) return;
+      editAction(act);
+      hideFmtCtx();
+    });
+
+    spellCtx.addEventListener('mousedown', function (e) { e.preventDefault(); });
+    spellCtx.addEventListener('click', function (e) {
+      var b = e.target.closest ? e.target.closest('button') : null;
+      if (!b || b.disabled) return;
+      if (b.id === 'spell-ctx-add') { addSpellWord(); return; }
+      var act = b.getAttribute('data-sact');
+      if (act === 'sug') { replaceWordWith(b.textContent); return; }
+      if (act) { hideSpellCtx(); ctxToken++; editAction(act); }
     });
 
     /* вставка: Windows ncFmt (IPC) → Android мост (ClipboardManager) →
@@ -1834,18 +2257,20 @@
     /* закрытие контекст-меню */
     global.addEventListener('resize', function () {
       /* на Android меню доковано CSS-ом над клавиатурой и следует за --kb */
-      if (!document.body.classList.contains('android')) hideFmtCtx();
+      if (!document.body.classList.contains('android')) { ctxToken++; hideFmtCtx(); hideSpellCtx(); }
     });
     document.addEventListener('scroll', function (e) {
       /* прокрутка самого меню (на Android оно scrollable) его не закрывает */
-      if (e && e.target && e.target !== document && fmtCtx.contains(e.target)) return;
-      hideFmtCtx();
+      if (e && e.target && e.target !== document && (fmtCtx.contains(e.target) || spellCtx.contains(e.target))) return;
+      ctxToken++;
+      hideFmtCtx(); hideSpellCtx();
     }, true);
     document.addEventListener('mousedown', function (e) {
       if (!fmtCtx.classList.contains('hidden') && !fmtCtx.contains(e.target)) hideFmtCtx();
+      if (!spellCtx.classList.contains('hidden') && !spellCtx.contains(e.target)) { hideSpellCtx(); ctxToken++; }
     }, true);
     document.addEventListener('keydown', function (e) {
-      if (e.key === 'Escape') hideFmtCtx();
+      if (e.key === 'Escape') { ctxToken++; hideFmtCtx(); hideSpellCtx(); }
     });
 
     /* ============ архив: длинный свайп сверху вниз ============
