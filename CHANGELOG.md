@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2.13.2
 
 - **Right-click on a word in a note (Windows).** Instead of the long
   formatting menu, right-clicking a word now opens a short word menu. For a
@@ -33,6 +33,9 @@
 - Tests: three Playwright tests cover the spell menu, adding a word, the
   custom underline layer, suggestions, the fallback edit menu, the English
   UI, multi-word selections, empty space and the no-host case.
+- Version 2.13.2: `App.VERSION`, `package.json` / `package-lock.json`,
+  `desktop/Cargo.toml` / `Cargo.lock`, `desktop/assets/app.rc` (2,13,2,0),
+  Android `versionCode 38` / `versionName "2.13.2"`.
 
 ## 2.13.1
 
