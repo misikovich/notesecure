@@ -10,8 +10,8 @@ android {
         applicationId "local.noteclean"
         minSdk 26
         targetSdk 34
-        versionCode 37
-        versionName "2.13.1"
+        versionCode 38
+        versionName "2.13.2"
     }
 
     // Release signing: android/noteclean.keystore (not in git). Passwords come from
