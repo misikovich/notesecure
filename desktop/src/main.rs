@@ -24,9 +24,10 @@ mod sys;
 
 use std::borrow::Cow;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use base64::engine::general_purpose::STANDARD as B64;
 use base64::Engine as _;
@@ -140,11 +141,59 @@ fn is_external(u: &str) -> bool {
 
 /* ---------- IPC from host/host.js ---------- */
 
-fn write_export(root: &Path, name: &str, bytes: &[u8]) -> Result<String, String> {
-    let dir = root.join("exports");
-    std::fs::create_dir_all(&dir).map_err(|e| format!("cannot create exports folder: {e}"))?;
+static EXPORT_TMP_SEQ: AtomicU64 = AtomicU64::new(1);
+
+/// Абсолютный путь для показа пользователю (без \\?\ префикса).
+fn abs_display(p: &Path) -> String {
+    let abs = if p.is_absolute() {
+        p.to_path_buf()
+    } else {
+        std::env::current_dir()
+            .map(|c| c.join(p))
+            .unwrap_or_else(|_| p.to_path_buf())
+    };
+    abs.to_string_lossy().to_string()
+}
+
+/// Запись экспорта: по умолчанию в <data>/exports, либо в выбранную
+/// пользователем абсолютную папку (автобэкап). Имя файла санитизируется,
+/// запись атомарная: tmp + rename поверх существующего файла.
+fn write_export(root: &Path, dir: Option<&str>, name: &str, bytes: &[u8]) -> Result<String, String> {
+    let dir = match dir.map(str::trim).filter(|d| !d.is_empty()) {
+        Some(d) => {
+            let p = PathBuf::from(d);
+            if !p.is_absolute() {
+                return Err("backup folder must be an absolute path".to_string());
+            }
+            p
+        }
+        None => {
+            let d = root.join("exports");
+            std::fs::create_dir_all(&d).map_err(|e| format!("cannot create exports folder: {e}"))?;
+            d
+        }
+    };
+    /* выбранная пользователем папка должна существовать (диалог отдаёт только
+     * существующие папки); не создаём произвольные пути по IPC */
+    if !dir.is_dir() {
+        return Err("exports path is not a folder".to_string());
+    }
     let safe = sys::sanitize_export_name(name);
-    std::fs::write(dir.join(&safe), bytes).map_err(|e| format!("cannot write export: {e}"))?;
+    let target = dir.join(&safe);
+    let nonce = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    let seq = EXPORT_TMP_SEQ.fetch_add(1, Ordering::Relaxed);
+    let tmp = dir.join(format!("{}.tmp-{}-{}-{}", safe, std::process::id(), seq, nonce));
+    if let Err(e) = std::fs::write(&tmp, bytes) {
+        let _ = std::fs::remove_file(&tmp);
+        return Err(format!("cannot write export: {e}"));
+    }
+    if let Err(e) = std::fs::rename(&tmp, &target) {
+        let _ = std::fs::remove_file(&tmp);
+        return Err(format!("cannot write export: {e}"));
+    }
     Ok(safe)
 }
 
@@ -200,13 +249,36 @@ fn handle_ipc(
             let (root, name) = (root.to_path_buf(), s("name"));
             spawn_reply(proxy, id, move || files::op_delete(&root, &name).map(|b| json!(b)));
         }
-        // Exports go straight to data/exports, bypassing WebView2's download prompt.
+        // Exports go straight to data/exports (or a user-picked auto backup
+        // folder in abs a["dir"]), bypassing WebView2's download prompt.
         "saveExport" => {
-            let (root, name, b64) = (root.to_path_buf(), s("name"), s("d"));
+            let (root, name, b64, dir) = (
+                root.to_path_buf(),
+                s("name"),
+                s("d"),
+                a.get("dir").and_then(Value::as_str).unwrap_or("").to_string(),
+            );
             spawn_reply(proxy, id, move || {
                 let bytes = B64.decode(b64).map_err(|_| "invalid file data".to_string())?;
-                write_export(&root, &name, &bytes).map(|n| json!(n))
+                let custom = if dir.trim().is_empty() { None } else { Some(dir.as_str()) };
+                write_export(&root, custom, &name, &bytes).map(|n| json!(n))
             });
+        }
+        /* реальные пути для блока «Резервная копия» (корень данных и exports) */
+        "fileRoots" => {
+            ok(json!({
+                "data": abs_display(root),
+                "exports": abs_display(&root.join("exports")),
+            }));
+        }
+        /* выбор папки автобэкапа: модальный системный диалог в UI-потоке */
+        "pickFolder" => {
+            let title = s("title");
+            let current = s("current");
+            match sys::pick_folder(hwnd, &title, &current) {
+                Ok(path) => ok(path.map_or(Value::Null, |p| json!(p))),
+                Err(e) => reply_js(webview, id, &json!({ "ok": false, "e": e })),
+            }
         }
         /* скриншоты и запись экрана: allow=false → WDA_EXCLUDEFROMCAPTURE
          * (окно исчезает из штатного захвата; Windows 10 2004+). */

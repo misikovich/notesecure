@@ -7,6 +7,10 @@ use std::time::Duration;
 
 use windows::core::{HSTRING, PCWSTR};
 use windows::Win32::Foundation::{HANDLE, HGLOBAL, HWND, LPARAM, WPARAM};
+use windows::Win32::System::Com::{
+    CoCreateInstance, CoInitializeEx, CoTaskMemFree, CoUninitialize, CLSCTX_INPROC_SERVER,
+    COINIT_APARTMENTTHREADED, COINIT_DISABLE_OLE1DDE,
+};
 use windows::Win32::System::DataExchange::{
     CloseClipboard, EmptyClipboard, GetClipboardData, OpenClipboard, SetClipboardData,
 };
@@ -14,7 +18,10 @@ use windows::Win32::System::Memory::{GlobalAlloc, GlobalLock, GlobalSize, Global
 use windows::Win32::UI::HiDpi::{
     SetProcessDpiAwarenessContext, DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2,
 };
-use windows::Win32::UI::Shell::ShellExecuteW;
+use windows::Win32::UI::Shell::{
+    FileOpenDialog, IFileOpenDialog, IShellItem, SHCreateItemFromParsingName, ShellExecuteW,
+    FOS_FORCEFILESYSTEM, FOS_NOCHANGEDIR, FOS_PATHMUSTEXIST, FOS_PICKFOLDERS, SIGDN_FILESYSPATH,
+};
 use windows::Win32::UI::WindowsAndMessaging::{
     CreateIconFromResourceEx, MessageBoxW, SendMessageW, SetWindowDisplayAffinity, HICON,
     ICON_BIG, ICON_SMALL, IMAGE_FLAGS, MB_ICONERROR, MB_OK, SW_SHOWNORMAL, WDA_EXCLUDEFROMCAPTURE,
@@ -236,6 +243,70 @@ pub fn open_external(url: &str) {
             PCWSTR::null(),
             SW_SHOWNORMAL,
         );
+    }
+}
+
+/* ---------- выбор папки (системный диалог) ---------- */
+
+/// Системный диалог выбора папки (IFileOpenDialog + FOS_PICKFOLDERS).
+/// Вызывать из UI-потока: модальный диалог крутит собственный цикл сообщений.
+/// Ok(None) — пользователь отменил выбор; Ok(Some(path)) — абсолютный путь.
+pub fn pick_folder(hwnd_isize: isize, title: &str, current: &str) -> Result<Option<String>, String> {
+    const CANCELLED: i32 = 0x8007_04C7u32 as i32;
+    unsafe {
+        let hr = CoInitializeEx(None, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
+        // S_OK / S_FALSE — инициализировали COM сами (парный CoUninitialize);
+        // RPC_E_CHANGED_MODE — COM уже инициализирован в этом потоке иначе.
+        let initialized = hr.0 >= 0;
+        let result = (|| -> Result<Option<String>, String> {
+            let dialog: IFileOpenDialog =
+                CoCreateInstance::<_, IFileOpenDialog>(&FileOpenDialog, None, CLSCTX_INPROC_SERVER)
+                    .map_err(|e| format!("cannot create folder dialog: {e}"))?;
+            let opts = dialog
+                .GetOptions()
+                .map_err(|e| format!("cannot read folder dialog options: {e}"))?;
+            dialog
+                .SetOptions(
+                    opts | FOS_PICKFOLDERS
+                        | FOS_FORCEFILESYSTEM
+                        | FOS_PATHMUSTEXIST
+                        | FOS_NOCHANGEDIR,
+                )
+                .map_err(|e| format!("cannot set folder dialog options: {e}"))?;
+            if !title.trim().is_empty() {
+                let t = HSTRING::from(title.trim());
+                dialog
+                    .SetTitle(&t)
+                    .map_err(|e| format!("cannot set folder dialog title: {e}"))?;
+            }
+            if !current.trim().is_empty() {
+                let cur = HSTRING::from(current.trim());
+                if let Ok(folder) = SHCreateItemFromParsingName::<_, _, IShellItem>(&cur, None) {
+                    let _ = dialog.SetFolder(&folder);
+                }
+            }
+            let hwnd = HWND(hwnd_isize as *mut core::ffi::c_void);
+            match dialog.Show(Some(hwnd)) {
+                Ok(()) => {
+                    let item = dialog
+                        .GetResult()
+                        .map_err(|e| format!("cannot read chosen folder: {e}"))?;
+                    let pw = item
+                        .GetDisplayName(SIGDN_FILESYSPATH)
+                        .map_err(|e| format!("cannot read chosen folder path: {e}"))?;
+                    let path = pw.to_string();
+                    CoTaskMemFree(Some(pw.0 as *const core::ffi::c_void));
+                    let path = path.map_err(|e| format!("invalid chosen folder path: {e}"))?;
+                    Ok(Some(path))
+                }
+                Err(e) if e.code().0 == CANCELLED => Ok(None),
+                Err(e) => Err(format!("folder dialog failed: {e}")),
+            }
+        })();
+        if initialized {
+            CoUninitialize();
+        }
+        result
     }
 }
 

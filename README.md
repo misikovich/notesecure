@@ -84,6 +84,19 @@ your browser if Android asks. 2.13.2 installs in place over 2.13.1, 2.13.0,
 > refuses, export `vault.nce` in Settings → Backup and restore it after a
 > clean install.)
 
+## Unreleased
+
+- **Data root shown, auto backup folder selectable on Windows.** Settings →
+  Backup now has a highlighted block with the data folder root and the folder
+  where the backup is saved: the absolute `data` and `data\exports` paths next
+  to the exe on Windows, the app data folder and `Download/NoteClean` on
+  Android. On Windows the auto backup section adds «Выбрать папку» ("Choose
+  folder") and «Папка по умолчанию» ("Default folder"): the chosen folder is
+  remembered locally per profile and used only for automatic copies
+  (`NoteClean-auto-ГГГГ-ММ-ДД.nce`); manual export, import and `.ncdata` stay
+  in `data/exports`. Android has no folder picker and keeps
+  `Download/NoteClean`. The browser preview keeps `data/exports`.
+
 ## New in 2.13.2
 
 - **Word menu on right-click (Windows).** Right-clicking a word in a note now

@@ -1,5 +1,28 @@
 # Changelog
 
+## Unreleased
+
+- **Marked data root and a Windows folder picker for auto backups.** Settings →
+  Backup now shows the data folder root in a highlighted block (`Корень папки
+  данных`) together with the folder where the copy is saved: the absolute
+  `data` and `data\exports` paths next to the exe on Windows, the app data
+  folder and `Download/NoteClean` on Android (`fileRoots` IPC in
+  `desktop/src/main.rs` / `VaultBridge.paths()`; `NC.bridge.roots()`).
+- **Choose the auto backup folder (Windows only).** The Windows build adds
+  «Выбрать папку» / "Choose folder" and «Папка по умолчанию» / "Default
+  folder" buttons: `IFileOpenDialog` with `FOS_PICKFOLDERS` in
+  `desktop/src/sys.rs`, IPC `pickFolder`, and an optional `dir` for
+  `saveExport` that writes atomically (tmp + rename) into the chosen absolute
+  folder. The choice is stored locally per profile
+  (`localStorage` `nc.autoBackupDir.<profile>`) and used only by automatic
+  backups (`NoteClean-auto-ГГГГ-ММ-ДД.nce`); manual export, import and
+  `.ncdata` stay in `data/exports`. Android has no folder picker and keeps
+  `Download/NoteClean` (a stale stored path is ignored); the browser/dev mode
+  keeps `data/exports` through a blob download.
+- Tests: two Playwright tests cover the root block, choosing and resetting the
+  folder, saving the automatic copy to the chosen folder, EN strings, Android
+  ignoring a stored folder and hiding the picker.
+
 ## 2.13.2
 
 - **Right-click on a word in a note (Windows).** Instead of the long

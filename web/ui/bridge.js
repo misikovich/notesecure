@@ -92,6 +92,61 @@
   B.list = function () { return impl.list(); };
   B.remove = function (name) { return impl.remove(name); };
 
+  /* ---------- корень данных и папка сохранения ----------
+   * roots() -> Promise<{ data, exports }>: реальные пути (Windows — абсолютные
+   * пути в data/ и data/exports, Android — папка приложения и Download/NoteClean,
+   * dev — относительные data и data/exports).
+   * pickFolder(current, title) -> Promise<{ dir, label } | null>: выбор папки
+   * автобэкапа только в Windows-версии (системный диалог, dir === label ===
+   * путь); null — пользователь отменил. На Android и в dev отклоняется. */
+  function cleanRoots(r) {
+    if (!r || typeof r !== 'object') return null;
+    return {
+      data: r.data ? String(r.data) : '',
+      exports: r.exports ? String(r.exports) : ''
+    };
+  }
+  B.roots = function () {
+    var fallback = {
+      data: 'data',
+      exports: B.platform === 'android' ? 'Download/NoteClean' : 'data/exports'
+    };
+    function done(r) {
+      var out = cleanRoots(r);
+      if (!out || (!out.data && !out.exports)) out = fallback;
+      else {
+        out.data = out.data || fallback.data;
+        out.exports = out.exports || fallback.exports;
+      }
+      return out;
+    }
+    try {
+      if (B.platform === 'win' && global.ncWin && typeof global.ncWin.paths === 'function') {
+        return Promise.resolve(global.ncWin.paths()).then(done, function () { return done(null); });
+      }
+      if (B.platform === 'android' && global.ncAndroid && typeof global.ncAndroid.paths === 'function') {
+        return Promise.resolve(done(JSON.parse(global.ncAndroid.paths() || 'null')));
+      }
+    } catch (e) { /* старый хост — относительные пути */ }
+    return Promise.resolve(done(null));
+  };
+
+  B.pickFolder = function (current, title) {
+    return new Promise(function (resolve, reject) {
+      try {
+        if (B.platform === 'win' && global.ncWin && typeof global.ncWin.pickFolder === 'function') {
+          Promise.resolve(global.ncWin.pickFolder(String(current == null ? '' : current), String(title == null ? '' : title)))
+            .then(function (r) {
+              if (!r) { resolve(null); return; }
+              resolve({ dir: String(r), label: String(r) });
+            }, reject);
+          return;
+        }
+      } catch (e) { reject(e); return; }
+      reject(new Error('Выбор папки доступен только в Windows-версии.'));
+    });
+  };
+
   /* Разрешить/запретить скриншоты и запись экрана.
    * Android: FLAG_SECURE (по умолчанию запрещено — снимается по решению пользователя).
    * Windows: WDA_EXCLUDEFROMCAPTURE (по умолчанию защита выключена).

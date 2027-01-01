@@ -163,6 +163,19 @@ public class VaultBridge {
         }
     }
 
+    /** Реальные пути для блока «Резервная копия»: папка данных приложения и папка экспорта. */
+    @android.webkit.JavascriptInterface
+    public String paths() {
+        try {
+            org.json.JSONObject o = new org.json.JSONObject();
+            o.put("data", activity.getFilesDir().getAbsolutePath());
+            o.put("exports", android.os.Environment.DIRECTORY_DOWNLOADS + "/NoteClean");
+            return o.toString();
+        } catch (Throwable e) {
+            return "null";
+        }
+    }
+
     private static String mimeOf(String n) {
         String l = n.toLowerCase();
         if (l.endsWith(".txt")) return "text/plain";

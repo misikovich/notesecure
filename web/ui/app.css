@@ -264,6 +264,26 @@ label.file-pick.chosen svg { color: var(--accent); }
 label.file-pick.chosen .fp-name { display: none; }
 label.file-pick .fp-file { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
+/* backup panel: marked data root and auto backup folder */
+.save-root {
+  margin: 10px 0 0; padding: 8px 10px 8px 12px;
+  border-left: 3px solid var(--accent); border-radius: var(--r-sm);
+  background: var(--hover);
+}
+.save-root-label { color: var(--fg2); font-size: 12px; line-height: 16px; font-weight: 500; }
+.save-root-path {
+  color: var(--fg); font-size: 12px; line-height: 18px;
+  overflow-wrap: anywhere; word-break: break-word; user-select: text;
+}
+.save-root-sub { margin-top: 2px; overflow-wrap: anywhere; word-break: break-word; }
+.save-root-sub .mono { color: var(--fg2); user-select: text; }
+.backup-dir { margin: 10px 0 0; }
+.backup-dir-path {
+  display: block; margin-top: 2px; color: var(--fg); font-size: 12px; line-height: 18px;
+  overflow-wrap: anywhere; word-break: break-word; user-select: text;
+}
+.backup-dir-state { margin-top: 2px; }
+
 /* ---------- buttons ---------- */
 button {
   display: inline-flex; align-items: center; justify-content: center; gap: 8px;

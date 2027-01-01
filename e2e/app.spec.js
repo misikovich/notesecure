@@ -985,3 +985,107 @@ test('notes: without the spell host a selected word keeps the formatting menu', 
   await expect(page.locator('#fmt-ctx')).toBeVisible();
   await expect(page.locator('#spell-ctx')).toBeHidden();
 });
+
+test('backup panel shows the data root and lets the user choose the auto backup folder', async ({ page }) => {
+  const errors = await openVault(page);
+  const pid = await page.evaluate(() => App.profileId || 'default');
+  // первый автобэкап при входе в новый профиль завершается до подмены моста
+  await expect.poll(() => page.evaluate(id => !!localStorage.getItem('nc.autoBackupLast.' + id), pid)).toBe(true);
+  await page.evaluate(() => {
+    const id = App.profileId || 'default';
+    localStorage.removeItem('nc.autoBackupDir.' + id);
+    localStorage.removeItem('nc.autoBackupLast.' + id);
+    // хост: реальные пути, системный выбор папки и запись копии
+    NC.bridge.roots = async () => ({ data: 'C:\\NoteClean\\data', exports: 'C:\\NoteClean\\data\\exports' });
+    window.__chosen = [];
+    NC.bridge.pickFolder = async (current, title) => {
+      window.__chosen.push({ current, title });
+      return { dir: 'D:\\Backups\\NoteClean', label: 'D:\\Backups\\NoteClean' };
+    };
+    NC.bridge.platform = 'win';
+    window.__saves = [];
+    window.ncWin = {
+      saveExport: (name, b64, dir) => {
+        window.__saves.push({ name, dir, size: b64.length });
+        return Promise.resolve(true);
+      }
+    };
+    return id;
+  });
+  await page.click('nav button[data-view=settings]');
+  await expect(page.locator('#view-settings')).toBeVisible();
+  await expect(page.locator('#st-backup-root-path')).toHaveText('C:\\NoteClean\\data');
+  await expect(page.locator('#st-backup-dir-path')).toHaveText('C:\\NoteClean\\data\\exports');
+  await expect(page.locator('#st-auto-backup-dir')).toHaveText('C:\\NoteClean\\data\\exports');
+  await expect(page.locator('#st-auto-backup-dir-state')).toHaveText('по умолчанию');
+  await expect(page.locator('#st-auto-backup-reset')).toBeHidden();
+
+  await page.click('#st-auto-backup-pick');
+  await expect(page.locator('#st-auto-backup-dir')).toHaveText('D:\\Backups\\NoteClean');
+  await expect(page.locator('#st-auto-backup-dir-state')).toHaveText('');
+  await expect(page.locator('#st-auto-backup-reset')).toBeVisible();
+  expect(await page.evaluate(() => window.__chosen)).toEqual([
+    { current: '', title: 'Выберите папку для автобэкапа' }
+  ]);
+  expect(await page.evaluate(id => JSON.parse(localStorage.getItem('nc.autoBackupDir.' + id)), pid))
+    .toEqual({ dir: 'D:\\Backups\\NoteClean', label: 'D:\\Backups\\NoteClean' });
+
+  // автобэкап пишет копию в выбранную папку
+  await page.evaluate(() => { App.autoBackupMaybe(); });
+  await expect.poll(() => page.evaluate(() => window.__saves.length)).toBe(1);
+  const save = await page.evaluate(() => window.__saves[0]);
+  expect(save.dir).toBe('D:\\Backups\\NoteClean');
+  expect(save.name).toMatch(/^NoteClean-auto-\d{4}-\d{2}-\d{2}\.nce$/);
+  expect(save.size).toBeGreaterThan(0);
+
+  await page.click('#st-auto-backup-reset');
+  await expect(page.locator('#st-auto-backup-dir')).toHaveText('C:\\NoteClean\\data\\exports');
+  await expect(page.locator('#st-auto-backup-dir-state')).toHaveText('по умолчанию');
+  await expect(page.locator('#st-auto-backup-reset')).toBeHidden();
+  expect(await page.evaluate(id => localStorage.getItem('nc.autoBackupDir.' + id), pid)).toBeNull();
+
+  await page.evaluate(() => NC.i18n.apply('en'));
+  await expect(page.locator('#st-backup-root .save-root-label')).toHaveText('Data folder root');
+  await expect(page.locator('#st-auto-backup-dir-state')).toHaveText('default');
+  await expect(page.locator('#st-auto-backup-pick')).toContainText('Choose folder');
+  expect(errors).toEqual([]);
+});
+
+test('Android keeps the default auto backup folder and offers no folder picker', async ({ page }) => {
+  const errors = await openVault(page);
+  const pid = await page.evaluate(() => App.profileId || 'default');
+  await expect.poll(() => page.evaluate(id => !!localStorage.getItem('nc.autoBackupLast.' + id), pid)).toBe(true);
+  const result = await page.evaluate(async () => {
+    const id = App.profileId || 'default';
+    // даже сохранённый ранее пользовательский путь на Android игнорируется
+    localStorage.setItem('nc.autoBackupDir.' + id, JSON.stringify({ dir: 'content://stale/tree', label: 'Stale' }));
+    localStorage.removeItem('nc.autoBackupLast.' + id);
+    NC.bridge.platform = 'android';
+    window.__saves = [];
+    window.ncAndroid = {
+      paths: () => JSON.stringify({ data: '/data/user/0/local.noteclean/files', exports: 'Download/NoteClean' }),
+      saveExport: function (name, b64) {
+        window.__saves.push({ name: name, size: b64.length, argc: arguments.length });
+        return true;
+      }
+    };
+    const roots = await NC.bridge.roots();
+    let pickErr = null;
+    try { await NC.bridge.pickFolder('', 'title'); } catch (e) { pickErr = e.message; }
+    App.autoBackupMaybe();
+    return { roots, pickErr };
+  });
+  expect(result.roots).toEqual({ data: '/data/user/0/local.noteclean/files', exports: 'Download/NoteClean' });
+  expect(result.pickErr).toBe('Выбор папки доступен только в Windows-версии.');
+  await expect.poll(() => page.evaluate(() => window.__saves.length)).toBe(1);
+  const save = await page.evaluate(() => window.__saves[0]);
+  expect(save.name).toMatch(/^NoteClean-auto-\d{4}-\d{2}-\d{2}\.nce$/);
+  expect(save.size).toBeGreaterThan(0);
+  expect(save.argc).toBe(2);
+  // экран настроек показывает путь Android и не предлагает выбор папки
+  await page.click('nav button[data-view=settings]');
+  await expect(page.locator('#st-backup-root-path')).toHaveText('/data/user/0/local.noteclean/files');
+  await expect(page.locator('#st-backup-dir-path')).toHaveText('Download/NoteClean');
+  await expect(page.locator('#st-auto-backup-folder')).toBeHidden();
+  expect(errors).toEqual([]);
+});
