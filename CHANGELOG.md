@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2.13.3
 
 - **Marked data root and a Windows folder picker for auto backups.** Settings →
   Backup now shows the data folder root in a highlighted block (`Корень папки
@@ -22,6 +22,9 @@
 - Tests: two Playwright tests cover the root block, choosing and resetting the
   folder, saving the automatic copy to the chosen folder, EN strings, Android
   ignoring a stored folder and hiding the picker.
+- Version 2.13.3: `App.VERSION`, `package.json` / `package-lock.json`,
+  `desktop/Cargo.toml` / `Cargo.lock`, `desktop/assets/app.rc` (2,13,3,0),
+  Android `versionCode 39` / `versionName "2.13.3"`.
 
 ## 2.13.2
 

@@ -19,7 +19,7 @@
   var PROFILES_FILE = 'profiles.json';
 
   var App = global.App = {
-    VERSION: '2.13.2',    /* версия приложения — меняется с каждым апдейтом */
+    VERSION: '2.13.3',    /* версия приложения — меняется с каждым апдейтом */
     vault: null,
     store: null,
     ident: null,
