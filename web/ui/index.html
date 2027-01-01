@@ -530,6 +530,11 @@
         <div class="panel">
           <div class="panel-title">Резервная копия</div>
           <p class="muted small" id="st-backup-note">Копия зашифрована и открывается только вашим паролем.</p>
+          <div class="save-root" id="st-backup-root">
+            <div class="save-root-label">Корень папки данных</div>
+            <div class="save-root-path mono" id="st-backup-root-path" data-nc-notr>data</div>
+            <div class="save-root-sub muted small"><span>Копия сохраняется в</span> <span class="mono" id="st-backup-dir-path" data-nc-notr>data/exports</span></div>
+          </div>
           <div class="ed-row">
             <button id="st-export" class="ghost"><svg class="btn-ico"><use href="#ico-upload"/></svg>Экспорт vault.nce</button>
             <button id="st-import" class="ghost"><svg class="btn-ico"><use href="#ico-download"/></svg>Импорт vault.nce</button>
@@ -544,6 +549,17 @@
               <option value="month">Раз в месяц</option>
             </select>
           </label>
+          <div id="st-auto-backup-folder">
+            <div class="backup-dir">
+              <div class="save-root-label">Папка автобэкапа</div>
+              <div class="mono backup-dir-path" id="st-auto-backup-dir" data-nc-notr>data/exports</div>
+              <div class="muted small backup-dir-state" id="st-auto-backup-dir-state">по умолчанию</div>
+            </div>
+            <div class="ed-row">
+              <button id="st-auto-backup-pick" class="ghost" type="button"><svg class="btn-ico"><use href="#ico-folder"/></svg>Выбрать папку</button>
+              <button id="st-auto-backup-reset" class="ghost hidden" type="button">Папка по умолчанию</button>
+            </div>
+          </div>
           <div id="st-auto-backup-note" class="muted small"></div>
           <div class="muted small"><span>Последний автобэкап:</span> <span class="mono" data-nc-notr id="st-auto-backup-when">—</span></div>
         </div>

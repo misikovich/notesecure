@@ -403,10 +403,20 @@
     },
     /* сохранение экспорта напрямую в data/exports (без браузерного download-
      * механизма WebView2: иначе при нескольких сохранениях он показывает
-     * запрос «Сайт http://nc.localhost хочет загрузить несколько файлов») */
-    saveExport: function (name, b64) {
-      return rpc('saveExport', { name: String(name), d: String(b64) })
+     * запрос «Сайт http://nc.localhost хочет загрузить несколько файлов»).
+     * dir (необязательно) — выбранная пользователем абсолютная папка автобэкапа;
+     * без неё файл пишется в data/exports. */
+    saveExport: function (name, b64, dir) {
+      var a = { name: String(name), d: String(b64) };
+      if (dir) a.dir = String(dir);
+      return rpc('saveExport', a)
         .then(function (r) { return r !== false; });
+    },
+    /* реальные пути данных и экспорта для блока «Резервная копия» */
+    paths: function () { return rpc('fileRoots', null); },
+    /* системный диалог выбора папки (IFileOpenDialog); null — отмена */
+    pickFolder: function (current, title) {
+      return rpc('pickFolder', { current: String(current == null ? '' : current), title: String(title == null ? '' : title) });
     },
     /* скриншоты и запись экрана: allow=false — скрыть окно от захвата
      * (WDA_EXCLUDEFROMCAPTURE, Windows 10 2004+); true — вернуть как обычно.

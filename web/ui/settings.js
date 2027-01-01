@@ -66,17 +66,11 @@
       ? 'Профиль без пароля. Задайте пароль, чтобы включить защиту.'
       : (kf ? 'Вход по паролю и файлу-ключу.' : '');
     var bk = $('st-backup-note');
-    var bkHint = NC.bridge.platform === 'android'
-      ? 'Сохраняется в Download/NoteClean.'
-      : 'Сохраняется в data/exports рядом с exe.';
-    /* две фразы — два узла, чтобы i18n перевёл каждую по точному словарю */
+    /* путь сохранения показывается отдельным блоком «Корень папки данных» */
     if (bk) {
-      var bkMain = document.createElement('span'), bkWhere = document.createElement('span');
-      bkMain.textContent = nopw
+      bk.textContent = nopw
         ? 'У профиля нет пароля — копию можно открыть без него.'
         : 'Копия зашифрована и открывается только вашим паролем.';
-      bkWhere.textContent = bkHint;
-      bk.replaceChildren(bkMain, document.createTextNode(' '), bkWhere);
     }
     $('st-old-kf-row').classList.toggle('hidden', !kf);
     var row = $('st-old-pw-row');
@@ -242,13 +236,79 @@
    * и autoBackupFreq ('day' | 'week' | 'month', по умолчанию 'month').
    * При каждом входе в профиль (App.enterApp → App.autoBackupMaybe): если с
    * прошлого автобэкапа прошло не меньше периода (1 / 7 / 30 дней) — сохраняем
-   * копию vault.nce тем же путём, что и ручной экспорт (Windows — data/exports,
-   * Android — Download/NoteClean): NoteClean-auto-ГГГГ-ММ-ДД.nce.
-   * Момент последнего автобэкапа — локально на устройстве (localStorage, ключ
-   * nc.autoBackupLast.<профиль>, мс; у каждого устройства свой; месяц 'ГГГГ-ММ'
-   * из 1.2.14 читается для совместимости). */
+   * копию vault.nce в папку автобэкапа: NoteClean-auto-ГГГГ-ММ-ДД.nce.
+   * Папка по умолчанию — data/exports на Windows и Download/NoteClean на Android;
+   * только в Windows-версии пользователь может выбрать другую папку в
+   * настройках (системный диалог). Выбор хранится локально на устройстве, как и
+   * момент последнего автобэкапа (localStorage, ключи nc.autoBackupDir.<профиль>
+   * и nc.autoBackupLast.<профиль>; у каждого устройства свои; месяц 'ГГГГ-ММ'
+   * из 1.2.14 читается для совместимости). На Android и в dev папка всегда
+   * одна (Download/NoteClean и data/exports соответственно). */
   var autoBackupBusy = false;
   var AUTO_BACKUP_FREQ = { day: 86400000, week: 7 * 86400000, month: 30 * 86400000 };
+  var rootsInfo = null;
+  var rootsSeq = 0;
+  function autoBackupDirKey() {
+    return 'nc.autoBackupDir.' + (App.profileId || 'default');
+  }
+  function getAutoBackupDest() {
+    var raw = '';
+    try { raw = global.localStorage.getItem(autoBackupDirKey()) || ''; } catch (e) { return null; }
+    if (!raw) return null;
+    try {
+      var o = JSON.parse(raw);
+      if (o && typeof o.dir === 'string' && o.dir && typeof o.label === 'string' && o.label) {
+        return { dir: o.dir, label: o.label };
+      }
+    } catch (e) { /* повреждённая запись — как будто папка не выбрана */ }
+    return null;
+  }
+  function setAutoBackupDest(dest) {
+    try {
+      if (dest && dest.dir && dest.label) {
+        global.localStorage.setItem(autoBackupDirKey(), JSON.stringify({ dir: String(dest.dir), label: String(dest.label) }));
+      } else {
+        global.localStorage.removeItem(autoBackupDirKey());
+      }
+    } catch (e) { /* ignore */ }
+  }
+  /* Реальные пути от хоста (Windows — абсолютные, Android — папка приложения
+   * и Download/NoteClean); в dev/старом хосте — относительные data и data/exports. */
+  function ensureRoots() {
+    var seq = ++rootsSeq;
+    NC.bridge.roots().then(function (r) {
+      if (seq !== rootsSeq) return;
+      rootsInfo = r || null;
+      renderBackupPaths();
+    }, function () {
+      if (seq !== rootsSeq) return;
+      rootsInfo = null;
+      renderBackupPaths();
+    });
+  }
+  function renderBackupPaths() {
+    var platform = NC.bridge.platform;
+    var isWin = platform === 'win';
+    var defData = 'data';
+    var defExports = platform === 'android' ? 'Download/NoteClean' : 'data/exports';
+    var root = (rootsInfo && rootsInfo.data) || defData;
+    var exportsDir = (rootsInfo && rootsInfo.exports) || defExports;
+    var rootEl = $('st-backup-root-path');
+    if (rootEl) rootEl.textContent = root;
+    var dirEl = $('st-backup-dir-path');
+    if (dirEl) dirEl.textContent = exportsDir;
+    /* выбор папки автобэкапа — только в Windows-версии; на Android всегда
+     * Download/NoteClean, в dev — data/exports */
+    var folderBox = $('st-auto-backup-folder');
+    if (folderBox) folderBox.classList.toggle('hidden', !isWin);
+    var dest = isWin ? getAutoBackupDest() : null;
+    var abDir = $('st-auto-backup-dir');
+    if (abDir) abDir.textContent = dest ? dest.label : exportsDir;
+    var abState = $('st-auto-backup-dir-state');
+    if (abState) abState.textContent = dest ? '' : 'по умолчанию';
+    var reset = $('st-auto-backup-reset');
+    if (reset) reset.classList.toggle('hidden', !dest);
+  }
   function pad2(n) { return (n < 10 ? '0' : '') + n; }
   function autoBackupFreq() {
     var f = App.store ? String(App.store.get('autoBackupFreq', 'month')) : 'month';
@@ -284,6 +344,8 @@
     cb.checked = on;
     var sel = $('st-auto-backup-freq');
     if (sel) sel.value = autoBackupFreq();
+    ensureRoots();
+    renderBackupPaths();
     var note = $('st-auto-backup-note');
     if (note) note.textContent = on ? 'Копия сохраняется при входе, не чаще выбранного.' : '';
     var when = $('st-auto-backup-when');
@@ -303,6 +365,7 @@
     /* ещё не прошёл период с прошлого автобэкапа — пропускаем */
     if (last && (now - last) < interval) return;
     var store = App.store;
+    var dest = getAutoBackupDest();
     autoBackupBusy = true;
     App.save(true).then(function () {
       return NC.bridge.read(App.vaultFile());
@@ -310,7 +373,7 @@
       if (!bytes || !bytes.length) throw new Error('пустой файл хранилища');
       var stamp = autoBackupStamp(new Date());
       var name = 'NoteClean-auto-' + stamp + '.nce';
-      await download(name, bytes, 'application/octet-stream');
+      await download(name, bytes, 'application/octet-stream', dest);
       if (App.store !== store) return;
       setAutoBackupLast(Date.now());
       App.logAction('Автоматический резервный экспорт vault.nce (' + stamp + ')');
@@ -1039,14 +1102,23 @@
     return NC.docxCrypt(zip, password);
   }
 
-  /* Ждём подтверждения записи от хоста. Загрузка через blob нужна только в dev. */
-  async function download(name, bytes, mime) {
+  /* Ждём подтверждения записи от хоста. Загрузка через blob нужна только в dev.
+   * dest ({ dir, label } | null) — выбранная в Windows папка автобэкапа
+   * (абсолютный путь); без dest, а также на Android и в dev — как раньше,
+   * в data/exports или Download/NoteClean. */
+  async function download(name, bytes, mime, dest) {
     var platform = NC.bridge.platform;
     if (platform === 'android' || platform === 'win') {
       var host = platform === 'android' ? global.ncAndroid : global.ncWin;
       var encoded = bytes.toBase64 ? bytes.toBase64() : U.b64encode(bytes);
-      if (!await host.saveExport(name, encoded)) throw new Error('Не удалось записать файл.');
-      return platform === 'android' ? 'android' : 'exports';
+      var saved;
+      if (platform === 'win' && dest && dest.dir) {
+        saved = await host.saveExport(name, encoded, dest.dir);
+      } else {
+        saved = await host.saveExport(name, encoded);
+      }
+      if (!saved) throw new Error('Не удалось записать файл.');
+      return platform === 'android' ? 'android' : (dest && dest.dir && platform === 'win' ? 'custom' : 'exports');
     }
     var blob = new Blob([bytes], { type: mime });
     var a = document.createElement('a');
@@ -1500,6 +1572,32 @@
       App.logAction('Частота автобэкапа: ' + v);
       App.autoBackupMaybe();
     };
+    /* папка автобэкапа: нативный выбор (Windows — диалог папок, Android — SAF) */
+    var pickDir = $('st-auto-backup-pick');
+    if (pickDir) pickDir.onclick = function () {
+      var cur = getAutoBackupDest();
+      var title = (NC.i18n && NC.i18n.t) ? NC.i18n.t('Выберите папку для автобэкапа') : 'Выберите папку для автобэкапа';
+      pickDir.disabled = true;
+      NC.bridge.pickFolder(cur ? cur.dir : '', title).then(function (res) {
+        if (!res || !res.dir) return;
+        setAutoBackupDest(res);
+        renderAutoBackup();
+        App.toast('Папка автобэкапа выбрана', 'ok');
+        App.logAction('Папка автобэкапа: ' + (res.label || res.dir));
+      }).catch(function (e) {
+        App.toast('Не удалось выбрать папку: ' + ((e && e.message) ? e.message : e), 'err');
+      }).then(function () {
+        pickDir.disabled = false;
+      });
+    };
+    var resetDir = $('st-auto-backup-reset');
+    if (resetDir) resetDir.onclick = function () {
+      setAutoBackupDest(null);
+      renderAutoBackup();
+      App.toast('Папка автобэкапа: по умолчанию', 'ok');
+      App.logAction('Папка автобэкапа: по умолчанию');
+    };
+    renderBackupPaths();
     $('st-import').onclick = function () { $('st-import-file').click(); };
     $('st-import-file').onchange = function () {
       if (this.files[0]) importVault(this.files[0]);

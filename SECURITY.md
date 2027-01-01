@@ -85,7 +85,11 @@ devices. The remaining limits are structural or physical:
 - Navigation away from the app and new windows are blocked. http, https and
   mailto links go to the system handler.
 - IPC accepts only checked file names inside `data/`. `TEMP` is redirected to
-  `data/tmp`.
+  `data/tmp`. The one exception is the optional automatic backup folder chosen
+  by the user in the native folder dialog: `saveExport` accepts an absolute
+  `dir` only for an existing folder, sanitises the file name and writes
+  atomically (tmp + rename). Manual export, import and `.ncdata` stay in
+  `data/exports`; Android has no folder picker and keeps `Download/NoteClean`.
 - Spell check IPC (`spellCheck`, `spellCheckMany`, `spellAdd`) validates every
   word first (letters plus inner `-`, `'`, `’`, 1..64 characters; at most
   1000 words per batch) and only reads the Windows system spell checker
